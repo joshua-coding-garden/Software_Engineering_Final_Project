@@ -1,0 +1,288 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+借用詳細資訊 | Reservation Details
+{% endblock %}
+
+{% block content %}
+
+{% macro info_field(zh, en, value) %}
+
+<div class="form-field">
+
+    <label>{{ bi(zh, en) }}</label>
+
+    <div class="detail-value">
+        {{ value if value is not none and value != '' else '—' }}
+    </div>
+
+</div>
+
+{% endmacro %}
+
+<div class="page-heading">
+
+    <div>
+
+        <div class="eyebrow">BOOKING #{{ record.id }}</div>
+
+        <h1>
+            {{ bi('借用詳細資訊', 'Reservation Details') }}
+        </h1>
+
+        <p>
+            查看本次借用申請的完整資料。
+            <span class="english">
+                View the complete reservation information.
+            </span>
+        </p>
+
+    </div>
+
+    <a href="/reservations/" class="secondary-btn">
+
+        {{ icon('arrow') }}
+        {{ bi('返回首頁', 'Back to Dashboard') }}
+
+    </a>
+
+</div>
+
+<!-- 申請摘要 -->
+<section class="detail-hero">
+
+    <div class="hero-icon">
+        {{ icon('calendar') }}
+    </div>
+
+    <div class="hero-info">
+
+        <span class="eyebrow">
+            RESERVATION #{{ record.id }}
+        </span>
+
+        <h2>{{ record.event_name }}</h2>
+
+        {% if record.created_at %}
+
+        <small>
+            建立時間 / Created at:
+            {{ record.created_at.strftime('%Y-%m-%d %H:%M') }}
+        </small>
+
+        {% endif %}
+
+    </div>
+
+    {{ status_badge(record.display_status) }}
+
+</section>
+
+<!-- 01 申請人資訊 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('user') }}
+        </div>
+
+        <div>
+            <h2>
+                {{ bi('申請人資訊', 'Applicant Information') }}
+            </h2>
+            <p>目前帳戶資料 · Current account information</p>
+        </div>
+
+        <span class="section-number">01</span>
+
+    </div>
+
+    <div class="form-grid">
+
+        {{ info_field('申請人身分', 'Applicant Role', user.role) }}
+
+        {{ info_field('申請人姓名', 'Applicant Name', user.name) }}
+
+        {{ info_field('系所單位', 'Department', user.department) }}
+
+        {{ info_field('電子郵件', 'Email Address', user.email) }}
+
+        {{ info_field('聯絡電話', 'Phone Number', user.phone) }}
+
+    </div>
+
+</section>
+
+<!-- 02 教室與借用時間 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('calendar') }}
+        </div>
+
+        <div>
+            <h2>
+                {{ bi('教室與借用時間',
+                      'Classroom & Reservation Time') }}
+            </h2>
+        </div>
+
+        <span class="section-number">02</span>
+
+    </div>
+
+    <div class="form-grid two-columns">
+
+        {{ info_field('借用教室', 'Classroom', record.room_name) }}
+
+        {{ info_field('教室地點', 'Location', record.location) }}
+
+        {{ info_field('借用日期', 'Reservation Date', record.reserve_date) }}
+
+        {{ info_field('開始時間', 'Start Time',
+                      record.start_time.strftime('%H:%M')) }}
+
+        {{ info_field('結束時間', 'End Time',
+                      record.end_time.strftime('%H:%M')) }}
+
+    </div>
+
+</section>
+
+<!-- 03 活動資訊 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('list') }}
+        </div>
+
+        <div>
+            <h2>
+                {{ bi('活動資訊', 'Event Information') }}
+            </h2>
+        </div>
+
+        <span class="section-number">03</span>
+
+    </div>
+
+    <div class="form-grid two-columns">
+
+        {{ info_field('活動名稱', 'Event Name', record.event_name) }}
+
+        {{ info_field('活動主持人', 'Event Host', record.event_host) }}
+
+        {{ info_field('活動參與對象', 'Participants', record.participants) }}
+
+        {{ info_field('活動人數', 'Number of Participants',
+                      record.participant_count) }}
+
+        <div class="form-field full-width">
+
+            <label>
+                {{ bi('內容摘述', 'Event Description') }}
+            </label>
+
+            <div class="detail-value description-value">
+                {{ record.description or '未填寫 / Not provided' }}
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- 04 借用物品 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('box') }}
+        </div>
+
+        <div>
+            <h2>
+                {{ bi('借用設備與物品', 'Reserved Equipment') }}
+            </h2>
+
+            <p>
+                共 {{ items|length }} 項物品
+                · {{ items|length }} items
+            </p>
+        </div>
+
+        <span class="section-number">04</span>
+
+    </div>
+
+    {% if items %}
+
+    <div class="item-grid">
+
+        {% for item in items %}
+
+        <div class="item-option item-readonly">
+
+            <span class="item-check">
+                {{ icon('check') }}
+            </span>
+
+            {{ equipment(item.item_name) }}
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state compact">
+
+        <div class="empty-icon">
+            {{ icon('box') }}
+        </div>
+
+        {{ bi('本次申請未借用任何物品',
+              'No Equipment Reserved') }}
+
+    </div>
+
+    {% endif %}
+
+</section>
+
+<!-- 底部操作 -->
+<div class="form-actions">
+
+    <a href="/reservations/"
+       class="secondary-btn">
+
+        {{ icon('arrow') }}
+        {{ bi('返回借用紀錄', 'Back to Reservations') }}
+
+    </a>
+
+    {% if record.status in ['待申請', '已申請'] %}
+
+    <a href="/reservations/{{ record.id }}/edit"
+       class="primary-btn">
+
+        {{ icon('edit') }}
+        {{ bi('編輯借用申請', 'Edit Reservation') }}
+
+    </a>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

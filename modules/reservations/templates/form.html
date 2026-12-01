@@ -1,0 +1,483 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+{{ page_title }} | Reservation Form
+{% endblock %}
+
+{% block content %}
+
+<!-- 頁面標題 -->
+<div class="page-heading">
+    <div>
+        <h1>
+            {{ bi(page_title,
+                'Edit Reservation' if is_edit
+                else 'New Reservation') }}
+        </h1>
+
+        <p>
+            請確認申請人資訊並填寫借用需求。
+            <span class="english">
+                Please complete your reservation information.
+            </span>
+        </p>
+    </div>
+
+    <a href="/reservations/" class="secondary-btn">
+        {{ icon('arrow') }}
+        {{ bi('返回首頁', 'Back to Dashboard') }}
+    </a>
+</div>
+
+
+<!-- 錯誤訊息 -->
+{% if error %}
+<div class="error-message" role="alert">
+    {{ icon('alert') }}
+    <div>
+        <strong>{{ error }}</strong>
+        <small class="english">
+            Please check your information.
+        </small>
+    </div>
+</div>
+{% endif %}
+
+
+<form action="{{ form_action }}"
+      method="POST"
+      id="reservationForm">
+
+    <!-- 01 申請人資訊 -->
+    <section class="form-card">
+
+        <div class="form-section-heading">
+
+            <div class="section-icon">
+                {{ icon('user') }}
+            </div>
+
+            <div>
+                <h2>
+                    {{ bi('申請人資訊', 'Applicant Information') }}
+                </h2>
+
+                <p>以下資料由帳戶自動帶入</p>
+                <small class="english">
+                    Automatically filled from your account
+                </small>
+            </div>
+
+            <span class="section-number">01</span>
+
+        </div>
+
+        <div class="form-grid">
+
+            <div class="form-field">
+                <label for="user_role">
+                    {{ bi('申請人身分', 'Applicant Role') }}
+                </label>
+                <input id="user_role"
+                       value="{{ user.role }}"
+                       readonly>
+            </div>
+
+            <div class="form-field">
+                <label for="user_name">
+                    {{ bi('申請人姓名', 'Applicant Name') }}
+                </label>
+                <input id="user_name"
+                       value="{{ user.name }}"
+                       readonly>
+            </div>
+
+            <div class="form-field">
+                <label for="user_department">
+                    {{ bi('系所單位', 'Department') }}
+                </label>
+                <input id="user_department"
+                       value="{{ user.department }}"
+                       readonly>
+            </div>
+
+            <div class="form-field">
+                <label for="user_email">
+                    {{ bi('電子郵件', 'Email Address') }}
+                </label>
+                <input id="user_email"
+                       type="email"
+                       value="{{ user.email }}"
+                       readonly>
+            </div>
+
+            <div class="form-field">
+                <label for="user_phone">
+                    {{ bi('聯絡電話', 'Phone Number') }}
+                </label>
+                <input id="user_phone"
+                       value="{{ user.phone or '' }}"
+                       readonly>
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- 02 教室與借用時間 -->
+    <section class="form-card">
+
+        <div class="form-section-heading">
+
+            <div class="section-icon">
+                {{ icon('calendar') }}
+            </div>
+
+            <div>
+                <h2>
+                    {{ bi('教室與借用時間', 'Classroom & Reservation Time') }}
+                </h2>
+
+                <p>選擇本次借用的教室及時間</p>
+                <small class="english">
+                    Select a classroom and reservation time
+                </small>
+            </div>
+
+            <span class="section-number">02</span>
+
+        </div>
+
+        <div class="form-grid two-columns">
+
+            <div class="form-field">
+
+                <label for="room_id">
+                    {{ bi('申請教室 *', 'Classroom') }}
+                </label>
+
+                <select id="room_id"
+                        name="room_id"
+                        required>
+
+                    <option value="">
+                        請選擇教室 / Select a classroom
+                    </option>
+
+                    {% for room in rooms %}
+
+                    <option value="{{ room.id }}"
+                        {% if values.get('room_id', '')|string == room.id|string %}
+                            selected
+                        {% endif %}>
+
+                        {{ room.room_name }} — {{ room.location }}
+
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+            <div class="form-field">
+
+                <label for="reserve_date">
+                    {{ bi('借用日期 *', 'Reservation Date') }}
+                </label>
+
+                <input type="date"
+                       id="reserve_date"
+                       name="reserve_date"
+                       value="{{ values.get('reserve_date', '') }}"
+                       required>
+
+            </div>
+
+            <div class="form-field">
+
+                <label for="start_time">
+                    {{ bi('開始時間 *', 'Start Time') }}
+                </label>
+
+                <input type="time"
+                       id="start_time"
+                       name="start_time"
+                       value="{{ values.get('start_time', '') }}"
+                       required>
+
+            </div>
+
+            <div class="form-field">
+
+                <label for="end_time">
+                    {{ bi('結束時間 *', 'End Time') }}
+                </label>
+
+                <input type="time"
+                       id="end_time"
+                       name="end_time"
+                       value="{{ values.get('end_time', '') }}"
+                       required>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- 03 活動資訊 -->
+    <section class="form-card">
+
+        <div class="form-section-heading">
+
+            <div class="section-icon">
+                {{ icon('list') }}
+            </div>
+
+            <div>
+                <h2>
+                    {{ bi('活動資訊', 'Event Information') }}
+                </h2>
+
+                <p>填寫本次借用的活動相關內容</p>
+                <small class="english">
+                    Enter information about your event
+                </small>
+            </div>
+
+            <span class="section-number">03</span>
+
+        </div>
+
+        <div class="form-grid two-columns">
+
+            <div class="form-field">
+
+                <label for="event_name">
+                    {{ bi('活動名稱 *', 'Event Name') }}
+                </label>
+
+                <input type="text"
+                       id="event_name"
+                       name="event_name"
+                       maxlength="150"
+                       value="{{ values.get('event_name', '') }}"
+                       placeholder="例如：專題成果發表"
+                       required>
+
+            </div>
+
+            <div class="form-field">
+
+                <label for="event_host">
+                    {{ bi('活動主持人 *', 'Event Host') }}
+                </label>
+
+                <input type="text"
+                       id="event_host"
+                       name="event_host"
+                       maxlength="100"
+                       value="{{ values.get('event_host', '') }}"
+                       placeholder="請輸入主持人姓名"
+                       required>
+
+            </div>
+
+            <div class="form-field">
+
+                <label for="participants">
+                    {{ bi('活動參與對象 *', 'Participants') }}
+                </label>
+
+                <input type="text"
+                       id="participants"
+                       name="participants"
+                       maxlength="150"
+                       value="{{ values.get('participants', '') }}"
+                       placeholder="例如：資管系學生"
+                       required>
+
+            </div>
+
+            <div class="form-field">
+
+                <label for="participant_count">
+                    {{ bi('活動人數 *', 'Number of Participants') }}
+                </label>
+
+                <input type="number"
+                       id="participant_count"
+                       name="participant_count"
+                       min="1"
+                       max="1000"
+                       step="1"
+                       value="{{ values.get('participant_count', '') }}"
+                       placeholder="1 - 1000"
+                       required>
+
+            </div>
+
+            <div class="form-field full-width">
+
+                <label for="description">
+                    {{ bi('內容摘述', 'Event Description') }}
+                </label>
+
+                <textarea id="description"
+                          name="description"
+                          rows="4"
+                          placeholder="請簡述本次活動的目的與內容">{{ values.get('description') or '' }}</textarea>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- 04 借用設備與物品 -->
+    <section class="form-card">
+
+        <div class="form-section-heading">
+
+            <div class="section-icon">
+                {{ icon('box') }}
+            </div>
+
+            <div>
+                <h2>
+                    {{ bi('借用物品', 'Equipment Selection') }}
+                </h2>
+
+                <p>可同時選擇多項物品，若無需求可不勾選。</p>
+                <small class="english">
+                    Select multiple items if needed.
+                </small>
+            </div>
+
+            <span class="section-number">04</span>
+
+        </div>
+
+        <div class="item-grid">
+
+            {% for item in items %}
+
+            <label class="item-option">
+
+                <input type="checkbox"
+                       name="item_ids"
+                       value="{{ item.id }}"
+                       {% if item.id|string in selected_items %}
+                           checked
+                       {% endif %}>
+
+                {{ equipment(item.item_name) }}
+
+            </label>
+
+            {% else %}
+
+            <p>
+                {{ bi('目前沒有可借用物品',
+                      'No Equipment Available') }}
+            </p>
+
+            {% endfor %}
+
+        </div>
+
+        <!-- 已選擇物品數量 -->
+        <div class="selection-summary">
+
+            <div>
+
+                <strong>
+                    已選擇
+                    <span id="selectedCount">0</span>
+                    項物品
+                </strong>
+
+                <small class="english">
+                    <span id="selectedCountEn">0</span>
+                    items selected
+                </small>
+
+            </div>
+
+            <button type="button"
+                    id="clearItems"
+                    class="secondary-btn">
+
+                {{ icon('close') }}
+                {{ bi('清除選取', 'Clear Selection') }}
+
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- 底部操作區 -->
+    <div class="form-actions">
+
+        <div class="required-note">
+            * 為必填欄位
+            <small class="english">Required fields</small>
+        </div>
+
+        <a href="/reservations/"
+           class="secondary-btn">
+
+            {{ icon('close') }}
+            {{ bi('取消', 'Cancel') }}
+
+        </a>
+
+        {% if is_edit %}
+
+        <button type="submit"
+                name="action"
+                value="save"
+                class="primary-btn">
+
+            {{ icon('save') }}
+            {{ bi('儲存修改', 'Save Changes') }}
+
+        </button>
+
+        {% else %}
+
+        <button type="submit"
+                name="action"
+                value="draft"
+                class="secondary-btn">
+
+            {{ icon('save') }}
+            {{ bi('儲存草稿', 'Save Draft') }}
+
+        </button>
+
+        <button type="submit"
+                name="action"
+                value="submit"
+                class="primary-btn">
+
+            {{ icon('send') }}
+            {{ bi('送出申請', 'Submit Reservation') }}
+
+        </button>
+
+        {% endif %}
+
+    </div>
+
+</form>
+
+{% endblock %}

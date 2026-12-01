@@ -1,0 +1,343 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+帳戶借用管理 | Reservation Dashboard
+{% endblock %}
+
+{% block content %}
+
+<!-- 頁面標題 -->
+<div class="page-heading">
+
+    <div>
+        <div class="eyebrow">CAMPUS SERVICES</div>
+
+        <h1>
+            {{ bi('帳戶借用管理', 'Reservation Dashboard') }}
+        </h1>
+
+        <p>
+            管理您的空間與設備借用申請
+            <span class="english" lang="en">
+                Manage your classroom and equipment reservations.
+            </span>
+        </p>
+    </div>
+
+    <a href="/reservations/new" class="primary-btn">
+        {{ icon('plus') }}
+        {{ bi('新增借用申請', 'New Reservation') }}
+    </a>
+
+</div>
+
+<!-- 統計卡片 -->
+{% set cards = [
+    ('全部申請', 'Total Reservations', total, 'list', 'blue'),
+    ('待申請', 'Draft', counts['待申請'], 'edit', 'gray'),
+    ('已申請', 'Submitted', counts['已申請'], 'send', 'cyan'),
+    ('審核中', 'Under Review', counts['審核中'], 'clock', 'orange'),
+    ('審核通過', 'Approved', counts['審核通過'], 'check', 'green'),
+    ('已借用', 'Past Bookings', counts['已借用'], 'calendar', 'purple')
+] %}
+
+<div class="stats-grid">
+
+    {% for zh, en, number, symbol, color in cards %}
+
+    <a class="stat-card {{ color }}"
+       href="{% if zh == '全部申請' %}/reservations/{% else %}/reservations/?status={{ zh|urlencode }}{% endif %}">
+
+        <div class="stat-icon">
+            {{ icon(symbol) }}
+        </div>
+
+        <div class="stat-info">
+            {{ bi(zh, en) }}
+        </div>
+
+        <strong class="stat-number">
+            {{ number }}
+        </strong>
+
+    </a>
+
+    {% endfor %}
+
+</div>
+
+<!-- 借用紀錄 -->
+<section class="panel" id="records">
+
+    <div class="panel-heading">
+
+        <div>
+            <h2>
+                {{ bi('我的借用紀錄', 'My Reservations') }}
+            </h2>
+
+            <span class="record-count">
+                共 <span id="recordCount">{{ records|length }}</span> 筆紀錄
+                <small lang="en">records found</small>
+            </span>
+        </div>
+
+        <div class="search-box">
+            {{ icon('search') }}
+
+            <div class="search-content">
+
+                <label for="recordSearch" lang="en">
+                    Search Reservations
+                </label>
+
+                <input type="search"
+                       id="recordSearch"
+                       placeholder="搜尋活動、教室或編號"
+                       autocomplete="off">
+
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 狀態篩選 -->
+    {% set status_english = {
+        '待申請': 'Draft',
+        '已申請': 'Submitted',
+        '審核中': 'Under Review',
+        '審核通過': 'Approved',
+        '已借用': 'Past Booking'
+    } %}
+
+    <div class="tabs">
+
+        <a href="/reservations/"
+           class="tab {% if current_status == '全部' %}selected{% endif %}">
+            {{ bi('全部', 'All') }}
+        </a>
+
+        {% for status in statuses %}
+
+        <a href="/reservations/?status={{ status|urlencode }}"
+           class="tab {% if current_status == status %}selected{% endif %}">
+
+            {{ bi(status, status_english.get(status, 'Status')) }}
+
+        </a>
+
+        {% endfor %}
+
+    </div>
+
+    <!-- 借用資料表格 -->
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+
+                <tr>
+                    <th>{{ bi('申請編號', 'Booking ID') }}</th>
+                    <th>{{ bi('活動名稱', 'Event Name') }}</th>
+                    <th>{{ bi('借用教室', 'Classroom') }}</th>
+                    <th>{{ bi('借用日期', 'Date') }}</th>
+                    <th>{{ bi('借用時間', 'Time') }}</th>
+                    <th>{{ bi('申請狀態', 'Status') }}</th>
+                    <th>{{ bi('操作', 'Actions') }}</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for record in records %}
+
+                <tr class="reservation-row"
+                    data-search="{{ record.id }} #{{ record.id }} {{ record.event_name }} {{ record.room_name }} {{ record.reserve_date }}">
+
+                    <td class="record-id">
+                        #{{ record.id }}
+                    </td>
+
+                    <td class="event-name">
+                        {{ record.event_name }}
+                    </td>
+
+                    <td>
+                        <strong>{{ record.room_name }}</strong>
+                        <small class="english">
+                            {{ record.location }}
+                        </small>
+                    </td>
+
+                    <td>{{ record.reserve_date }}</td>
+
+                    <td class="booking-time">
+                        {{ record.start_time.strftime('%H:%M') }}
+                        –
+                        {{ record.end_time.strftime('%H:%M') }}
+                    </td>
+
+                    <td>
+                        {{ status_badge(record.display_status) }}
+                    </td>
+
+                    <td>
+
+                        <div class="action-group">
+
+                            <a class="action-btn view"
+                               href="/reservations/{{ record.id }}/detail">
+
+                                {{ icon('eye') }}
+                                {{ bi('查看', 'View') }}
+
+                            </a>
+
+                            {% if record.status in ['待申請', '已申請'] %}
+
+                                <a class="action-btn edit"
+                                   href="/reservations/{{ record.id }}/edit">
+
+                                    {{ icon('edit') }}
+                                    {{ bi('編輯', 'Edit') }}
+
+                                </a>
+
+                                {% if record.status == '待申請' %}
+
+                                <form method="POST"
+                                      action="/reservations/{{ record.id }}/submit"
+                                      data-confirm="submit">
+
+                                    <button type="submit"
+                                            class="action-btn submit">
+
+                                        {{ icon('send') }}
+                                        {{ bi('送出', 'Submit') }}
+
+                                    </button>
+
+                                </form>
+
+                                {% endif %}
+
+                                <form method="POST"
+                                      action="/reservations/{{ record.id }}/delete"
+                                      data-confirm="delete">
+
+                                    <button type="submit"
+                                            class="action-btn delete">
+
+                                        {{ icon('trash') }}
+                                        {{ bi('刪除', 'Delete') }}
+
+                                    </button>
+
+                                </form>
+
+                            {% else %}
+
+                                <button type="button"
+                                        class="action-btn edit"
+                                        disabled>
+
+                                    {{ icon('edit') }}
+                                    {{ bi('編輯', 'Edit') }}
+
+                                </button>
+
+                                <button type="button"
+                                        class="action-btn delete"
+                                        disabled>
+
+                                    {{ icon('trash') }}
+                                    {{ bi('刪除', 'Delete') }}
+
+                                </button>
+
+                            {% endif %}
+
+                        </div>
+
+                    </td>
+
+                </tr>
+
+                {% else %}
+
+                <tr>
+
+                    <td colspan="7">
+
+                        <div class="empty-state">
+
+                            <div class="empty-icon">
+                                {{ icon('list') }}
+                            </div>
+
+                            <h3>
+                                {{ bi('目前沒有借用紀錄',
+                                      'No Reservations Yet') }}
+                            </h3>
+
+                            <p>
+                                此分類尚無借用申請
+                            </p>
+
+                            <a href="/reservations/new"
+                               class="primary-btn">
+
+                                {{ icon('plus') }}
+                                {{ bi('新增借用申請', 'New Reservation') }}
+
+                            </a>
+
+                        </div>
+
+                    </td>
+
+                </tr>
+
+                {% endfor %}
+
+                <!-- 搜尋不到資料 -->
+                <tr id="noSearchResults" hidden>
+
+                    <td colspan="7">
+
+                        <div class="empty-state">
+
+                            <div class="empty-icon">
+                                {{ icon('search') }}
+                            </div>
+
+                            <h3>
+                                {{ bi('找不到符合的借用紀錄',
+                                      'No Matching Results') }}
+                            </h3>
+
+                            <p>
+                                請嘗試其他搜尋關鍵字。
+                                <span class="english">
+                                    Try a different search term.
+                                </span>
+                            </p>
+
+                        </div>
+
+                    </td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</section>
+
+{% endblock %}
