@@ -1,4 +1,3 @@
-
 from datetime import datetime, timedelta, time
 
 import pytest
@@ -10,14 +9,9 @@ from modules.reservations import model
 from modules.reservations.controller import router, TAIPEI
 
 
-# ==========================================
-# 建立測試環境
-# ==========================================
-
 @pytest.fixture
 def client(monkeypatch):
 
-    # 模擬使用者
     user = {
         "id": 1,
         "name": "測試學生",
@@ -27,7 +21,6 @@ def client(monkeypatch):
         "phone": "0900000000"
     }
 
-    # 模擬教室
     rooms = [
         {
             "id": 1,
@@ -36,7 +29,6 @@ def client(monkeypatch):
         }
     ]
 
-    # 模擬借用物品
     items = [
         {"id": 1, "item_name": "鑰匙"},
         {"id": 2, "item_name": "筆電"}
@@ -66,10 +58,6 @@ def client(monkeypatch):
         yield test_client
 
 
-# ==========================================
-# 建立測試表單資料
-# ==========================================
-
 @pytest.fixture
 def form_data():
 
@@ -79,6 +67,11 @@ def form_data():
     )
 
     return {
+        "applicant_role": "學生",
+        "applicant_name": "王小明",
+        "applicant_department": "資訊管理學系",
+        "applicant_email": "wang@example.com",
+        "applicant_phone": "0912345678",
         "room_id": "1",
         "reserve_date": tomorrow.isoformat(),
         "start_time": "09:00",
@@ -93,9 +86,38 @@ def form_data():
     }
 
 
-# ==========================================
-# 測試 1：首頁
-# ==========================================
+@pytest.fixture
+def reservation_record():
+
+    tomorrow = (
+        datetime.now(TAIPEI).date()
+        + timedelta(days=1)
+    )
+
+    return {
+        "id": 100,
+        "user_id": 1,
+        "room_id": 1,
+        "room_name": "B101",
+        "location": "管理學院一樓",
+        "reserve_date": tomorrow,
+        "start_time": time(9, 0),
+        "end_time": time(12, 0),
+        "event_name": "專題討論",
+        "event_host": "王小明",
+        "participants": "資管系學生",
+        "participant_count": 6,
+        "description": "自動化功能測試",
+        "status": "已申請",
+        "display_status": "已申請",
+        "created_at": datetime.now(TAIPEI),
+        "applicant_role": "學生",
+        "applicant_name": "王小明",
+        "applicant_department": "資訊管理學系",
+        "applicant_email": "wang@example.com",
+        "applicant_phone": "0912345678"
+    }
+
 
 def test_dashboard(client):
 
@@ -105,10 +127,6 @@ def test_dashboard(client):
 
     assert "帳戶借用管理" in response.text
 
-
-# ==========================================
-# 測試 2：新增申請頁面
-# ==========================================
 
 def test_new_page(client):
 
@@ -120,10 +138,16 @@ def test_new_page(client):
 
     assert "測試學生" in response.text
 
+    assert 'name="applicant_role"' in response.text
 
-# ==========================================
-# 測試 3：取得借用選項
-# ==========================================
+    assert 'name="applicant_name"' in response.text
+
+    assert 'name="applicant_department"' in response.text
+
+    assert 'name="applicant_email"' in response.text
+
+    assert 'name="applicant_phone"' in response.text
+
 
 def test_options(client):
 
@@ -139,10 +163,6 @@ def test_options(client):
 
     assert len(data["items"]) == 2
 
-
-# ==========================================
-# 測試 4：新增借用申請
-# ==========================================
 
 def test_create(client, form_data, monkeypatch):
 
@@ -168,14 +188,22 @@ def test_create(client, form_data, monkeypatch):
 
     assert saved["status"] == "已申請"
 
+    assert saved["user_id"] == 1
+
     assert saved["participant_count"] == 6
 
     assert saved["item_ids"] == [1, 2]
 
+    assert saved["applicant_role"] == "學生"
 
-# ==========================================
-# 測試 5：儲存草稿
-# ==========================================
+    assert saved["applicant_name"] == "王小明"
+
+    assert saved["applicant_department"] == "資訊管理學系"
+
+    assert saved["applicant_email"] == "wang@example.com"
+
+    assert saved["applicant_phone"] == "0912345678"
+
 
 def test_save_draft(
     client, form_data, monkeypatch
@@ -205,10 +233,8 @@ def test_save_draft(
 
     assert saved["status"] == "待申請"
 
+    assert saved["applicant_name"] == "王小明"
 
-# ==========================================
-# 測試 6：結束時間錯誤
-# ==========================================
 
 def test_invalid_time(client, form_data):
 
@@ -225,10 +251,6 @@ def test_invalid_time(client, form_data):
 
     assert "結束時間必須晚於開始時間" in response.text
 
-
-# ==========================================
-# 測試 7：禁止過去日期
-# ==========================================
 
 def test_past_date(client, form_data):
 
@@ -249,10 +271,6 @@ def test_past_date(client, form_data):
     assert "借用開始時間必須晚於目前時間" in response.text
 
 
-# ==========================================
-# 測試 8：活動人數超過限制
-# ==========================================
-
 def test_invalid_count(client, form_data):
 
     form_data["participant_count"] = "9999999999"
@@ -266,10 +284,6 @@ def test_invalid_count(client, form_data):
 
     assert "活動人數必須介於 1 至 1000 人" in response.text
 
-
-# ==========================================
-# 測試 9：編輯借用申請
-# ==========================================
 
 def test_update(
     client, form_data, monkeypatch
@@ -300,6 +314,10 @@ def test_update(
 
     form_data["event_name"] = "修改後的活動"
 
+    form_data["applicant_name"] = "修改後的申請人"
+
+    form_data["applicant_phone"] = "0987654321"
+
     response = client.post(
         "/reservations/100/edit",
         data=form_data,
@@ -310,12 +328,14 @@ def test_update(
 
     assert saved["reservation_id"] == 100
 
+    assert saved["user_id"] == 1
+
     assert saved["event_name"] == "修改後的活動"
 
+    assert saved["applicant_name"] == "修改後的申請人"
 
-# ==========================================
-# 測試 10：刪除借用申請
-# ==========================================
+    assert saved["applicant_phone"] == "0987654321"
+
 
 def test_delete(client, monkeypatch):
 
@@ -342,10 +362,6 @@ def test_delete(client, monkeypatch):
 
     assert "notice=deleted" in response.headers["location"]
 
-
-# ==========================================
-# 測試 11：草稿正式送出
-# ==========================================
 
 def test_submit_draft(client, monkeypatch):
 
@@ -382,10 +398,6 @@ def test_submit_draft(client, monkeypatch):
     assert "notice=submitted" in response.headers["location"]
 
 
-# ==========================================
-# 測試 12：找不到借用紀錄
-# ==========================================
-
 def test_detail_not_found(client):
 
     response = client.get(
@@ -394,10 +406,6 @@ def test_detail_not_found(client):
 
     assert response.status_code == 404
 
-
-# ==========================================
-# 測試 13：未登入時拒絕存取
-# ==========================================
 
 def test_unauthorized():
 
@@ -412,3 +420,167 @@ def test_unauthorized():
         )
 
         assert response.status_code == 401
+
+
+def test_invalid_applicant_email(
+    client, form_data
+):
+
+    form_data["applicant_email"] = "invalid-email"
+
+    response = client.post(
+        "/reservations/new",
+        data=form_data
+    )
+
+    assert response.status_code == 400
+
+    assert "請輸入有效的電子郵件" in response.text
+
+
+def test_missing_applicant_name(
+    client, form_data
+):
+
+    form_data["applicant_name"] = ""
+
+    response = client.post(
+        "/reservations/new",
+        data=form_data
+    )
+
+    assert response.status_code == 400
+
+    assert "請填寫申請人姓名" in response.text
+
+
+def test_invalid_applicant_role(
+    client, form_data
+):
+
+    form_data["applicant_role"] = "無效身分"
+
+    response = client.post(
+        "/reservations/new",
+        data=form_data
+    )
+
+    assert response.status_code == 400
+
+    assert "請選擇有效的申請人身分" in response.text
+
+
+def test_applicant_name_too_long(
+    client, form_data
+):
+
+    form_data["applicant_name"] = "王" * 101
+
+    response = client.post(
+        "/reservations/new",
+        data=form_data
+    )
+
+    assert response.status_code == 400
+
+    assert "申請人姓名不可超過 100 個字元" in response.text
+
+
+def test_edit_applicant_information(
+    client, reservation_record, monkeypatch
+):
+
+    monkeypatch.setattr(
+        model,
+        "get_reservation",
+        lambda reservation_id, user_id:
+        reservation_record
+    )
+
+    monkeypatch.setattr(
+        model,
+        "get_reservation_items",
+        lambda reservation_id, user_id: [
+            {"id": 1, "item_name": "鑰匙"}
+        ]
+    )
+
+    response = client.get(
+        "/reservations/100/edit"
+    )
+
+    assert response.status_code == 200
+
+    assert 'value="王小明"' in response.text
+
+    assert 'value="wang@example.com"' in response.text
+
+    assert 'value="0912345678"' in response.text
+
+
+def test_detail_applicant_information(
+    client, reservation_record, monkeypatch
+):
+
+    monkeypatch.setattr(
+        model,
+        "get_reservations",
+        lambda user_id: [reservation_record]
+    )
+
+    monkeypatch.setattr(
+        model,
+        "get_reservation_items",
+        lambda reservation_id, user_id: [
+            {"id": 1, "item_name": "鑰匙"}
+        ]
+    )
+
+    response = client.get(
+        "/reservations/100/detail"
+    )
+
+    assert response.status_code == 200
+
+    assert "王小明" in response.text
+
+    assert "wang@example.com" in response.text
+
+    assert "0912345678" in response.text
+
+
+def test_legacy_applicant_information(
+    client, reservation_record, monkeypatch
+):
+
+    reservation_record.update({
+        "applicant_role": None,
+        "applicant_name": None,
+        "applicant_department": None,
+        "applicant_email": None,
+        "applicant_phone": None
+    })
+
+    monkeypatch.setattr(
+        model,
+        "get_reservations",
+        lambda user_id: [reservation_record]
+    )
+
+    monkeypatch.setattr(
+        model,
+        "get_reservation_items",
+        lambda reservation_id, user_id: []
+    )
+
+    response = client.get(
+        "/reservations/100/detail"
+    )
+
+    assert response.status_code == 200
+
+    assert "測試學生" in response.text
+
+    assert "student@example.com" in response.text
+
+    assert "0900000000" in response.text

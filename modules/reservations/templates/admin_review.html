@@ -1,0 +1,1023 @@
+{% extends "base.html" %}
+
+{% block title %}
+借用審核管理 | Reservation Administration
+{% endblock %}
+
+{% block content %}
+
+<style>
+    .admin-review {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+    }
+
+    .ar-stats {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    .ar-stat {
+        background: #fff;
+        border: 1px solid #e0e4ef;
+        border-top: 4px solid var(--accent);
+        border-radius: 14px;
+        padding: 20px;
+        text-align: left;
+        cursor: pointer;
+        font-family: inherit;
+        color: var(--accent);
+        transition: 0.2s;
+    }
+
+    .ar-stat:hover,
+    .ar-stat.active {
+        background: var(--soft);
+        box-shadow: 0 5px 18px rgba(45, 40, 100, 0.08);
+    }
+
+    .ar-stat .bi {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .ar-stat .bi > span {
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .ar-stat small {
+        font-size: 11px;
+        opacity: 0.8;
+    }
+
+    .ar-stat strong {
+        display: block;
+        font-size: 30px;
+        margin-top: 12px;
+    }
+
+    .ar-cleanup-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 13px 20px;
+        border: 1px solid #fecaca;
+        border-radius: 10px;
+        background: #fff5f5;
+        color: #b91c1c;
+        text-decoration: none;
+        font-weight: 600;
+        transition: 0.2s;
+    }
+
+    .ar-cleanup-btn:hover {
+        background: #fee2e2;
+        border-color: #fca5a5;
+    }
+
+    .ar-cleanup-btn .icon {
+        width: 22px;
+        height: 22px;
+    }
+
+    .ar-cleanup-btn small {
+        color: #b96a6a;
+    }
+
+    .ar-panel {
+        background: #fff;
+        border: 1px solid #e0e4ef;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 6px 24px rgba(40, 35, 100, 0.05);
+    }
+
+    .ar-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 22px;
+    }
+
+    .ar-toolbar h2 {
+        font-size: 19px;
+        color: #373076;
+        margin: 0;
+    }
+
+    .ar-tools {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .ar-tools input,
+    .ar-tools select {
+        padding: 11px 13px;
+        border: 1px solid #dce0eb;
+        border-radius: 9px;
+        background: #f8f9fc;
+        color: #41445b;
+        font-family: inherit;
+        font-size: 14px;
+        outline: none;
+    }
+
+    .ar-tools input:focus,
+    .ar-tools select:focus {
+        border-color: #7771d5;
+    }
+
+    .ar-table-head,
+    .ar-summary {
+        display: grid;
+        grid-template-columns:
+            55px
+            minmax(140px, 1.6fr)
+            minmax(100px, 1fr)
+            minmax(85px, 0.8fr)
+            minmax(110px, 1fr)
+            minmax(95px, 0.8fr)
+            75px;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .ar-table-head {
+        background: #f1f1fa;
+        color: #535078;
+        padding: 16px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .ar-record {
+        border-bottom: 1px solid #e9eaf2;
+    }
+
+    .ar-record[hidden] {
+        display: none !important;
+    }
+
+    .ar-summary {
+        padding: 20px 16px;
+        cursor: pointer;
+        list-style: none;
+        font-size: 14px;
+        color: #43465b;
+    }
+
+    .ar-summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .ar-summary::marker {
+        content: "";
+    }
+
+    .ar-summary:hover {
+        background: #f8f8fd;
+    }
+
+    .ar-event {
+        font-size: 15px;
+        font-weight: 600;
+        color: #3e367f;
+        overflow-wrap: anywhere;
+    }
+
+    .ar-muted {
+        display: block;
+        color: #8990a2;
+        font-size: 12px;
+        margin-top: 5px;
+    }
+
+    .ar-view {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        padding: 8px 10px;
+        background: #eeedfb;
+        color: #5751b5;
+        border-radius: 7px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .ar-open-label {
+        display: none;
+    }
+
+    .ar-record[open] .ar-close-label {
+        display: none;
+    }
+
+    .ar-record[open] .ar-open-label {
+        display: inline;
+    }
+
+    .ar-record[open] > summary {
+        background: #f4f3fd;
+    }
+
+    .ar-detail {
+        background: #f8f9fd;
+        border: 1px solid #e4e5f0;
+        border-radius: 12px;
+        margin: 0 12px 20px;
+        padding: 24px;
+    }
+
+    .ar-detail-section {
+        margin-bottom: 25px;
+    }
+
+    .ar-detail-title {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        color: #5046a5;
+        font-size: 16px;
+        font-weight: 600;
+        margin-bottom: 16px;
+    }
+
+    .ar-detail-title .icon {
+        width: 21px;
+        height: 21px;
+    }
+
+    .ar-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .ar-field {
+        background: #fff;
+        border: 1px solid #e4e6ef;
+        padding: 13px;
+        border-radius: 9px;
+        min-width: 0;
+    }
+
+    .ar-field-label {
+        color: #777d91;
+        font-size: 12px;
+        margin-bottom: 8px;
+    }
+
+    .ar-field-value {
+        color: #35394c;
+        font-size: 14px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .ar-full {
+        grid-column: 1 / -1;
+    }
+
+    .ar-decision {
+        border-top: 1px solid #dfe1ec;
+        padding-top: 20px;
+    }
+
+    .ar-decision textarea {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        min-height: 100px;
+        padding: 13px;
+        margin-top: 10px;
+        border: 1px solid #dcdfee;
+        border-radius: 9px;
+        background: #fff;
+        font: inherit;
+        resize: vertical;
+    }
+
+    .ar-decision textarea:focus {
+        outline: 2px solid #c5c1f4;
+        border-color: #7771d5;
+    }
+
+    .ar-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 18px;
+    }
+
+    .ar-actions button {
+        border: none;
+        border-radius: 8px;
+        padding: 12px 20px;
+        font-family: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .ar-start {
+        background: #5751bd;
+        color: #fff;
+    }
+
+    .ar-approve {
+        background: #318366;
+        color: #fff;
+    }
+
+    .ar-reject {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    .ar-actions button:hover {
+        filter: brightness(0.94);
+    }
+
+    .ar-notice {
+        padding: 15px 20px;
+        background: #ecfdf5;
+        border: 1px solid #bbf7d0;
+        color: #166534;
+        border-radius: 10px;
+        font-size: 14px;
+    }
+
+    .ar-empty {
+        text-align: center;
+        color: #85899d;
+        padding: 50px 20px;
+    }
+
+    .ar-result-count {
+        font-size: 13px;
+        color: #85899d;
+        margin-top: 18px;
+    }
+
+    @media (max-width: 1200px) {
+        .ar-stats {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 900px) {
+        .ar-table-head {
+            display: none;
+        }
+
+        .ar-summary {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .ar-detail-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 600px) {
+        .ar-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .ar-detail-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .ar-panel {
+            padding: 14px;
+        }
+
+        .ar-detail {
+            padding: 14px;
+        }
+
+        .ar-tools input,
+        .ar-tools select {
+            width: 100%;
+            box-sizing: border-box;
+        }
+    }
+</style>
+
+
+{% macro field(zh, en, value, full=false) %}
+
+<div class="ar-field {% if full %}ar-full{% endif %}">
+
+    <div class="ar-field-label">
+        {{ bi(zh, en) }}
+    </div>
+
+    <div class="ar-field-value">{{ value if value is not none and value != '' else '—' }}</div>
+
+</div>
+
+{% endmacro %}
+
+
+<div class="admin-review">
+
+    <div class="page-heading">
+
+        <div>
+
+            <div class="eyebrow">
+                ADMINISTRATION
+            </div>
+
+            <h1>
+                {{ bi(
+                    '借用審核管理',
+                    'Reservation Review Management'
+                ) }}
+            </h1>
+
+            <p>
+                管理校園空間及物品借用申請。
+            </p>
+
+        </div>
+
+        <a href="/admin/cleanup"
+           class="ar-cleanup-btn">
+
+            {{ icon('trash') }}
+
+            {{ bi(
+                '批次刪除紀錄',
+                'Batch Delete'
+            ) }}
+
+        </a>
+
+    </div>
+
+
+    {% if success %}
+
+    <div class="ar-notice" role="status">
+
+        {{ success }}
+
+    </div>
+
+    {% endif %}
+
+
+    {% set stats = [
+        ('全部申請', 'All Applications', records|length,
+         '#5146ad', '#f0edff'),
+
+        ('已申請', 'Submitted', counts['已申請'],
+         '#3765c8', '#edf3ff'),
+
+        ('審核中', 'Under Review', counts['審核中'],
+         '#c18b32', '#fff8e8'),
+
+        ('審核通過', 'Approved', counts['審核通過'],
+         '#318366', '#edf9f3'),
+
+        ('退件', 'Rejected', counts['退件'],
+         '#c54c56', '#fff0f0'),
+
+        ('已借用', 'Past Bookings', counts['已借用'],
+         '#737b95', '#f1f3f8')
+    ] %}
+
+
+    <div class="ar-stats">
+
+        {% for zh, en, count, color, soft in stats %}
+
+        <button
+            type="button"
+            class="ar-stat {% if loop.first %}active{% endif %}"
+            data-filter="{{ zh }}"
+            style="--accent:{{ color }}; --soft:{{ soft }};">
+
+            {{ bi(zh, en) }}
+
+            <strong>{{ count }}</strong>
+
+        </button>
+
+        {% endfor %}
+
+    </div>
+
+
+    <section class="ar-panel">
+
+        <div class="ar-toolbar">
+
+            <h2>
+                {{ bi(
+                    '借用申請列表',
+                    'Reservation Applications'
+                ) }}
+            </h2>
+
+            <div class="ar-tools">
+
+                <input
+                    type="search"
+                    id="adminSearch"
+                    placeholder="搜尋活動、姓名、教室"
+                    aria-label="搜尋借用申請">
+
+                <select
+                    id="adminStatus"
+                    aria-label="篩選申請狀態">
+
+                    {% for zh, en, count, color, soft in stats %}
+
+                    <option value="{{ zh }}">
+                        {{ zh }}
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+        </div>
+
+
+        <div class="ar-table-head">
+
+            <span>編號</span>
+            <span>活動名稱</span>
+            <span>申請人</span>
+            <span>借用教室</span>
+            <span>借用日期</span>
+            <span>申請狀態</span>
+            <span>操作</span>
+
+        </div>
+
+
+        <div id="adminRecords">
+
+            {% for record in records %}
+
+            <details
+                class="ar-record"
+                data-status="{{ record.display_status }}"
+                data-search="{{ record.id }} {{ record.event_name }} {{ record.review_name }} {{ record.review_department }} {{ record.room_name }} {{ record.reserve_date }}">
+
+                <summary class="ar-summary">
+
+                    <span>
+                        #{{ record.id }}
+                    </span>
+
+                    <span class="ar-event">
+                        {{ record.event_name }}
+                    </span>
+
+                    <span>
+
+                        {{ record.review_name }}
+
+                        <small class="ar-muted">
+                            {{ record.review_department }}
+                        </small>
+
+                    </span>
+
+                    <span>
+                        {{ record.room_name }}
+                    </span>
+
+                    <span>
+
+                        {{ record.reserve_date }}
+
+                        <small class="ar-muted">
+
+                            {{ record.start_time.strftime('%H:%M') }}
+                            -
+                            {{ record.end_time.strftime('%H:%M') }}
+
+                        </small>
+
+                    </span>
+
+                    <span>
+                        {{ status_badge(record.display_status) }}
+                    </span>
+
+                    <span class="ar-view">
+
+                        <span class="ar-close-label">
+                            查看
+                        </span>
+
+                        <span class="ar-open-label">
+                            收合
+                        </span>
+
+                    </span>
+
+                </summary>
+
+
+                <div class="ar-detail">
+
+                    <section class="ar-detail-section">
+
+                        <div class="ar-detail-title">
+
+                            {{ icon('user') }}
+
+                            {{ bi(
+                                '申請人資訊',
+                                'Applicant Information'
+                            ) }}
+
+                        </div>
+
+                        <div class="ar-detail-grid">
+
+                            {{ field(
+                                '申請人姓名',
+                                'Applicant Name',
+                                record.review_name
+                            ) }}
+
+                            {{ field(
+                                '申請人身分',
+                                'Applicant Role',
+                                record.review_role
+                            ) }}
+
+                            {{ field(
+                                '系所單位',
+                                'Department',
+                                record.review_department
+                            ) }}
+
+                            {{ field(
+                                '電子郵件',
+                                'Email',
+                                record.review_email
+                            ) }}
+
+                            {{ field(
+                                '聯絡電話',
+                                'Phone Number',
+                                record.review_phone
+                            ) }}
+
+                        </div>
+
+                    </section>
+
+
+                    <section class="ar-detail-section">
+
+                        <div class="ar-detail-title">
+
+                            {{ icon('calendar') }}
+
+                            {{ bi(
+                                '借用及活動資訊',
+                                'Reservation Information'
+                            ) }}
+
+                        </div>
+
+                        <div class="ar-detail-grid">
+
+                            {{ field(
+                                '借用教室',
+                                'Classroom',
+                                record.room_name
+                            ) }}
+
+                            {{ field(
+                                '教室地點',
+                                'Location',
+                                record.location
+                            ) }}
+
+                            {{ field(
+                                '借用日期',
+                                'Reservation Date',
+                                record.reserve_date
+                            ) }}
+
+                            {{ field(
+                                '借用時間',
+                                'Reservation Time',
+                                record.start_time.strftime('%H:%M')
+                                ~ ' - ' ~
+                                record.end_time.strftime('%H:%M')
+                            ) }}
+
+                            {{ field(
+                                '活動名稱',
+                                'Event Name',
+                                record.event_name
+                            ) }}
+
+                            {{ field(
+                                '活動主持人',
+                                'Event Host',
+                                record.event_host
+                            ) }}
+
+                            {{ field(
+                                '參與對象',
+                                'Participants',
+                                record.participants
+                            ) }}
+
+                            {{ field(
+                                '活動人數',
+                                'Participant Count',
+                                record.participant_count
+                            ) }}
+
+                            {{ field(
+                                '借用物品',
+                                'Reserved Equipment',
+                                record.equipment_names or '無'
+                            ) }}
+
+                            {{ field(
+                                '內容摘述',
+                                'Description',
+                                record.description or '未填寫',
+                                true
+                            ) }}
+
+                        </div>
+
+                    </section>
+
+
+                    <section class="ar-decision">
+
+                        <div class="ar-detail-title">
+
+                            {{ icon('check') }}
+
+                            {{ bi(
+                                '審核處理',
+                                'Review Decision'
+                            ) }}
+
+                        </div>
+
+
+                        {% if record.status == '已申請' %}
+
+                        <form
+                            action="/admin/{{ record.id }}/review"
+                            method="POST">
+
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="{{ csrf_token }}">
+
+                            <p>
+                                此筆申請尚未開始審核。
+                            </p>
+
+                            <div class="ar-actions">
+
+                                <button
+                                    type="submit"
+                                    name="action"
+                                    value="start"
+                                    class="ar-start">
+
+                                    {{ bi(
+                                        '開始審核',
+                                        'Start Review'
+                                    ) }}
+
+                                </button>
+
+                            </div>
+
+                        </form>
+
+
+                        {% elif record.status == '審核中' %}
+
+                        <form
+                            action="/admin/{{ record.id }}/review"
+                            method="POST">
+
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="{{ csrf_token }}">
+
+                            <label for="comment-{{ record.id }}">
+
+                                {{ bi(
+                                    '審核意見（選填）',
+                                    'Review Comments (Optional)'
+                                ) }}
+
+                            </label>
+
+                            <textarea
+                                id="comment-{{ record.id }}"
+                                name="review_comment"
+                                maxlength="1000"
+                                placeholder="請輸入審核意見..."
+                            >{{ record.review_comment or '' }}</textarea>
+
+                            <div class="ar-actions">
+
+                                <button
+                                    type="submit"
+                                    name="action"
+                                    value="reject"
+                                    class="ar-reject">
+
+                                    {{ bi(
+                                        '退件',
+                                        'Reject'
+                                    ) }}
+
+                                </button>
+
+                                <button
+                                    type="submit"
+                                    name="action"
+                                    value="approve"
+                                    class="ar-approve">
+
+                                    {{ bi(
+                                        '審核通過',
+                                        'Approve'
+                                    ) }}
+
+                                </button>
+
+                            </div>
+
+                        </form>
+
+
+                        {% else %}
+
+                        <div class="ar-detail-grid">
+
+                            {{ field(
+                                '審核結果',
+                                'Review Result',
+                                record.display_status
+                            ) }}
+
+                            {{ field(
+                                '審核完成時間',
+                                'Reviewed At',
+                                record.reviewed_at_local.strftime(
+                                    '%Y-%m-%d %H:%M'
+                                ) if record.reviewed_at_local else '—'
+                            ) }}
+
+                            {{ field(
+                                '審核意見',
+                                'Review Comments',
+                                record.review_comment or '未加註意見',
+                                true
+                            ) }}
+
+                        </div>
+
+                        {% endif %}
+
+                    </section>
+
+                </div>
+
+            </details>
+
+            {% endfor %}
+
+        </div>
+
+
+        <div id="adminEmpty" class="ar-empty" hidden>
+
+            {{ icon('list') }}
+
+            <p>
+                目前沒有符合條件的借用申請
+            </p>
+
+            <small>
+                No matching reservations found.
+            </small>
+
+        </div>
+
+        <div class="ar-result-count" id="adminResultCount">
+            共 {{ records|length }} 筆申請
+        </div>
+
+    </section>
+
+</div>
+
+
+<script>
+    const adminSearch = document.getElementById("adminSearch");
+    const adminStatus = document.getElementById("adminStatus");
+    const adminRecords = document.querySelectorAll(".ar-record");
+    const adminStats = document.querySelectorAll(".ar-stat");
+    const adminEmpty = document.getElementById("adminEmpty");
+    const adminResultCount = document.getElementById("adminResultCount");
+
+    function filterAdminRecords() {
+        const keyword = adminSearch.value.trim().toLowerCase();
+        const status = adminStatus.value;
+
+        let count = 0;
+
+        adminRecords.forEach(record => {
+            const matchesStatus =
+                status === "全部申請" ||
+                record.dataset.status === status;
+
+            const matchesKeyword =
+                record.dataset.search.toLowerCase().includes(keyword);
+
+            const visible = matchesStatus && matchesKeyword;
+
+            record.hidden = !visible;
+
+            if (visible) {
+                count++;
+            } else {
+                record.open = false;
+            }
+        });
+
+        adminStats.forEach(stat => {
+            stat.classList.toggle(
+                "active",
+                stat.dataset.filter === status
+            );
+        });
+
+        adminEmpty.hidden = count !== 0;
+
+        adminResultCount.textContent =
+            `顯示 ${count} 筆，共 ${adminRecords.length} 筆申請`;
+    }
+
+    adminSearch.addEventListener("input", filterAdminRecords);
+
+    adminStatus.addEventListener("change", filterAdminRecords);
+
+    adminStats.forEach(stat => {
+        stat.addEventListener("click", () => {
+            adminStatus.value = stat.dataset.filter;
+            filterAdminRecords();
+        });
+    });
+
+    adminRecords.forEach(record => {
+        record.addEventListener("toggle", () => {
+            if (record.open) {
+                adminRecords.forEach(other => {
+                    if (other !== record) {
+                        other.open = false;
+                    }
+                });
+            }
+        });
+    });
+
+    filterAdminRecords();
+</script>
+
+{% endblock %}

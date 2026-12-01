@@ -33,7 +33,6 @@ def get_items():
 
 
 # 取得指定使用者的借用紀錄
-# 取得指定使用者的借用紀錄
 def get_reservations(user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -69,7 +68,7 @@ def get_reservations(user_id):
             """, (user_id,))
 
             return cur.fetchall()
-    
+
 
 # 取得指定借用申請的物品
 def get_reservation_items(reservation_id, user_id):
@@ -78,17 +77,23 @@ def get_reservation_items(reservation_id, user_id):
             cur.execute("""
                 SELECT items.id, items.item_name
                 FROM reservation_items
+
                 JOIN items
                     ON reservation_items.item_id = items.id
+
                 JOIN reservations
                     ON reservation_items.reservation_id = reservations.id
+
                 WHERE reservation_items.reservation_id = %s
                     AND reservations.user_id = %s
+
                 ORDER BY items.id
             """, (reservation_id, user_id))
 
             return cur.fetchall()
-    # 取得單筆借用申請
+
+
+# 取得單筆借用申請
 def get_reservation(reservation_id, user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -114,7 +119,13 @@ def create_reservation(
     participant_count,
     description,
     item_ids,
-    status="待申請"
+    status="待申請",
+    *,
+    applicant_role=None,
+    applicant_name=None,
+    applicant_department=None,
+    applicant_email=None,
+    applicant_phone=None
 ):
     if status not in ("待申請", "已申請"):
         raise ValueError("無效的申請狀態")
@@ -134,11 +145,18 @@ def create_reservation(
                     participants,
                     participant_count,
                     description,
-                    status
+                    status,
+                    applicant_role,
+                    applicant_name,
+                    applicant_department,
+                    applicant_email,
+                    applicant_phone
                 )
                 VALUES (
                     %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s, %s
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s,
+                    %s
                 )
                 RETURNING id
             """, (
@@ -152,7 +170,12 @@ def create_reservation(
                 participants,
                 participant_count,
                 description,
-                status
+                status,
+                applicant_role,
+                applicant_name,
+                applicant_department,
+                applicant_email,
+                applicant_phone
             ))
 
             reservation_id = cur.fetchone()["id"]
@@ -182,7 +205,13 @@ def update_reservation(
     participants,
     participant_count,
     description,
-    item_ids
+    item_ids,
+    *,
+    applicant_role=None,
+    applicant_name=None,
+    applicant_department=None,
+    applicant_email=None,
+    applicant_phone=None
 ):
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -198,7 +227,23 @@ def update_reservation(
                     event_host = %s,
                     participants = %s,
                     participant_count = %s,
-                    description = %s
+                    description = %s,
+                    applicant_role = COALESCE(
+                        %s, applicant_role
+                    ),
+                    applicant_name = COALESCE(
+                        %s, applicant_name
+                    ),
+                    applicant_department = COALESCE(
+                        %s, applicant_department
+                    ),
+                    applicant_email = COALESCE(
+                        %s, applicant_email
+                    ),
+                    applicant_phone = COALESCE(
+                        %s, applicant_phone
+                    )
+
                 WHERE id = %s
                     AND user_id = %s
                     AND status IN ('待申請', '已申請')
@@ -212,6 +257,11 @@ def update_reservation(
                 participants,
                 participant_count,
                 description,
+                applicant_role,
+                applicant_name,
+                applicant_department,
+                applicant_email,
+                applicant_phone,
                 reservation_id,
                 user_id
             ))
@@ -248,8 +298,10 @@ def delete_reservation(reservation_id, user_id):
                     AND status IN ('待申請', '已申請')
             """, (reservation_id, user_id))
 
-            return cur.rowcount > 0    
-     # 將草稿正式送出
+            return cur.rowcount > 0
+
+
+# 將草稿正式送出
 def submit_draft(reservation_id, user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -262,4 +314,4 @@ def submit_draft(reservation_id, user_id):
                     AND status = '待申請'
             """, (reservation_id, user_id))
 
-            return cur.rowcount > 0   
+            return cur.rowcount > 0

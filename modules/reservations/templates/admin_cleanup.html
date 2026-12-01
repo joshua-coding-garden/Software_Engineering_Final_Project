@@ -1,0 +1,436 @@
+{% extends "base.html" %}
+
+{% block title %}
+批次刪除紀錄 | Batch Delete Reservations
+{% endblock %}
+
+{% block content %}
+
+<div class="page-heading">
+
+    <div>
+
+        <div class="eyebrow">
+            ADMINISTRATION
+        </div>
+
+        <h1>
+            {{ bi('批次刪除紀錄', 'Batch Delete Reservations') }}
+        </h1>
+
+        <p>
+            依照日期與申請狀態清除借用紀錄。
+            <span class="english">
+                Remove reservations by date and status.
+            </span>
+        </p>
+
+    </div>
+
+    <a href="/admin/" class="secondary-btn">
+
+        {{ icon('arrow') }}
+        {{ bi('返回審核管理', 'Back to Administration') }}
+
+    </a>
+
+</div>
+
+
+{% if deleted is not none %}
+
+<section class="form-card">
+
+    <div style="color:#15803d;">
+
+        {{ icon('check') }}
+
+        已刪除 {{ deleted }} 筆借用紀錄。
+
+        {% if requested is not none and deleted < requested %}
+
+        <p>
+            部分紀錄已不存在或狀態已變更，因此未被刪除。
+        </p>
+
+        {% endif %}
+
+    </div>
+
+</section>
+
+{% endif %}
+
+
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('calendar') }}
+        </div>
+
+        <div>
+
+            <h2>
+                {{ bi('設定刪除條件', 'Deletion Criteria') }}
+            </h2>
+
+            <p>
+                選擇日期範圍及欲清除的紀錄狀態
+            </p>
+
+        </div>
+
+        <span class="section-number">01</span>
+
+    </div>
+
+
+    <form method="GET" action="/admin/cleanup">
+
+        <div class="form-grid two-columns">
+
+            <div class="form-field">
+
+                <label for="date_type">
+
+                    {{ bi('日期類型', 'Date Type') }}
+
+                </label>
+
+                <select id="date_type" name="date_type">
+
+                    <option value="booking"
+                        {% if date_type == 'booking' %}
+                            selected
+                        {% endif %}>
+                        借用日期
+                    </option>
+
+                    <option value="created"
+                        {% if date_type == 'created' %}
+                            selected
+                        {% endif %}>
+                        建立日期
+                    </option>
+
+                    <option value="reviewed"
+                        {% if date_type == 'reviewed' %}
+                            selected
+                        {% endif %}>
+                        審核日期
+                    </option>
+
+                </select>
+
+            </div>
+
+
+            <div class="form-field">
+
+                <label for="status">
+
+                    {{ bi('紀錄狀態', 'Reservation Status') }}
+
+                </label>
+
+                <select id="status" name="status">
+
+                    {% for s in ['退件', '已借用', '審核通過'] %}
+
+                    <option value="{{ s }}"
+                        {% if status == s %}
+                            selected
+                        {% endif %}>
+
+                        {{ s }}
+
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+
+            <div class="form-field">
+
+                <label for="start_date">
+
+                    {{ bi('開始日期', 'Start Date') }}
+
+                </label>
+
+                <input
+                    type="date"
+                    id="start_date"
+                    name="start_date"
+                    value="{{ start_date or '' }}"
+                    required>
+
+            </div>
+
+
+            <div class="form-field">
+
+                <label for="end_date">
+
+                    {{ bi('結束日期', 'End Date') }}
+
+                </label>
+
+                <input
+                    type="date"
+                    id="end_date"
+                    name="end_date"
+                    value="{{ end_date or '' }}"
+                    required>
+
+            </div>
+
+        </div>
+
+
+        <div class="form-actions">
+
+            <button type="submit" class="primary-btn">
+
+                {{ icon('search') }}
+
+                {{ bi('預覽刪除紀錄', 'Preview Records') }}
+
+            </button>
+
+        </div>
+
+    </form>
+
+</section>
+
+
+{% if searched %}
+
+<section class="panel">
+
+    <div class="panel-heading">
+
+        <div>
+
+            <h2>
+                {{ bi('待刪除紀錄', 'Deletion Preview') }}
+            </h2>
+
+            <span class="record-count">
+                共 {{ records|length }} 筆符合條件
+            </span>
+
+        </div>
+
+    </div>
+
+
+    {% if records %}
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+
+                <tr>
+
+                    <th>{{ bi('編號', 'ID') }}</th>
+
+                    <th>{{ bi('活動名稱', 'Event Name') }}</th>
+
+                    <th>{{ bi('申請人', 'Applicant') }}</th>
+
+                    <th>{{ bi('借用教室', 'Classroom') }}</th>
+
+                    <th>{{ bi('借用日期', 'Date') }}</th>
+
+                    <th>{{ bi('申請狀態', 'Status') }}</th>
+
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for record in records %}
+
+                <tr>
+
+                    <td class="record-id">
+                        #{{ record.id }}
+                    </td>
+
+                    <td class="event-name">
+                        {{ record.event_name }}
+                    </td>
+
+                    <td>
+                        {{ record.applicant_name }}
+                    </td>
+
+                    <td>
+                        {{ record.room_name }}
+                    </td>
+
+                    <td>
+                        {{ record.reserve_date }}
+                    </td>
+
+                    <td>
+                        {{ status_badge(record.display_status) }}
+                    </td>
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+
+    <form method="POST"
+          action="/admin/cleanup"
+          style="padding:24px;">
+
+        <input type="hidden"
+               name="date_type"
+               value="{{ date_type }}">
+
+        <input type="hidden"
+               name="start_date"
+               value="{{ start_date }}">
+
+        <input type="hidden"
+               name="end_date"
+               value="{{ end_date }}">
+
+        <input type="hidden"
+               name="status"
+               value="{{ status }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token }}">
+
+
+        {% for record in records %}
+
+        <input type="hidden"
+               name="ids"
+               value="{{ record.id }}">
+
+        {% endfor %}
+
+
+        <div style="
+            background:#fff1f2;
+            border:1px solid #fecaca;
+            border-radius:12px;
+            padding:20px;
+            color:#b91c1c;
+        ">
+
+            <strong>
+
+                {{ icon('trash') }}
+
+                刪除前確認
+
+            </strong>
+
+            <p>
+                即將永久刪除以上 {{ records|length }} 筆借用紀錄。
+                刪除後無法直接復原。
+            </p>
+
+            {% if status == '審核通過' %}
+
+            <p>
+                注意：這些紀錄可能包含尚未使用或正在使用的預約。
+            </p>
+
+            {% endif %}
+
+            <label style="
+                display:flex;
+                align-items:center;
+                gap:10px;
+                margin-top:16px;
+            ">
+
+                <input type="checkbox"
+                       name="confirm"
+                       value="yes"
+                       required>
+
+                我已確認上述紀錄，並同意永久刪除。
+
+            </label>
+
+        </div>
+
+
+        <div class="form-actions">
+
+            <a href="/admin/cleanup"
+               class="secondary-btn">
+
+                {{ icon('close') }}
+
+                {{ bi('取消操作', 'Cancel') }}
+
+            </a>
+
+
+            <button type="submit"
+                    class="primary-btn"
+                    style="background:#b91c1c;">
+
+                {{ icon('trash') }}
+
+                {{ bi('確認批次刪除', 'Confirm Deletion') }}
+
+            </button>
+
+        </div>
+
+    </form>
+
+
+    {% else %}
+
+    <div class="empty-state">
+
+        <div class="empty-icon">
+
+            {{ icon('search') }}
+
+        </div>
+
+        <h3>
+            {{ bi('沒有符合條件的紀錄', 'No Matching Records') }}
+        </h3>
+
+        <p>
+            請重新選擇日期或紀錄狀態。
+        </p>
+
+    </div>
+
+    {% endif %}
+
+</section>
+
+{% endif %}
+
+{% endblock %}

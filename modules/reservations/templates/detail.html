@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block title %}
@@ -92,7 +91,7 @@
             <h2>
                 {{ bi('申請人資訊', 'Applicant Information') }}
             </h2>
-            <p>目前帳戶資料 · Current account information</p>
+            <p>本次申請人資料 · Reservation applicant information</p>
         </div>
 
         <span class="section-number">01</span>
@@ -101,15 +100,25 @@
 
     <div class="form-grid">
 
-        {{ info_field('申請人身分', 'Applicant Role', user.role) }}
+        {{ info_field('申請人身分',
+                      'Applicant Role',
+                      applicant.applicant_role) }}
 
-        {{ info_field('申請人姓名', 'Applicant Name', user.name) }}
+        {{ info_field('申請人姓名',
+                      'Applicant Name',
+                      applicant.applicant_name) }}
 
-        {{ info_field('系所單位', 'Department', user.department) }}
+        {{ info_field('系所單位',
+                      'Department',
+                      applicant.applicant_department) }}
 
-        {{ info_field('電子郵件', 'Email Address', user.email) }}
+        {{ info_field('電子郵件',
+                      'Email Address',
+                      applicant.applicant_email) }}
 
-        {{ info_field('聯絡電話', 'Phone Number', user.phone) }}
+        {{ info_field('聯絡電話',
+                      'Phone Number',
+                      applicant.applicant_phone) }}
 
     </div>
 
@@ -257,6 +266,121 @@
     </div>
 
     {% endif %}
+
+</section>
+
+<!-- 05 管理員審核結果 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('shield') }}
+        </div>
+
+        <div>
+
+            <h2>
+                {{ bi('管理員審核結果', 'Administration Review') }}
+            </h2>
+
+            <p>
+                查看審核進度及管理員意見
+                · Review status and administrator comments
+            </p>
+
+        </div>
+
+        <span class="section-number">05</span>
+
+    </div>
+
+    <div class="form-grid two-columns">
+
+        <div class="form-field">
+
+            <label>
+                {{ bi('審核狀態', 'Review Status') }}
+            </label>
+
+            <div class="detail-value">
+
+                {{ status_badge(record.display_status) }}
+
+            </div>
+
+        </div>
+
+        <div class="form-field">
+
+            <label>
+                {{ bi('審核完成時間', 'Reviewed At') }}
+            </label>
+
+            <div class="detail-value">
+
+                {% if record.reviewed_at_local is defined and record.reviewed_at_local %}
+
+                    {{ record.reviewed_at_local.strftime('%Y-%m-%d %H:%M') }}
+
+                {% elif record.reviewed_at is defined and record.reviewed_at %}
+
+                    {{ record.reviewed_at.strftime('%Y-%m-%d %H:%M %Z') }}
+
+                {% else %}
+
+                    尚未記錄
+
+                {% endif %}
+
+            </div>
+
+        </div>
+
+        <div class="form-field full-width">
+
+            <label>
+                {{ bi('管理員審核意見', 'Administrator Comments') }}
+            </label>
+
+            <div class="detail-value description-value"
+                 style="white-space: pre-wrap; overflow-wrap: anywhere;">
+
+                {%- if record.review_comment is defined and record.review_comment -%}
+
+                    {{ record.review_comment }}
+
+                {%- elif record.status == '待申請' -%}
+
+                    此筆申請尚未送出。
+
+                {%- elif record.status == '已申請' -%}
+
+                    申請已送出，請等待管理員審核。
+
+                {%- elif record.status == '審核中' -%}
+
+                    管理員正在審核您的借用申請。
+
+                {%- elif record.status == '審核通過' or record.status == '已借用' -%}
+
+                    管理員已同意本次借用申請，未另外加註意見。
+
+                {%- elif record.status == '退件' -%}
+
+                    本次申請已退件，管理員未另外加註意見。
+
+                {%- else -%}
+
+                    目前沒有審核意見。
+
+                {%- endif -%}
+
+            </div>
+
+        </div>
+
+    </div>
 
 </section>
 

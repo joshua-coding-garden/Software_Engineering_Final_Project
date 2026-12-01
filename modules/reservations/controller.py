@@ -1,8 +1,8 @@
-
 from pathlib import Path
 from datetime import date, time, datetime
 from zoneinfo import ZoneInfo
 import logging
+import re
 
 import psycopg
 
@@ -16,10 +16,6 @@ from fastapi.responses import RedirectResponse
 
 from . import model
 
-
-# ==========================================
-# 基本設定
-# ==========================================
 
 router = APIRouter(
     prefix="/reservations",
@@ -41,9 +37,23 @@ STATUSES = [
     "已申請",
     "審核中",
     "審核通過",
-    "已借用"
+    "已借用",
+    "退件"
 ]
 
+APPLICANT_FIELDS = {
+    "applicant_role": ("role", "申請人身分", 30),
+    "applicant_name": ("name", "申請人姓名", 100),
+    "applicant_department": ("department", "系所單位", 100),
+    "applicant_email": ("email", "電子郵件", 150),
+    "applicant_phone": ("phone", "聯絡電話", 30)
+}
+
+APPLICANT_ROLES = (
+    "學生",
+    "教師",
+    "行政人員"
+)
 
 SUCCESS_MESSAGES = {
     "created": "新增借用申請成功",
@@ -61,6 +71,19 @@ ERROR_MESSAGES = {
 }
 
 
+def get_applicant_values(user, values=None):
+    values = values or {}
+
+    return {
+        field: (
+            values[field]
+            if values.get(field) is not None
+            else user.get(account_field) or ""
+        )
+        for field, (account_field, _, _) in APPLICANT_FIELDS.items()
+    }
+
+
 def redirect_home(notice=""):
     url = "/reservations/"
 
@@ -72,10 +95,6 @@ def redirect_home(notice=""):
         status_code=303
     )
 
-
-# ==========================================
-# 使用者驗證
-# ==========================================
 
 def get_current_user_id():
     raise HTTPException(
@@ -96,10 +115,6 @@ def require_user(user_id):
     return user
 
 
-# ==========================================
-# API 資料查詢
-# ==========================================
-
 @router.get("/api/options")
 def get_options(
     user_id: int = Depends(get_current_user_id)
@@ -119,10 +134,6 @@ def reservation_list(
         "reservations": model.get_reservations(user_id)
     }
 
-
-# ==========================================
-# 帳戶借用管理首頁
-# ==========================================
 
 @router.get("/")
 def dashboard(
@@ -170,10 +181,6 @@ def dashboard(
     )
 
 
-# ==========================================
-# 共用表單
-# ==========================================
-
 def render_form(
     request,
     user,
@@ -183,6 +190,12 @@ def render_form(
     reservation_id=None
 ):
     is_edit = reservation_id is not None
+
+    values = dict(values or {})
+
+    values.update(
+        get_applicant_values(user, values)
+    )
 
     if is_edit:
         form_action = f"/reservations/{reservation_id}/edit"
@@ -196,7 +209,8 @@ def render_form(
             "user": user,
             "rooms": model.get_rooms(),
             "items": model.get_items(),
-            "values": values or {},
+            "values": values,
+            "applicant_roles": APPLICANT_ROLES,
             "selected_items": selected_items or [],
             "error": error,
             "is_edit": is_edit,
@@ -210,10 +224,6 @@ def render_form(
         status_code=400 if error else 200
     )
 
-
-# ==========================================
-# 接收 HTML 表單
-# ==========================================
 
 def read_form(
     room_id: str = Form(...),
@@ -229,6 +239,12 @@ def read_form(
     description: str = Form(""),
     item_ids: list[str] = Form(default=[]),
 
+    applicant_role: str = Form(""),
+    applicant_name: str = Form(""),
+    applicant_department: str = Form(""),
+    applicant_email: str = Form(""),
+    applicant_phone: str = Form(""),
+
     action: str = Form("submit")
 ):
     return {
@@ -242,13 +258,16 @@ def read_form(
         "participant_count": participant_count,
         "description": description,
         "item_ids": item_ids,
+
+        "applicant_role": applicant_role,
+        "applicant_name": applicant_name,
+        "applicant_department": applicant_department,
+        "applicant_email": applicant_email,
+        "applicant_phone": applicant_phone,
+
         "action": action
     }
 
-
-# ==========================================
-# 借用時間驗證
-# ==========================================
 
 def validate_booking_time(
     booking_date,
@@ -280,9 +299,40 @@ def validate_booking_time(
         )
 
 
-# ==========================================
-# 共用表單驗證
-# ==========================================
+def validate_applicant(data):
+    applicant = {}
+
+    for field, (_, label, max_length) in APPLICANT_FIELDS.items():
+
+        value = data.get(field, "").strip()
+
+        if not value:
+            raise ValueError(
+                f"請填寫{label}"
+            )
+
+        if len(value) > max_length:
+            raise ValueError(
+                f"{label}不可超過 {max_length} 個字元"
+            )
+
+        applicant[field] = value
+
+    if applicant["applicant_role"] not in APPLICANT_ROLES:
+        raise ValueError(
+            "請選擇有效的申請人身分"
+        )
+
+    if not re.fullmatch(
+        r"[^@\s]+@[^@\s]+\.[^@\s]+",
+        applicant["applicant_email"]
+    ):
+        raise ValueError(
+            "請輸入有效的電子郵件"
+        )
+
+    return applicant
+
 
 def validate_form(data):
 
@@ -293,7 +343,9 @@ def validate_form(data):
             map(int, data["item_ids"])
         )
 
-        count = int(data["participant_count"])
+        count = int(
+            data["participant_count"]
+        )
 
         booking_date = date.fromisoformat(
             data["reserve_date"]
@@ -320,7 +372,9 @@ def validate_form(data):
     if not set(item_ids).issubset(
         {i["id"] for i in model.get_items()}
     ):
-        raise ValueError("包含無效的借用物品")
+        raise ValueError(
+            "包含無效的借用物品"
+        )
 
     validate_booking_time(
         booking_date,
@@ -334,7 +388,9 @@ def validate_form(data):
         )
 
     event_name = data["event_name"].strip()
+
     event_host = data["event_host"].strip()
+
     participants = data["participants"].strip()
 
     if not all([
@@ -342,7 +398,9 @@ def validate_form(data):
         event_host,
         participants
     ]):
-        raise ValueError("請完整填寫活動資訊")
+        raise ValueError(
+            "請完整填寫活動資訊"
+        )
 
     if (
         len(event_name) > 150
@@ -363,13 +421,11 @@ def validate_form(data):
         "participants": participants,
         "participant_count": count,
         "description": data["description"].strip(),
-        "item_ids": item_ids
+        "item_ids": item_ids,
+
+        **validate_applicant(data)
     }
 
-
-# ==========================================
-# 新增借用申請
-# ==========================================
 
 @router.get("/new")
 def new_reservation(
@@ -391,13 +447,14 @@ def submit_reservation(
     user = require_user(user_id)
 
     try:
-
         values = validate_form(data)
 
         action = data["action"]
 
         if action not in ("draft", "submit"):
-            raise ValueError("無效的申請操作")
+            raise ValueError(
+                "無效的申請操作"
+            )
 
         status = (
             "待申請"
@@ -440,10 +497,6 @@ def submit_reservation(
         error=error
     )
 
-
-# ==========================================
-# 編輯借用申請
-# ==========================================
 
 def require_editable_reservation(
     reservation_id,
@@ -527,11 +580,12 @@ def save_edit(
     )
 
     try:
-
         values = validate_form(data)
 
         if data["action"] != "save":
-            raise ValueError("無效的編輯操作")
+            raise ValueError(
+                "無效的編輯操作"
+            )
 
         updated = model.update_reservation(
             reservation_id=reservation_id,
@@ -573,24 +627,21 @@ def save_edit(
     )
 
 
-# ==========================================
-# 刪除借用申請
-# ==========================================
-
 @router.post("/{reservation_id}/delete")
 def delete_reservation(
     reservation_id: int,
     user_id: int = Depends(get_current_user_id)
 ):
     try:
-
         deleted = model.delete_reservation(
             reservation_id,
             user_id
         )
 
         if not deleted:
-            return redirect_home("delete_failed")
+            return redirect_home(
+                "delete_failed"
+            )
 
         logger.info(
             "Reservation deleted: id=%s user_id=%s",
@@ -601,15 +652,12 @@ def delete_reservation(
         return redirect_home("deleted")
 
     except psycopg.Error:
-
-        logger.exception("Failed to delete reservation")
+        logger.exception(
+            "Failed to delete reservation"
+        )
 
         return redirect_home("db_failed")
 
-
-# ==========================================
-# 正式送出草稿
-# ==========================================
 
 @router.post("/{reservation_id}/submit")
 def submit_draft(
@@ -617,20 +665,22 @@ def submit_draft(
     user_id: int = Depends(get_current_user_id)
 ):
     try:
-
         record = model.get_reservation(
             reservation_id,
             user_id
         )
 
         if record is None:
-            return redirect_home("submit_failed")
+            return redirect_home(
+                "submit_failed"
+            )
 
         if record["status"] != "待申請":
-            return redirect_home("submit_failed")
+            return redirect_home(
+                "submit_failed"
+            )
 
         try:
-
             validate_booking_time(
                 record["reserve_date"],
                 record["start_time"],
@@ -646,7 +696,9 @@ def submit_draft(
         )
 
         if not submitted:
-            return redirect_home("submit_failed")
+            return redirect_home(
+                "submit_failed"
+            )
 
         logger.info(
             "Draft submitted: id=%s user_id=%s",
@@ -657,15 +709,12 @@ def submit_draft(
         return redirect_home("submitted")
 
     except psycopg.Error:
-
-        logger.exception("Failed to submit draft")
+        logger.exception(
+            "Failed to submit draft"
+        )
 
         return redirect_home("db_failed")
 
-
-# ==========================================
-# 查看借用詳細資訊
-# ==========================================
 
 @router.get("/{reservation_id}/detail")
 def reservation_detail(
@@ -702,6 +751,10 @@ def reservation_detail(
         context={
             "user": user,
             "record": record,
+            "applicant": get_applicant_values(
+                user,
+                record
+            ),
             "items": items
         }
     )

@@ -1,4 +1,3 @@
-
 {% macro bi(zh, en) %}
 <span class="bi">
     <span>{{ zh }}</span>
@@ -101,6 +100,14 @@
     {% elif name == 'close' %}
     <path d="m6 6 12 12M18 6 6 18"/>
 
+    {% elif name == 'shield' %}
+    <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/>
+    <path d="m9 12 2 2 4-4"/>
+
+    {% elif name == 'external' %}
+    <path d="M13 5h6v6M19 5l-9 9"/>
+    <path d="M19 13v6H5V5h6"/>
+
     {% else %}
     <circle cx="12" cy="12" r="9"/>
     <path d="M12 7v6M12 17h.01"/>
@@ -109,18 +116,25 @@
 </svg>
 {% endmacro %}
 
+
 {% macro status_badge(status) %}
 {% set english = {
     '待申請': 'Draft',
     '已申請': 'Submitted',
     '審核中': 'Under Review',
     '審核通過': 'Approved',
-    '已借用': 'Past Booking'
+    '已借用': 'Past Booking',
+    '退件': 'Rejected'
 } %}
-<span class="status-badge status-{{ status }}">
+
+<span class="status-badge status-{{ status }}"
+      {% if status == '退件' %}
+      style="background:#fee2e2; color:#b91c1c; border-color:#fecaca;"
+      {% endif %}>
     {{ bi(status, english.get(status, 'Unknown')) }}
 </span>
 {% endmacro %}
+
 
 {% macro equipment(item_name) %}
 {% set equipment_map = {
@@ -140,6 +154,9 @@
 </span>
 {{ bi(item_name, info[1]) }}
 {% endmacro %}
+
+
+{% set is_admin_page = request.url.path.startswith('/admin/') or request.url.path == '/admin' %}
 
 <!DOCTYPE html>
 <html lang="zh-Hant">
@@ -162,6 +179,45 @@
 
     <!-- 側邊導覽列 -->
     <aside class="sidebar">
+
+        {% if is_admin_page %}
+
+        <a class="brand" href="/admin/">
+            <span class="brand-logo">
+                {{ icon('shield') }}
+            </span>
+            {{ bi('校園借用系統', 'CAMPUS BOOKING') }}
+        </a>
+
+        <div class="menu-title">
+            {{ bi('管理員專區', 'ADMINISTRATION') }}
+        </div>
+
+        <nav class="navigation">
+
+            <a href="/admin/"
+               class="nav-link active">
+                {{ icon('dashboard') }}
+                {{ bi('借用審核管理', 'Review Management') }}
+            </a>
+
+        </nav>
+
+        <div class="menu-title">
+            {{ bi('系統切換', 'SWITCH WORKSPACE') }}
+        </div>
+
+        <nav class="navigation">
+
+            <a href="/reservations/"
+               class="nav-link">
+                {{ icon('arrow') }}
+                {{ bi('返回申請者網站', 'Applicant Website') }}
+            </a>
+
+        </nav>
+
+        {% else %}
 
         <a class="brand" href="/reservations/">
             <span class="brand-logo">
@@ -196,9 +252,41 @@
 
         </nav>
 
+        <div class="menu-title">
+            {{ bi('系統管理（展示用）', 'ADMIN DEMO') }}
+        </div>
+
+        <nav class="navigation">
+
+            <a href="/admin/"
+               class="nav-link">
+                {{ icon('shield') }}
+                {{ bi('管理員入口', 'Administration') }}
+            </a>
+
+        </nav>
+
+        {% endif %}
+
         <div class="sidebar-footer">
             <span class="system-dot"></span>
-            {{ bi('空間與物品借用模組', 'Reservation Module · V1.0') }}
+
+            {% if is_admin_page %}
+
+                {{ bi(
+                    '管理員審核模組',
+                    'Administration Module · V1.0'
+                ) }}
+
+            {% else %}
+
+                {{ bi(
+                    '空間與物品借用模組',
+                    'Reservation Module · V1.0'
+                ) }}
+
+            {% endif %}
+
         </div>
 
     </aside>
@@ -208,8 +296,23 @@
         <header class="topbar">
 
             <div class="breadcrumb">
-                {{ bi('校園服務 / 預約借用管理',
-                      'Campus Services / Reservations') }}
+
+                {% if is_admin_page %}
+
+                    {{ bi(
+                        '校園服務 / 管理員審核',
+                        'Campus Services / Administration'
+                    ) }}
+
+                {% else %}
+
+                    {{ bi(
+                        '校園服務 / 預約借用管理',
+                        'Campus Services / Reservations'
+                    ) }}
+
+                {% endif %}
+
             </div>
 
             <div class="profile">

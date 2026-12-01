@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block title %}
@@ -63,9 +62,9 @@
                     {{ bi('申請人資訊', 'Applicant Information') }}
                 </h2>
 
-                <p>以下資料由帳戶自動帶入</p>
+                <p>以下資料由帳戶自動帶入，可自行修改</p>
                 <small class="english">
-                    Automatically filled from your account
+                    Automatically filled from your account and editable
                 </small>
             </div>
 
@@ -77,48 +76,83 @@
 
             <div class="form-field">
                 <label for="user_role">
-                    {{ bi('申請人身分', 'Applicant Role') }}
+                    {{ bi('申請人身分 *', 'Applicant Role') }}
                 </label>
-                <input id="user_role"
-                       value="{{ user.role }}"
-                       readonly>
+
+                <select id="user_role"
+                        name="applicant_role"
+                        required>
+
+                    <option value="">
+                        請選擇身分 / Select a role
+                    </option>
+
+                    {% for role in applicant_roles %}
+
+                    <option value="{{ role }}"
+                        {% if values.get('applicant_role', '') == role %}
+                            selected
+                        {% endif %}>
+
+                        {{ role }}
+
+                    </option>
+
+                    {% endfor %}
+
+                </select>
             </div>
 
             <div class="form-field">
                 <label for="user_name">
-                    {{ bi('申請人姓名', 'Applicant Name') }}
+                    {{ bi('申請人姓名 *', 'Applicant Name') }}
                 </label>
+
                 <input id="user_name"
-                       value="{{ user.name }}"
-                       readonly>
+                       type="text"
+                       name="applicant_name"
+                       maxlength="100"
+                       value="{{ values.get('applicant_name', '') }}"
+                       required>
             </div>
 
             <div class="form-field">
                 <label for="user_department">
-                    {{ bi('系所單位', 'Department') }}
+                    {{ bi('系所單位 *', 'Department') }}
                 </label>
+
                 <input id="user_department"
-                       value="{{ user.department }}"
-                       readonly>
+                       type="text"
+                       name="applicant_department"
+                       maxlength="100"
+                       value="{{ values.get('applicant_department', '') }}"
+                       required>
             </div>
 
             <div class="form-field">
                 <label for="user_email">
-                    {{ bi('電子郵件', 'Email Address') }}
+                    {{ bi('電子郵件 *', 'Email Address') }}
                 </label>
+
                 <input id="user_email"
                        type="email"
-                       value="{{ user.email }}"
-                       readonly>
+                       name="applicant_email"
+                       maxlength="150"
+                       value="{{ values.get('applicant_email', '') }}"
+                       required>
             </div>
 
             <div class="form-field">
                 <label for="user_phone">
-                    {{ bi('聯絡電話', 'Phone Number') }}
+                    {{ bi('聯絡電話 *', 'Phone Number') }}
                 </label>
+
                 <input id="user_phone"
-                       value="{{ user.phone or '' }}"
-                       readonly>
+                       type="tel"
+                       name="applicant_phone"
+                       maxlength="30"
+                       value="{{ values.get('applicant_phone', '') }}"
+                       required>
             </div>
 
         </div>
