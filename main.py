@@ -14,7 +14,7 @@ STATIC_DIR = BASE_DIR / "static"
 load_dotenv(BASE_DIR / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-app = FastAPI(title="管院空間查詢 API", version="1.0.0")
+app = FastAPI(title="管理學院空間查詢 API", version="1.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -29,6 +29,7 @@ def list_spaces(
     space_type: Optional[str] = Query(default=None),
     floor: Optional[str] = Query(default=None),
     min_capacity: Optional[int] = Query(default=None, ge=0),
+    management_unit: Optional[str] = Query(default=None),
 ):
     if not DATABASE_URL:
         raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL")
@@ -47,14 +48,15 @@ def list_spaces(
     if min_capacity is not None:
         conditions.append("capacity >= %s")
         params.append(min_capacity)
+    if management_unit:
+        conditions.append("management_unit = %s")
+        params.append(management_unit)
 
     sql = """
         SELECT space_id, room_code, room_name, space_type, floor_code,
-               capacity, management_unit
+               capacity, management_unit, is_bookable, notes
         FROM spaces
-        WHERE """ + " AND ".join(conditions) + """
-        ORDER BY floor_code, room_code
-    """
+        WHERE """ + " AND ".join(conditions) + " ORDER BY floor_code, room_code"
     try:
         with psycopg.connect(DATABASE_URL, row_factory=dict_row) as connection:
             with connection.cursor() as cursor:
@@ -74,9 +76,9 @@ def get_space(space_id: int):
                 cursor.execute(
                     """
                     SELECT space_id, room_code, room_name, space_type, floor_code,
-                           capacity, management_unit, is_active, is_bookable, notes
-                    FROM spaces
-                    WHERE space_id = %s
+                           capacity, management_unit, is_active, is_bookable, notes,
+                           source_url, updated_at
+                    FROM spaces WHERE space_id = %s
                     """,
                     (space_id,),
                 )
@@ -84,5 +86,5 @@ def get_space(space_id: int):
     except psycopg.Error as error:
         raise HTTPException(status_code=503, detail="資料庫連線或查詢失敗") from error
     if space is None:
-        raise HTTPException(status_code=404, detail="找不到這筆空間資料")
+        raise HTTPException(status_code=404, detail="找不到這個空間")
     return space

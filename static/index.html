@@ -5,107 +5,55 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>管院空間查詢｜暨南大學</title>
   <style>
-    :root{--ink:#171717;--muted:#777;--line:#e7e7e7;--soft:#f6f6f6;--blue:#203d91;--radius:18px}
-    *{box-sizing:border-box}
-    body{margin:0;background:#fff;color:var(--ink);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.55}
-    button,input,select{font:inherit}
-    .topbar{height:68px;padding:0 max(24px,calc((100% - 1380px)/2));display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
-    .brand{font-weight:750;letter-spacing:.04em}.brand small{display:block;color:#777;font-size:10px;font-weight:500;letter-spacing:.14em}
-    .navtag{font-size:13px;color:#555}
-    main{width:min(1380px,calc(100% - 48px));margin:0 auto}
-    .hero{padding:38px 0 25px}.eyebrow{margin:0 0 8px;color:#777;font-size:11px;letter-spacing:.16em}
-    h1{margin:0;font-size:clamp(30px,4vw,44px);letter-spacing:-.04em;line-height:1.2}
-    .intro{margin:10px 0 0;color:#666;font-size:14px}
-    .floor-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
-    .floor-tab{min-width:60px;padding:9px 17px;border:1px solid var(--line);border-radius:999px;background:#f7f7f7;color:#444;cursor:pointer;transition:.18s}
-    .floor-tab:hover{border-color:#888}.floor-tab.active{background:#171717;border-color:#171717;color:#fff}
-    .layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(310px,.9fr);gap:20px;align-items:start}
-    .map-panel,.search-panel,.results-panel{border:1px solid var(--line);border-radius:22px;background:#fff}
-    .map-panel{overflow:hidden}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
-    .panel-head h2,.section-head h2{margin:0;font-size:15px}
-    .subtle{color:#888;font-size:12px}
-    .map-wrap{min-height:280px;padding:14px;background:#fafafa;display:grid;place-items:center}
-    .map-wrap img{display:block;width:100%;height:auto;max-height:72vh;object-fit:contain;border-radius:12px;background:#fff}
-    .map-fallback{display:none;padding:45px 20px;color:#777;text-align:center}
-    .right-col{display:grid;gap:14px}
-    .search-panel{padding:18px}
-    .section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
-    .reset{padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:#fff;color:#555;font-size:12px;cursor:pointer}
-    .reset:hover{border-color:#888}
-    .field{margin-bottom:12px}.field:last-child{margin-bottom:0}
-    .field label{display:block;margin:0 0 6px 3px;color:#666;font-size:12px}
-    input,select{width:100%;height:44px;border:1px solid #dedede;border-radius:14px;padding:0 13px;background:white;color:#222;outline:none;font-size:13px}
-    input:focus,select:focus{border-color:#555;box-shadow:0 0 0 3px rgba(0,0,0,.06)}
-    select{cursor:pointer}
-    .results-panel{overflow:hidden}
-    .results-panel .panel-head{padding:14px 16px}
-    .room-list{max-height:56vh;overflow:auto;padding:7px}
-    .room-item{width:100%;display:block;text-align:left;padding:12px;border:1px solid transparent;border-radius:14px;background:#fff;cursor:pointer;transition:.16s}
-    .room-item:hover,.room-item.selected{border-color:#ddd;background:#f8f8f8}
-    .room-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .room-code{font-size:12px;color:#777;letter-spacing:.06em}
-    .type-pill{padding:3px 9px;border-radius:999px;background:#f1f1f1;color:#444;font-size:10px;white-space:nowrap}
-    .room-name{margin:6px 0 2px;font-weight:650;font-size:14px}
-    .room-meta{color:#777;font-size:11px}
-    .empty{padding:30px 15px;text-align:center;color:#777;font-size:13px}
-    .detail{margin:12px 7px 7px;padding:13px 14px;border-radius:15px;background:#f5f5f5}
-    .detail strong{display:block;margin-bottom:4px;font-size:13px}.detail span{color:#666;font-size:11px}
-    .notice{margin:17px 0 30px;padding:12px 15px;border-radius:14px;background:#f7f7f7;color:#666;font-size:11px}
-    footer{padding:21px 24px;border-top:1px solid var(--line);color:#888;text-align:center;font-size:11px}
-    @media(max-width:900px){.layout{grid-template-columns:1fr}.map-wrap img{max-height:none}.right-col{grid-template-columns:1fr 1fr;align-items:start}.room-list{max-height:440px}}
-    @media(max-width:620px){.topbar{height:60px;padding-inline:18px}.navtag{display:none}main{width:calc(100% - 30px)}.hero{padding:30px 0 20px}.layout{gap:13px}.map-wrap{padding:7px;min-height:180px}.right-col{grid-template-columns:1fr}.room-list{max-height:360px}.floor-tab{min-width:48px;padding:8px 12px;font-size:12px}}
+    :root{--navy:#3c425a;--teal:#62b9bd;--ink:#273247;--muted:#78808c;--line:#e5e1e2;--pin:#d84652;--bg:#fbf9fa}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.55}button,input,select{font:inherit}
+    .topbar{background:var(--navy);color:#fff}.top-inner{width:min(1380px,calc(100% - 40px));min-height:88px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:22px}.brand{display:flex;align-items:center;gap:12px;font-family:serif;font-weight:750;letter-spacing:.04em;font-size:23px;white-space:nowrap}.brand img{width:48px;height:48px;border-radius:50%;object-fit:contain;background:#fff}.brand small{display:block;font-family:inherit;font-size:12px;font-weight:400}.nav{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap}.nav a{padding:4px 10px;color:#fff;text-decoration:none;font-size:13px;border-right:1px solid #aab0bf}.nav a:hover{color:#a6e0df}.nav .current{margin-left:10px;padding:8px 15px;background:var(--teal);border:0;border-radius:9px;font-size:16px}
+    main{width:min(1380px,calc(100% - 40px));margin:auto}.crumb{padding:14px 0;color:#927d77;font-size:14px}.crumb span{color:#319da5}.search-band{margin:0 calc((min(1380px,100vw - 40px) - 100vw)/2);padding:17px max(20px,calc((100vw - 1380px)/2));background:#eee9eb}.search-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 25px;align-items:end}.field{display:flex;align-items:center;gap:12px;min-width:0}.field label{min-width:70px;color:#87766f;font-size:14px}.field input,.field select{height:42px;width:100%;min-width:0;padding:0 12px;border:1px solid #d8d1d3;border-radius:5px;background:#fff;color:#34415c}.field input::placeholder{color:#b8afb1}.search-actions{display:flex;align-items:center;gap:10px}.search-button{height:42px;width:46px;display:grid;place-items:center;border:0;border-radius:8px;background:var(--teal);color:#fff;cursor:pointer}.clear-button{border:0;background:transparent;color:#687183;cursor:pointer;font-size:13px}
+    .results-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:25px 0 12px}.results-head h1{margin:0;color:#319da5;font-size:22px;font-weight:500}.results-head h1:before{content:"";display:inline-block;margin-right:12px;border-top:11px solid transparent;border-bottom:11px solid transparent;border-left:12px solid var(--teal);vertical-align:-4px}.count{color:var(--muted);font-size:13px}.content-grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:18px;align-items:start}.rooms-panel,.maps-panel{min-width:0;background:#fff;border:1px solid var(--line)}.panel-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;background:#fff;border-bottom:1px solid var(--line)}.panel-head h2{margin:0;font-size:16px;font-weight:600}.panel-hint{color:var(--muted);font-size:12px}.room-list{max-height:calc(100vh - 250px);min-height:360px;overflow:auto;padding:7px}.room-item{width:100%;display:block;margin:0 0 7px;padding:12px;text-align:left;border:1px solid #ece8e9;border-radius:7px;background:#fff;color:var(--ink);cursor:pointer}.room-item:hover,.room-item.selected{border-color:#82c2c5;background:#f2fbfb}.room-titleline{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.room-code{color:#74829a;font-size:12px;font-weight:700;white-space:nowrap}.room-name{font-size:14px;font-weight:650}.type-pill{padding:2px 8px;border-radius:999px;background:#eff1f4;color:#546176;font-size:11px;white-space:nowrap}.room-description{margin:7px 0 0;color:#68758a;font-size:12px}.room-description span{display:inline-block;margin:0 8px 2px 0}.unknown{color:#9299a4}.empty{padding:28px 14px;text-align:center;color:var(--muted);font-size:13px}.maps-list{display:grid;gap:15px;padding:12px}.map-card{scroll-margin-top:12px;overflow:hidden;border:1px solid #e9e5e6;border-radius:7px;background:#fff}.map-card-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #eee;background:#fcfbfb}.map-card-head strong{font-size:15px;color:#52617a}.map-card-head span{font-size:12px;color:#858d9a}.map-stage{position:relative;width:100%;aspect-ratio:16/9;background:#fff}.map-stage img{display:block;width:100%;height:100%;object-fit:contain}.map-pin{position:absolute;z-index:1;width:28px;height:38px;padding:0;border:0;background:transparent;transform:translate(-50%,-100%);cursor:pointer;filter:drop-shadow(0 2px 2px #0005)}.map-pin svg{display:block;width:100%;height:100%;overflow:visible}.map-pin:hover,.map-pin.selected{z-index:3;transform:translate(-50%,-100%) scale(1.2)}.pin-label{position:absolute;left:50%;bottom:33px;display:none;transform:translateX(-50%);padding:2px 6px;border-radius:4px;background:#fff;color:#26344a;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 1px 5px #0003}.map-pin:hover .pin-label,.map-pin.selected .pin-label{display:block}.map-note{margin:0;padding:8px 12px;color:#8a9099;font-size:11px;border-top:1px solid #f0eded}.notice{margin:15px 0 25px;color:#7d8490;font-size:12px}.notice.error{color:#b44049}footer{padding:20px;text-align:center;color:#89909d;font-size:12px;border-top:1px solid var(--line)}
+    @media(max-width:900px){.top-inner{align-items:flex-start;padding:12px 0;flex-direction:column;gap:8px}.nav{justify-content:flex-start}.search-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.content-grid{grid-template-columns:minmax(250px,1fr) minmax(0,1.6fr)}.room-list{max-height:65vh}}
+    @media(max-width:640px){.top-inner{width:calc(100% - 28px)}.brand{font-size:19px}.brand img{width:42px;height:42px}.nav a{padding:3px 6px;font-size:11px}.nav .current{margin-left:4px;padding:5px 9px;font-size:13px}main{width:calc(100% - 28px)}.search-band{margin:0 -14px;padding:15px 14px}.search-grid{grid-template-columns:1fr;gap:10px}.field label{min-width:72px}.content-grid{grid-template-columns:1fr}.room-list{max-height:46vh;min-height:180px}.maps-list{padding:8px;gap:10px}.map-card-head{padding:7px 9px}.map-pin{width:22px;height:30px}.pin-label{bottom:27px;font-size:10px}}
+    /* Header refinement: show only the university seal from the existing wordmark asset. */
+    .top-inner{flex-direction:row!important;align-items:center!important}
+    .brand{gap:12px}
+    .seal-window{width:52px;height:52px;overflow:hidden;display:flex;align-items:center;justify-content:flex-start;flex:0 0 52px;background:#fff;border-radius:50%}
+    .seal-window img#schoolLogo{width:auto;height:52px;max-width:none;border-radius:0;object-fit:unset;background:transparent}
+    .login-button{margin-left:auto;padding:9px 23px;border:0;border-radius:9px;background:var(--teal);color:#fff;font-size:16px;cursor:pointer}
+    .login-button:hover{background:#4aa9ad}
+    @media(max-width:640px){.top-inner{width:calc(100% - 28px);flex-direction:row!important;align-items:center!important}.brand{font-size:16px}.seal-window{width:44px;height:44px;flex-basis:44px}.seal-window img#schoolLogo{height:44px}.login-button{padding:7px 15px;font-size:14px}}
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">NCNU<small>COLLEGE OF MANAGEMENT</small></div>
-    <div class="navtag">管院空間查詢</div>
-  </header>
+  <header class="topbar"><div class="top-inner">
+    <div class="brand"><span class="seal-window"><img id="schoolLogo" alt="暨南國際大學校徽" onerror="this.style.display='none'"></span><div>國立暨南國際大學<small>管理學院空間查詢系統</small></div></div>
+    <button class="login-button" id="loginButton" type="button">登入</button>
+  </div></header>
   <main>
-    <section class="hero">
-      <p class="eyebrow">SPACE DIRECTORY</p>
-      <h1>管院空間查詢</h1>
-      <p class="intro">選擇樓層查看平面圖，或依空間名稱、類型與容納人數查詢。</p>
-    </section>
-    <nav class="floor-tabs" id="floorTabs" aria-label="選擇樓層"></nav>
-    <div class="layout">
-      <section class="map-panel">
-        <div class="panel-head"><h2 id="mapTitle">樓層導覽圖</h2><span class="subtle">點選樓層切換平面圖</span></div>
-        <div class="map-wrap">
-          <img id="floorMap" alt="管院樓層平面圖">
-          <div class="map-fallback" id="mapFallback">找不到樓層圖檔，請確認 static/maps 資料夾。</div>
-        </div>
-      </section>
-      <div class="right-col">
-        <section class="search-panel">
-          <div class="section-head"><h2>搜尋與篩選</h2><button class="reset" id="resetButton" type="button">清除條件</button></div>
-          <div class="field"><label for="searchInput">空間名稱或編號</label><input id="searchInput" type="search" placeholder="例如：管213、會議室"></div>
-          <div class="field"><label for="typeFilter">空間類型</label><select id="typeFilter">
-            <option value="">全部類型</option><option>研討室</option><option>會議室</option><option>會議廳</option><option>一般教室</option><option>階梯教室</option><option>研究室</option><option>辦公室</option><option>系辦</option>
-          </select></div>
-          <div class="field"><label for="capacityFilter">容納人數</label><select id="capacityFilter">
-            <option value="">不限人數</option><option value="20">20 人以上</option><option value="40">40 人以上</option><option value="80">80 人以上</option><option value="120">120 人以上</option>
-          </select></div>
-        </section>
-        <section class="results-panel">
-          <div class="panel-head"><h2>本層空間一覽</h2><span class="subtle" id="resultCount"></span></div>
-          <div class="room-list" id="roomList"></div>
-          <div class="detail" id="roomDetail" hidden></div>
-        </section>
+    <div class="crumb">場地介紹　/　<span>空間查詢</span></div>
+    <section class="search-band" aria-label="空間篩選"><div class="search-grid">
+      <div class="field"><label for="floorFilter">樓層</label><select id="floorFilter"><option value="">全部樓層</option><option>B1</option><option>1F</option><option>2F</option><option>3F</option><option>4F</option><option>5F</option></select></div>
+      <div class="field"><label for="capacityFilter">容納人數</label><select id="capacityFilter"><option value="">不限人數</option><option value="20">20 人以上</option><option value="40">40 人以上</option><option value="80">80 人以上</option><option value="120">120 人以上</option></select></div>
+      <div class="field"><label for="searchInput">關鍵字</label><input id="searchInput" type="search" placeholder="請輸入空間名稱或編號"></div>
+      <div class="field"><label for="typeFilter">空間型態</label><select id="typeFilter"><option value="">全部類型</option><option>研討室</option><option>會議室</option><option>會議廳</option><option>一般教室</option><option>階梯教室</option><option>研究室</option><option>辦公室</option><option>系辦</option></select></div>
+      <div class="search-actions"><button class="search-button" id="searchButton" type="button" aria-label="搜尋"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="2.3"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></button><button class="clear-button" id="resetButton" type="button">清除條件</button></div>
+    </div></section>
+    <section id="results"><div class="results-head"><h1>空間查詢</h1><span class="count" id="resultCount">載入中…</span></div>
+      <div class="content-grid">
+        <section class="rooms-panel" aria-label="空間詳細資料"><div class="panel-head"><h2>空間詳細介紹</h2><span class="panel-hint">選取教室可定位地圖</span></div><div class="room-list" id="roomList"></div></section>
+        <section class="maps-panel" aria-label="樓層平面圖"><div class="panel-head"><h2>樓層平面圖</h2><span class="panel-hint" id="mapHint">預設顯示全部樓層</span></div><div class="maps-list" id="mapsList"></div></section>
       </div>
-    </div>
-    <p class="notice" id="dataNotice">顯示示範資料。正式空間清冊需以資料庫資料為準；各時段借用狀況請依校方系統或借用模組查詢。</p>
+    </section>
+    <p class="notice" id="dataNotice">空間資訊由管理學院資料庫提供；圖釘為依平面圖標示位置的示意。</p>
   </main>
   <footer>國立暨南國際大學・管理學院</footer>
   <script>
-    const floors = ["B1","1F","2F","3F","4F","5F"];
-    const mapBase = location.protocol === "file:" ? "maps/" : "/static/maps/";
-    const floorImages = {
-      "B1":mapBase+"floor-b1.png","1F":mapBase+"floor-1f.png","2F":mapBase+"floor-2f.png",
-      "3F":mapBase+"floor-3f.png","4F":mapBase+"floor-4f.png","5F":mapBase+"floor-5f.png"
-    };
-    // These rows are for interface preview. The shared PostgreSQL table is the source after setup.
-    const demoSpaces = [
+    const floors=["B1","1F","2F","3F","4F","5F"];
+    const staticBase=location.protocol==="file:"?"":"/static/";
+    document.getElementById("schoolLogo").src=staticBase+"NCNU_logo.jpg";
+    const floorImages={"B1":"floor-b1.png","1F":"floor-1f.png","2F":"floor-2f.png","3F":"floor-3f.png","4F":"floor-4f.png","5F":"floor-5f.png"};
+    const floorNames={"B1":"地下 1 樓","1F":"1 樓","2F":"2 樓","3F":"3 樓","4F":"4 樓","5F":"5 樓"};
+    // 圖釘以各樓層圖原始 2048 x 1152 尺寸換算百分比。
+    const pinPoints={B11:[65.6,31.4],B15:[65.6,70.9],B24:[56.6,89.1],109:[65.6,31.3],112:[65.6,50.6],115:[65.6,70.5],217:[65.6,81.2],228:[47.6,89.1],255:[6.3,58.5],260:[6.3,31.2],268:[20.6,34.1],371:[20.6,34.1],404:[51.1,39.9],427:[58.8,88.9],429:[54.3,85.9],431:[48.7,89.1],443:[12.9,89.0],451:[6.3,81.3],5100:[4.6,59.6]};
+    const demoSpaces=[
       {space_id:1,room_code:"B11",room_name:"袁頌西講堂",space_type:"會議廳",floor_code:"B1",capacity:100,management_unit:"管理學院"},
       {space_id:2,room_code:"B15",room_name:"未來教室",space_type:"一般教室",floor_code:"B1",capacity:40,management_unit:"管理學院"},
       {space_id:3,room_code:"B24",room_name:"經營管理組列管教室",space_type:"一般教室",floor_code:"B1",capacity:80,management_unit:"管理學院"},
@@ -126,75 +74,25 @@
       {space_id:17,room_code:"451",room_name:"資管系研討室",space_type:"研討室",floor_code:"4F",capacity:20,management_unit:"資管系"},
       {space_id:18,room_code:"5100",room_name:"教師研究室",space_type:"研究室",floor_code:"5F",capacity:null,management_unit:"管理學院"}
     ];
-    let currentFloor = "B1";
-    let allSpaces = demoSpaces.slice();
-    let selectedId = null;
-    const tabs = document.getElementById("floorTabs");
-    const image = document.getElementById("floorMap");
-    const mapFallback = document.getElementById("mapFallback");
-    const roomList = document.getElementById("roomList");
-    const resultCount = document.getElementById("resultCount");
-    const detail = document.getElementById("roomDetail");
-    const searchInput = document.getElementById("searchInput");
-    const typeFilter = document.getElementById("typeFilter");
-    const capacityFilter = document.getElementById("capacityFilter");
-    const dataNotice = document.getElementById("dataNotice");
-    floors.forEach(function(floor){
-      const button=document.createElement("button");
-      button.type="button";button.className="floor-tab";button.textContent=floor;button.dataset.floor=floor;
-      button.addEventListener("click",function(){setFloor(floor);});
-      tabs.appendChild(button);
-    });
-    function setFloor(floor){
-      currentFloor=floor;selectedId=null;detail.hidden=true;
-      document.querySelectorAll(".floor-tab").forEach(function(button){button.classList.toggle("active",button.dataset.floor===floor);});
-      document.getElementById("mapTitle").textContent=floor+" 樓導覽圖";
-      image.src=floorImages[floor];image.alt="管理學院 "+floor+" 平面圖";
-      image.style.display="block";mapFallback.style.display="none";
-      renderSpaces();
+    const listEl=document.getElementById("roomList"),mapsEl=document.getElementById("mapsList"),countEl=document.getElementById("resultCount"),noticeEl=document.getElementById("dataNotice"),mapHint=document.getElementById("mapHint");
+    const floorEl=document.getElementById("floorFilter"),typeEl=document.getElementById("typeFilter"),capacityEl=document.getElementById("capacityFilter"),queryEl=document.getElementById("searchInput");
+    let currentSpaces=demoSpaces.slice(),selectedId=null,requestSerial=0,debounceTimer;
+    const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    function selectedFilters(){return {floor:floorEl.value,space_type:typeEl.value,min_capacity:capacityEl.value,q:queryEl.value.trim()}}
+    function apiUrl(filters){const params=new URLSearchParams();Object.entries(filters).forEach(([key,value])=>{if(value)params.set(key,value)});return "/api/spaces?"+params.toString()}
+    function localFilter(rows,f){const q=f.q.toLowerCase();return rows.filter(r=>(!f.floor||r.floor_code===f.floor)&&(!f.space_type||r.space_type===f.space_type)&&(!f.min_capacity||(r.capacity!==null&&r.capacity!==undefined&&Number(r.capacity)>=Number(f.min_capacity)))&&(!q||(r.room_code+" "+r.room_name+" "+(r.management_unit||"")).toLowerCase().includes(q)))}
+    async function loadSpaces(){const serial=++requestSerial,f=selectedFilters();noticeEl.classList.remove("error");noticeEl.textContent="正在載入空間資料…";listEl.innerHTML='<div class="empty">正在載入空間資料…</div>';const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
+      try{const response=await fetch(apiUrl(f),{signal:controller.signal});if(!response.ok)throw new Error("API "+response.status);const rows=await response.json();if(serial!==requestSerial)return;currentSpaces=rows;noticeEl.textContent="空間資料來源：管理學院資料庫。圖釘位置依平面圖標示，僅供導覽參考。"}
+      catch(error){if(serial!==requestSerial)return;currentSpaces=localFilter(demoSpaces,f);noticeEl.classList.add("error");noticeEl.textContent="目前無法取得資料庫資料，以下為頁面範例資料。請確認 FastAPI 與資料庫連線。"}
+      finally{clearTimeout(timeout)}if(serial===requestSerial)render();
     }
-    image.addEventListener("error",function(){image.style.display="none";mapFallback.style.display="block";});
-    function querySpaces(){
-      const params=new URLSearchParams();
-      if(searchInput.value.trim())params.set("q",searchInput.value.trim());
-      if(typeFilter.value)params.set("space_type",typeFilter.value);
-      if(currentFloor)params.set("floor",currentFloor);
-      if(capacityFilter.value)params.set("min_capacity",capacityFilter.value);
-      return fetch("/api/spaces?"+params.toString()).then(function(response){
-        if(!response.ok)throw new Error("API unavailable");
-        return response.json();
-      }).then(function(rows){allSpaces=rows;dataNotice.textContent="資料來源：共用 PostgreSQL 資料庫。借用時段請依借用或排課模組查詢。";})
-      .catch(function(){
-        const q=searchInput.value.trim().toLowerCase(),type=typeFilter.value,min=Number(capacityFilter.value||0);
-        allSpaces=demoSpaces.filter(function(room){
-          const text=(room.room_code+" "+room.room_name+" "+room.management_unit).toLowerCase();
-          return room.floor_code===currentFloor&&(!q||text.includes(q))&&(!type||room.space_type===type)&&(!min||(room.capacity!==null&&room.capacity>=min));
-        });
-        dataNotice.textContent="目前顯示示範資料。正式空間清冊需以資料庫資料為準；各時段借用狀況請依校方系統或借用模組查詢。";
-      });
-    }
-    function renderSpaces(){
-      roomList.innerHTML='<div class="empty">載入中…</div>';
-      querySpaces().then(function(){
-        allSpaces=allSpaces.filter(function(room){return room.floor_code===currentFloor;});
-        resultCount.textContent="共 "+allSpaces.length+" 個";
-        if(!allSpaces.length){roomList.innerHTML='<div class="empty">沒有符合條件的空間，請調整搜尋或篩選。</div>';return;}
-        roomList.innerHTML="";
-        allSpaces.forEach(function(room){
-          const button=document.createElement("button");
-          button.type="button";button.className="room-item"+(selectedId===room.space_id?" selected":"");
-          const capacity=room.capacity===null||room.capacity===undefined?"容納人數未提供":"約 "+room.capacity+" 人";
-          button.innerHTML='<div class="room-top"><span class="room-code">'+escapeHtml(room.room_code)+'</span><span class="type-pill">'+escapeHtml(room.space_type)+'</span></div><div class="room-name">'+escapeHtml(room.room_name)+'</div><div class="room-meta">'+escapeHtml(room.floor_code)+'・'+escapeHtml(capacity)+(room.management_unit?"・"+escapeHtml(room.management_unit):"")+'</div>';
-          button.addEventListener("click",function(){selectedId=room.space_id;detail.hidden=false;detail.innerHTML='<strong>'+escapeHtml(room.room_code)+"　"+escapeHtml(room.room_name)+'</strong><span>類型：'+escapeHtml(room.space_type)+'｜樓層：'+escapeHtml(room.floor_code)+'｜'+escapeHtml(capacity)+'</span>';renderSpaces();});
-          roomList.appendChild(button);
-        });
-        if(selectedId!==null){const chosen=allSpaces.find(function(room){return room.space_id===selectedId;});if(!chosen)detail.hidden=true;}
-      });
-    }
-    function escapeHtml(value){return String(value).replace(/[&<>"']/g,function(char){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char];});}
-    [searchInput,typeFilter,capacityFilter].forEach(function(control){control.addEventListener(control===searchInput?"input":"change",renderSpaces);});
-    document.getElementById("resetButton").addEventListener("click",function(){searchInput.value="";typeFilter.value="";capacityFilter.value="";renderSpaces();});
-    setFloor(currentFloor);
+    function visibleFloors(){if(floorEl.value)return [floorEl.value];const active=Boolean(typeEl.value||capacityEl.value||queryEl.value.trim());if(!active)return floors.slice();return floors.filter(f=>currentSpaces.some(r=>r.floor_code===f))}
+    function renderRooms(){countEl.textContent=`共 ${currentSpaces.length} 個空間`;if(!currentSpaces.length){listEl.innerHTML='<div class="empty">沒有符合條件的空間，請調整篩選條件。</div>';return}listEl.innerHTML="";currentSpaces.forEach(room=>{const item=document.createElement("button");item.type="button";item.className="room-item"+(String(selectedId)===String(room.space_id)?" selected":"");item.dataset.roomId=room.space_id;const cap=room.capacity==null?'<span class="unknown">容納人數未提供</span>':`可容納 ${esc(room.capacity)} 人`;const booking=room.is_bookable===true?"開放借用":room.is_bookable===false?"暫停借用":"借用狀態未提供";item.innerHTML=`<div class="room-titleline"><span class="room-name"><span class="room-code">${esc(room.room_code)}</span>　${esc(room.room_name)}</span><span class="type-pill">${esc(room.space_type)}</span></div><p class="room-description"><span>${esc(floorNames[room.floor_code]||room.floor_code)}</span><span>${cap}</span><span>${esc(room.management_unit||"管理單位未提供")}</span></p><p class="room-description">${esc(booking)}${room.notes?"　"+esc(room.notes):""}</p>`;item.addEventListener("click",()=>selectRoom(room,true));listEl.appendChild(item)})}
+    function pinSvg(){return '<svg viewBox="0 0 30 40" aria-hidden="true"><path d="M15 1C7.4 1 1.5 6.8 1.5 14.2 1.5 23.5 15 39 15 39s13.5-15.5 13.5-24.8C28.5 6.8 22.6 1 15 1Z" fill="var(--pin)" stroke="#fff" stroke-width="1.5"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>'}
+    function renderMaps(){const shown=visibleFloors();mapHint.textContent=floorEl.value?`顯示 ${floorNames[floorEl.value]}`:(typeEl.value||capacityEl.value||queryEl.value.trim()?"顯示有符合空間的樓層":"預設顯示全部樓層");if(!shown.length){mapsEl.innerHTML='<div class="empty">目前沒有符合條件的樓層地圖。</div>';return}mapsEl.innerHTML="";shown.forEach(f=>{const rooms=currentSpaces.filter(r=>r.floor_code===f),card=document.createElement("article");card.className="map-card";card.id="map-"+f;card.innerHTML=`<div class="map-card-head"><strong>${esc(floorNames[f])}平面圖</strong><span>${rooms.length} 個符合條件的空間</span></div><div class="map-stage"><img src="${staticBase}maps/${floorImages[f]}" alt="${esc(floorNames[f])}平面圖">${rooms.map(r=>{const p=pinPoints[r.room_code];if(!p)return "";return `<button class="map-pin${String(selectedId)===String(r.space_id)?" selected":""}" data-room-id="${esc(r.space_id)}" type="button" style="left:${p[0]}%;top:${p[1]}%" aria-label="${esc(r.room_code)} ${esc(r.room_name)}" title="${esc(r.room_code)} ${esc(r.room_name)}">${pinSvg()}<span class="pin-label">${esc(r.room_code)} ${esc(r.room_name)}</span></button>`}).join("")}</div><p class="map-note">圖釘依平面圖房號標示位置，作為空間導覽示意。</p>`;card.querySelectorAll(".map-pin").forEach(pin=>pin.addEventListener("click",()=>{const room=rooms.find(r=>String(r.space_id)===pin.dataset.roomId);if(room)selectRoom(room,false)}));mapsEl.appendChild(card)})}
+    function render(){renderRooms();renderMaps()}
+    function selectRoom(room,scrollMap){selectedId=room.space_id;render();if(scrollMap){const map=document.getElementById("map-"+room.floor_code);if(map)map.scrollIntoView({behavior:"smooth",block:"center"})}else{const item=Array.from(document.querySelectorAll(".room-item")).find(el=>String(el.dataset.roomId)===String(selectedId));if(item)item.scrollIntoView({behavior:"smooth",block:"nearest"})}}
+    document.getElementById("searchButton").addEventListener("click",loadSpaces);document.getElementById("resetButton").addEventListener("click",()=>{floorEl.value="";typeEl.value="";capacityEl.value="";queryEl.value="";selectedId=null;loadSpaces()});[floorEl,typeEl,capacityEl].forEach(el=>el.addEventListener("change",()=>{selectedId=null;loadSpaces()}));queryEl.addEventListener("input",()=>{clearTimeout(debounceTimer);debounceTimer=setTimeout(()=>{selectedId=null;loadSpaces()},250)});queryEl.addEventListener("keydown",e=>{if(e.key==="Enter"){clearTimeout(debounceTimer);loadSpaces()}});loadSpaces();
   </script>
 </body>
 </html>

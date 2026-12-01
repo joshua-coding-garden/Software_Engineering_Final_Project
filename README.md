@@ -1,39 +1,34 @@
 # 管院空間查詢
 
-## 專案內容
+以 FastAPI、PostgreSQL 建立的管理學院空間查詢系統。
 
-- static/index.html：樓層切換、平面圖、搜尋與篩選介面。
-- static/maps：B1、1F 至 5F 的樓層圖。
-- schema.sql：共用 PostgreSQL 空間主檔及少量預覽資料。
-- main.py：FastAPI 查詢 API。
-- .env.example：資料庫連線設定範本。
+## 查詢頁功能
 
-## 建立共用空間資料表
+- 預設顯示 B1、1F 至 5F 的全部平面圖。
+- 選樓層後只顯示指定樓層；選空間類型、容納人數或關鍵字後，顯示符合條件的樓層圖及圖釘。
+- 左側約三分之一列出空間名稱、類型、樓層、容量、管理單位及可用的借用狀態。
+- 點選左側空間會捲動到對應樓層；點選右側圖釘會反向選取左側空間。
 
-1. 在 PostgreSQL 建立全組共用的資料庫。
-2. 使用 pgAdmin 連上該資料庫，開啟 Query Tool。
-3. 執行 schema.sql。
-4. 預約和排課模組以 spaces.space_id 作為外鍵，引用同一筆空間資料。
+## 專案檔案
 
-資料表只建立一次。若組員已建立相同用途的空間表，先統一欄位後再執行，避免重複建表。
+- `main.py`：FastAPI 首頁與空間查詢 API。
+- `static/index.html`：查詢頁前端。
+- `static/maps/`：B1、1F 至 5F 六張平面圖。
+- `static/NCNU_logo.jpg`：學校識別圖。
+- `schema.sql`：空間資料表與示範資料。
+- `.env.example`：資料庫連線範例。實際密碼請留在本機 `.env`，不要提交到 GitHub。
 
-## 執行查詢網站
+## 啟動方式
 
-在此資料夾開啟終端機：
+1. 在 PostgreSQL 建立資料庫，使用 pgAdmin 的 Query Tool 執行 `schema.sql`。
+2. 複製 `.env.example` 為 `.env`，填入 PostgreSQL 連線字串。
+3. 在此資料夾開啟終端機，安裝並啟動：
 
-    pip install -r requirements.txt
+   ```powershell
+   pip install -r requirements.txt
+   uvicorn main:app --reload --port 8001
+   ```
 
-複製 .env.example 為 .env，將 DATABASE_URL 填成你自己的 PostgreSQL 連線字串。密碼只留在本機 .env，不要提交到 GitHub。
+4. 開啟 `http://127.0.0.1:8001`。
 
-啟動：
-
-    uvicorn main:app --reload
-
-瀏覽 http://127.0.0.1:8000。
-
-## 共用資料規則
-
-- spaces 是教室、研討室、會議室、研究室、辦公室及系辦的共用主檔。
-- 其他模組新增預約或課程時存 space_id，不要重複存一份教室名稱清單。
-- is_bookable 表示空間原則上是否開放借用；指定日期和時間有沒有空，應由預約及排課資料判斷。
-- 目前資料列是依樓層圖和公開資料建立的預覽樣本，並非完整、已核對的院方清冊。請確認名稱、類型、樓層及容納人數後再補齊。
+圖釘位置依樓層平面圖上的房號標記設定，作為導覽示意。正式使用前請確認空間名稱、類型、容量與借用狀態。
