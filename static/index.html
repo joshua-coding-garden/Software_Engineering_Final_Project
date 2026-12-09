@@ -12,20 +12,20 @@
     .results-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:25px 0 12px}.results-head h1{margin:0;color:#319da5;font-size:22px;font-weight:500}.results-head h1:before{content:"";display:inline-block;margin-right:12px;border-top:11px solid transparent;border-bottom:11px solid transparent;border-left:12px solid var(--teal);vertical-align:-4px}.count{color:var(--muted);font-size:13px}.content-grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:18px;align-items:start}.rooms-panel,.maps-panel{min-width:0;background:#fff;border:1px solid var(--line)}.panel-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;background:#fff;border-bottom:1px solid var(--line)}.panel-head h2{margin:0;font-size:16px;font-weight:600}.panel-hint{color:var(--muted);font-size:12px}.room-list{max-height:calc(100vh - 250px);min-height:360px;overflow:auto;padding:7px}.room-item{width:100%;display:block;margin:0 0 7px;padding:12px;text-align:left;border:1px solid #ece8e9;border-radius:7px;background:#fff;color:var(--ink);cursor:pointer}.room-item:hover,.room-item.selected{border-color:#82c2c5;background:#f2fbfb}.room-titleline{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.room-code{color:#74829a;font-size:12px;font-weight:700;white-space:nowrap}.room-name{font-size:14px;font-weight:650}.type-pill{padding:2px 8px;border-radius:999px;background:#eff1f4;color:#546176;font-size:11px;white-space:nowrap}.room-description{margin:7px 0 0;color:#68758a;font-size:12px}.room-description span{display:inline-block;margin:0 8px 2px 0}.unknown{color:#9299a4}.empty{padding:28px 14px;text-align:center;color:var(--muted);font-size:13px}.maps-list{display:grid;gap:15px;padding:12px}.map-card{scroll-margin-top:12px;overflow:hidden;border:1px solid #e9e5e6;border-radius:7px;background:#fff}.map-card-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #eee;background:#fcfbfb}.map-card-head strong{font-size:15px;color:#52617a}.map-card-head span{font-size:12px;color:#858d9a}.map-stage{position:relative;width:100%;aspect-ratio:16/9;background:#fff}.map-stage img{display:block;width:100%;height:100%;object-fit:contain}.map-pin{position:absolute;z-index:1;width:28px;height:38px;padding:0;border:0;background:transparent;transform:translate(-50%,-100%);cursor:pointer;filter:drop-shadow(0 2px 2px #0005)}.map-pin svg{display:block;width:100%;height:100%;overflow:visible}.map-pin:hover,.map-pin.selected{z-index:3;transform:translate(-50%,-100%) scale(1.2)}.pin-label{position:absolute;left:50%;bottom:33px;display:none;transform:translateX(-50%);padding:2px 6px;border-radius:4px;background:#fff;color:#26344a;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 1px 5px #0003}.map-pin:hover .pin-label,.map-pin.selected .pin-label{display:block}.map-note{margin:0;padding:8px 12px;color:#8a9099;font-size:11px;border-top:1px solid #f0eded}.notice{margin:15px 0 25px;color:#7d8490;font-size:12px}.notice.error{color:#b44049}footer{padding:20px;text-align:center;color:#89909d;font-size:12px;border-top:1px solid var(--line)}
     @media(max-width:900px){.top-inner{align-items:flex-start;padding:12px 0;flex-direction:column;gap:8px}.nav{justify-content:flex-start}.search-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.content-grid{grid-template-columns:minmax(250px,1fr) minmax(0,1.6fr)}.room-list{max-height:65vh}}
     @media(max-width:640px){.top-inner{width:calc(100% - 28px)}.brand{font-size:19px}.brand img{width:42px;height:42px}.nav a{padding:3px 6px;font-size:11px}.nav .current{margin-left:4px;padding:5px 9px;font-size:13px}main{width:calc(100% - 28px)}.search-band{margin:0 -14px;padding:15px 14px}.search-grid{grid-template-columns:1fr;gap:10px}.field label{min-width:72px}.content-grid{grid-template-columns:1fr}.room-list{max-height:46vh;min-height:180px}.maps-list{padding:8px;gap:10px}.map-card-head{padding:7px 9px}.map-pin{width:22px;height:30px}.pin-label{bottom:27px;font-size:10px}}
-    /* Header refinement: show only the university seal from the existing wordmark asset. */
     .top-inner{flex-direction:row!important;align-items:center!important}
     .brand{gap:12px}
-    .seal-window{width:52px;height:52px;overflow:hidden;display:flex;align-items:center;justify-content:flex-start;flex:0 0 52px;background:#fff;border-radius:50%}
-    .seal-window img#schoolLogo{width:auto;height:52px;max-width:none;border-radius:0;object-fit:unset;background:transparent}
-    .login-button{margin-left:auto;padding:9px 23px;border:0;border-radius:9px;background:var(--teal);color:#fff;font-size:16px;cursor:pointer}
+    .header-logo{width:54px;height:54px;object-fit:contain;border-radius:50%;background:#fff;padding:3px}
+    .login-button{margin-left:auto;padding:9px 23px;border:0;border-radius:9px;background:var(--teal);color:#fff;font-size:16px;text-decoration:none;cursor:pointer}
     .login-button:hover{background:#4aa9ad}
-    @media(max-width:640px){.top-inner{width:calc(100% - 28px);flex-direction:row!important;align-items:center!important}.brand{font-size:16px}.seal-window{width:44px;height:44px;flex-basis:44px}.seal-window img#schoolLogo{height:44px}.login-button{padding:7px 15px;font-size:14px}}
+    .account-area{margin-left:auto;display:flex;align-items:center;gap:8px}.account-area button,.account-area a{padding:8px 12px;border:0;border-radius:7px;background:var(--teal);color:#fff;text-decoration:none;cursor:pointer;font:inherit}.account-area .account-name{color:#fff;font-weight:600}
+    @media(max-width:640px){.top-inner{width:calc(100% - 28px);flex-direction:row!important;align-items:center!important}.brand{font-size:16px}.header-logo{width:44px;height:44px}.login-button{padding:7px 15px;font-size:14px}}
   </style>
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
-    <div class="brand"><span class="seal-window"><img id="schoolLogo" alt="暨南國際大學校徽" onerror="this.style.display='none'"></span><div>國立暨南國際大學<small>管理學院空間查詢系統</small></div></div>
-    <button class="login-button" id="loginButton" type="button">登入</button>
+    <img id="schoolLogo" class="header-logo" src="/static/ncnu-seal.png" alt="暨南國際大學校徽">
+    <div class="brand"><div>國立暨南國際大學<small>管理學院空間查詢系統</small></div></div>
+    <div class="account-area"><a id="adminEntry" href="/admin">管理員登入</a><span id="adminName" class="account-name" hidden></span><button id="switchAccount" hidden>切換帳號</button><button id="logoutAdmin" hidden>登出</button></div>
   </div></header>
   <main>
     <div class="crumb">場地介紹　/　<span>空間查詢</span></div>
@@ -46,9 +46,12 @@
   </main>
   <footer>國立暨南國際大學・管理學院</footer>
   <script>
+    (async()=>{const auth=sessionStorage.getItem('adminAuth');if(!auth)return;try{const r=await fetch('/api/admin/session',{headers:{Authorization:`Basic ${auth}`}});if(!r.ok)throw Error();const name=decodeURIComponent(escape(atob(auth).split(':')[0]));document.getElementById('adminEntry').hidden=true;document.getElementById('adminName').textContent=`管理員：${name}`;document.getElementById('adminName').hidden=false;document.getElementById('switchAccount').hidden=false;document.getElementById('logoutAdmin').hidden=false}catch{sessionStorage.removeItem('adminAuth')}})();
+    document.getElementById('switchAccount').onclick=()=>location.href='/admin?switch=1';document.getElementById('logoutAdmin').onclick=()=>{sessionStorage.removeItem('adminAuth');location.reload()};
+  </script>
+  <script>
     const floors=["B1","1F","2F","3F","4F","5F"];
     const staticBase=location.protocol==="file:"?"":"/static/";
-    document.getElementById("schoolLogo").src=staticBase+"NCNU_logo.jpg";
     const floorImages={"B1":"floor-b1.png","1F":"floor-1f.png","2F":"floor-2f.png","3F":"floor-3f.png","4F":"floor-4f.png","5F":"floor-5f.png"};
     const floorNames={"B1":"地下 1 樓","1F":"1 樓","2F":"2 樓","3F":"3 樓","4F":"4 樓","5F":"5 樓"};
     // 圖釘以各樓層圖原始 2048 x 1152 尺寸換算百分比。

@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS spaces (
     room_code VARCHAR(20) NOT NULL UNIQUE,
     room_name VARCHAR(120) NOT NULL,
     space_type VARCHAR(20) NOT NULL CHECK (
-        space_type IN ('教學教室','會議室','會議廳','電腦教室','個案教室','研究室','辦公室','其他')
+        space_type IN ('研討室','會議室','會議廳','一般教室','階梯教室','研究室','辦公室','系辦')
     ),
     floor_code VARCHAR(3) NOT NULL CHECK (
         floor_code IN ('B1','1F','2F','3F','4F','5F')
@@ -18,6 +18,19 @@ CREATE TABLE IF NOT EXISTS spaces (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 將舊版類別轉成前端使用的類別，確保重跑此檔也能升級既有資料庫。
+ALTER TABLE spaces DROP CONSTRAINT IF EXISTS spaces_space_type_check;
+UPDATE spaces SET space_type = CASE space_type
+    WHEN '教學教室' THEN '一般教室'
+    WHEN '電腦教室' THEN '一般教室'
+    WHEN '個案教室' THEN '階梯教室'
+    WHEN '其他' THEN '一般教室'
+    ELSE space_type END;
+UPDATE spaces SET space_type='研討室' WHERE room_code IN ('217','451') AND space_type='研究室';
+ALTER TABLE spaces ADD CONSTRAINT spaces_space_type_check CHECK (
+    space_type IN ('研討室','會議室','會議廳','一般教室','階梯教室','研究室','辦公室','系辦')
+);
+
 CREATE INDEX IF NOT EXISTS idx_spaces_floor_type ON spaces (floor_code, space_type);
 CREATE INDEX IF NOT EXISTS idx_spaces_capacity ON spaces (capacity);
 CREATE INDEX IF NOT EXISTS idx_spaces_name_code ON spaces (room_name, room_code);
@@ -29,23 +42,25 @@ COMMENT ON COLUMN spaces.is_bookable IS '是否開放借用；未確認時留空
 -- 初始示範資料。正式使用前請向管理單位確認名稱、容量及借用狀態。
 INSERT INTO spaces (room_code, room_name, space_type, floor_code, capacity, management_unit, source_url)
 VALUES
-('B11','國際會議廳','會議廳','B1',100,'管理學院','https://cm.ncnu.edu.tw/'),
-('B15','多媒體教室','教學教室','B1',40,'管理學院','https://cm.ncnu.edu.tw/'),
-('B24','個案教學教室','個案教室','B1',80,'管理學院','https://cm.ncnu.edu.tw/'),
+('B11','袁頌西講堂','會議廳','B1',100,'管理學院','https://cm.ncnu.edu.tw/'),
+('B15','未來教室','一般教室','B1',40,'管理學院','https://cm.ncnu.edu.tw/'),
+('B24','經營管理組列管教室','一般教室','B1',80,'管理學院','https://cm.ncnu.edu.tw/'),
 ('109','多功能會議室','會議室','1F',NULL,'管理學院','https://cm.ncnu.edu.tw/'),
-('112','一般教室','教學教室','1F',NULL,'管理學院','https://cm.ncnu.edu.tw/'),
-('115','一般教室','教學教室','1F',NULL,'管理學院','https://cm.ncnu.edu.tw/'),
-('217','財金系討論室','研究室','2F',20,'財金系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
-('228','個案教學教室（含遠端視訊）','個案教室','2F',80,'管理學院','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
+('112','一般教室','一般教室','1F',NULL,'管理學院','https://cm.ncnu.edu.tw/'),
+('115','一般教室','一般教室','1F',NULL,'管理學院','https://cm.ncnu.edu.tw/'),
+('217','財金系研討室','研討室','2F',20,'財金系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
+('228','個案階梯教室（類型待核對）','階梯教室','2F',80,'管理學院','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
 ('255','會議室','會議室','2F',30,'管理學院','https://cm.ncnu.edu.tw/'),
-('260','大葉樓會議室','會議室','2F',120,'管理學院','https://cm.ncnu.edu.tw/'),
-('268','韋廉姆斯廳','會議廳','2F',270,'管理學院','https://cm.ncnu.edu.tw/'),
-('371','東海廳','會議廳','3F',250,'管理學院','https://cm.ncnu.edu.tw/'),
-('404','國企系研究室','研究室','4F',NULL,'國企系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
-('427','一般教室','教學教室','4F',40,'管理學院','https://cm.ncnu.edu.tw/'),
-('429','國企系辦公室','辦公室','4F',NULL,'國企系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
-('431','國企系辦公空間','辦公室','4F',NULL,'國企系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
-('443','一般教室','教學教室','4F',50,'管理學院','https://cm.ncnu.edu.tw/'),
-('451','資管系討論室','研究室','4F',20,'資管系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
+('260','大前研一廳','會議廳','2F',120,'管理學院','https://cm.ncnu.edu.tw/'),
+('268','史密斯廳','會議廳','2F',270,'管理學院','https://cm.ncnu.edu.tw/'),
+('371','寇斯廳','會議廳','3F',250,'管理學院','https://cm.ncnu.edu.tw/'),
+('404','國企系研究生研究室','研究室','4F',NULL,'國企系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
+('427','一般教室','一般教室','4F',40,'管理學院','https://cm.ncnu.edu.tw/'),
+('429','國企系主任辦公室','辦公室','4F',NULL,'國企系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
+('431','國企系辦','系辦','4F',NULL,'國企系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
+('443','一般教室','一般教室','4F',50,'管理學院','https://cm.ncnu.edu.tw/'),
+('451','資管系研討室','研討室','4F',20,'資管系','https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom'),
 ('5100','教師研究室','研究室','5F',NULL,'管理學院','https://cm.ncnu.edu.tw/')
-ON CONFLICT (room_code) DO NOTHING;
+ON CONFLICT (room_code) DO UPDATE SET room_name=EXCLUDED.room_name, space_type=EXCLUDED.space_type,
+    floor_code=EXCLUDED.floor_code, capacity=EXCLUDED.capacity,
+    management_unit=EXCLUDED.management_unit, source_url=EXCLUDED.source_url, updated_at=NOW();
