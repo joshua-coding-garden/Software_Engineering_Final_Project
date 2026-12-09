@@ -25,7 +25,7 @@
   <header class="topbar"><div class="top-inner">
     <img id="schoolLogo" class="header-logo" src="/static/ncnu-seal.png" alt="暨南國際大學校徽">
     <div class="brand"><div>國立暨南國際大學<small>管理學院空間查詢系統</small></div></div>
-    <div class="account-area"><a id="adminEntry" href="/admin">管理員登入</a><span id="adminName" class="account-name" hidden></span><button id="switchAccount" hidden>切換帳號</button><button id="logoutAdmin" hidden>登出</button></div>
+    <div class="account-area"><a id="adminEntry" href="/admin">管理員登入</a><span id="adminName" class="account-name" hidden></span><a id="manageEntry" href="/admin" hidden>空間管理</a><button id="switchAccount" hidden>切換帳號</button><button id="logoutAdmin" hidden>登出</button></div>
   </div></header>
   <main>
     <div class="crumb">場地介紹　/　<span>空間查詢</span></div>
@@ -46,7 +46,7 @@
   </main>
   <footer>國立暨南國際大學・管理學院</footer>
   <script>
-    (async()=>{const auth=sessionStorage.getItem('adminAuth');if(!auth)return;try{const r=await fetch('/api/admin/session',{headers:{Authorization:`Basic ${auth}`}});if(!r.ok)throw Error();const name=decodeURIComponent(escape(atob(auth).split(':')[0]));document.getElementById('adminEntry').hidden=true;document.getElementById('adminName').textContent=`管理員：${name}`;document.getElementById('adminName').hidden=false;document.getElementById('switchAccount').hidden=false;document.getElementById('logoutAdmin').hidden=false}catch{sessionStorage.removeItem('adminAuth')}})();
+    (async()=>{const auth=sessionStorage.getItem('adminAuth');if(!auth)return;try{const r=await fetch('/api/admin/session',{headers:{Authorization:`Basic ${auth}`}});if(!r.ok)throw Error();const name=decodeURIComponent(escape(atob(auth).split(':')[0]));document.getElementById('adminEntry').hidden=true;document.getElementById('adminName').textContent=`管理員：${name}`;document.getElementById('adminName').hidden=false;document.getElementById('manageEntry').hidden=false;document.getElementById('switchAccount').hidden=false;document.getElementById('logoutAdmin').hidden=false}catch{sessionStorage.removeItem('adminAuth')}})();
     document.getElementById('switchAccount').onclick=()=>location.href='/admin?switch=1';document.getElementById('logoutAdmin').onclick=()=>{sessionStorage.removeItem('adminAuth');location.reload()};
   </script>
   <script>
