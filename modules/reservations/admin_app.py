@@ -85,8 +85,15 @@ def get_review_records():
             cur.execute("""
                 SELECT
                     r.*,
-                    rooms.room_name,
-                    rooms.location,
+                    s.room_code,
+                    s.room_name,
+                    s.floor_code,
+                    s.floor_code AS location,
+                    s.space_type,
+                    s.capacity,
+                    s.management_unit,
+                    s.is_active,
+                    s.is_bookable,
 
                     COALESCE(
                         r.applicant_name,
@@ -154,8 +161,8 @@ def get_review_records():
                 JOIN users u
                     ON r.user_id = u.id
 
-                JOIN rooms
-                    ON r.room_id = rooms.id
+                JOIN public.spaces AS s
+                    ON r.space_id = s.space_id
 
                 WHERE r.status <> '待申請'
 
@@ -400,7 +407,11 @@ def get_cleanup_records(
                     r.event_name,
                     r.reserve_date,
                     r.created_at,
-                    rooms.room_name,
+                    r.space_id,
+                    s.room_code,
+                    s.room_name,
+                    s.floor_code,
+                    s.floor_code AS location,
 
                     COALESCE(
                         r.applicant_name,
@@ -412,8 +423,8 @@ def get_cleanup_records(
 
                 FROM reservations r
 
-                JOIN rooms
-                    ON r.room_id = rooms.id
+                JOIN public.spaces AS s
+                    ON r.space_id = s.space_id
 
                 JOIN users u
                     ON r.user_id = u.id

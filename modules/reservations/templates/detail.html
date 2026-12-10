@@ -146,7 +146,7 @@
 
     <div class="form-grid two-columns">
 
-        {{ info_field('借用教室', 'Classroom', record.room_name) }}
+        {{ info_field('借用教室', 'Classroom', record.room_code ~ ' - ' ~ record.room_name) }}
 
         {{ info_field('教室地點', 'Location', record.location) }}
 

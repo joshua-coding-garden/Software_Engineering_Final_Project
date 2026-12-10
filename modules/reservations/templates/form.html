@@ -63,6 +63,7 @@
                 </h2>
 
                 <p>以下資料由帳戶自動帶入，可自行修改</p>
+
                 <small class="english">
                     Automatically filled from your account and editable
                 </small>
@@ -175,6 +176,7 @@
                 </h2>
 
                 <p>選擇本次借用的教室及時間</p>
+
                 <small class="english">
                     Select a classroom and reservation time
                 </small>
@@ -188,32 +190,66 @@
 
             <div class="form-field">
 
-                <label for="room_id">
-                    {{ bi('申請教室 *', 'Classroom') }}
+                <label for="space_id">
+                    {{ bi('申請教室／空間 *', 'Classroom / Space') }}
                 </label>
 
-                <select id="room_id"
-                        name="room_id"
+                <select id="space_id"
+                        name="space_id"
                         required>
 
                     <option value="">
-                        請選擇教室 / Select a classroom
+                        請選擇空間 / Select a space
                     </option>
 
-                    {% for room in rooms %}
+                    {% for space in spaces %}
 
-                    <option value="{{ room.id }}"
-                        {% if values.get('room_id', '')|string == room.id|string %}
+                    <option value="{{ space.space_id }}"
+
+                        {% if values.get('space_id', '')|string == space.space_id|string %}
                             selected
+                        {% endif %}
+
+                        {% if space.is_active is not sameas true
+                              or space.is_bookable is not sameas true %}
+                            disabled
                         {% endif %}>
 
-                        {{ room.room_name }} — {{ room.location }}
+                        {{ space.room_code }}
+                        —
+                        {{ space.room_name | replace('（類型待核對）', '') }}
+                        ｜{{ space.floor_code }}
 
+
+                        {% if space.is_active is not sameas true %}
+                            ｜未啟用
+                        {% elif space.is_bookable is sameas false %}
+                            ｜不開放借用
+                        {% elif space.is_bookable is none %}
+                            ｜借用資格未確認
+                        {% endif %}
+
+                    </option>
+
+                    {% else %}
+
+                    <option value="" disabled>
+                        目前沒有空間資料
                     </option>
 
                     {% endfor %}
 
                 </select>
+
+                <small class="english">
+                    Space information is provided by the shared
+                    campus space database.
+                </small>
+
+                <small>
+                    空間資料與第一模組共用，
+                    僅開放借用的空間可以選擇。
+                </small>
 
             </div>
 
@@ -279,6 +315,7 @@
                 </h2>
 
                 <p>填寫本次借用的活動相關內容</p>
+
                 <small class="english">
                     Enter information about your event
                 </small>
@@ -389,6 +426,7 @@
                 </h2>
 
                 <p>可同時選擇多項物品，若無需求可不勾選。</p>
+
                 <small class="english">
                     Select multiple items if needed.
                 </small>
@@ -425,6 +463,7 @@
             {% endfor %}
 
         </div>
+
 
         <!-- 已選擇物品數量 -->
         <div class="selection-summary">
@@ -463,7 +502,10 @@
 
         <div class="required-note">
             * 為必填欄位
-            <small class="english">Required fields</small>
+
+            <small class="english">
+                Required fields
+            </small>
         </div>
 
         <a href="/reservations/"

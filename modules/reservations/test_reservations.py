@@ -21,11 +21,16 @@ def client(monkeypatch):
         "phone": "0900000000"
     }
 
-    rooms = [
+    spaces = [
         {
-            "id": 1,
-            "room_name": "B101",
-            "location": "管理學院一樓"
+            "space_id": 1,
+            "room_code": "B15",
+            "room_name": "Multimedia Classroom",
+            "floor_code": "B1",
+            "capacity": 40,
+            "is_active": True,
+            "is_bookable": True,
+            "location": "B1"
         }
     ]
 
@@ -40,8 +45,8 @@ def client(monkeypatch):
     )
 
     monkeypatch.setattr(
-        model, "get_rooms",
-        lambda: rooms
+        model, "get_spaces",
+        lambda: spaces
     )
 
     monkeypatch.setattr(
@@ -72,7 +77,7 @@ def form_data():
         "applicant_department": "資訊管理學系",
         "applicant_email": "wang@example.com",
         "applicant_phone": "0912345678",
-        "room_id": "1",
+        "space_id": "1",
         "reserve_date": tomorrow.isoformat(),
         "start_time": "09:00",
         "end_time": "12:00",
@@ -97,9 +102,14 @@ def reservation_record():
     return {
         "id": 100,
         "user_id": 1,
-        "room_id": 1,
-        "room_name": "B101",
-        "location": "管理學院一樓",
+        "space_id": 1,
+        "room_code": "B15",
+        "room_name": "Multimedia Classroom",
+        "floor_code": "B1",
+        "capacity": 40,
+        "is_active": True,
+        "is_bookable": True,
+        "location": "B1",
         "reserve_date": tomorrow,
         "start_time": time(9, 0),
         "end_time": time(12, 0),
@@ -140,6 +150,10 @@ def test_new_page(client):
 
     assert 'name="applicant_role"' in response.text
 
+    assert 'name="space_id"' in response.text
+
+    assert "B15" in response.text
+
     assert 'name="applicant_name"' in response.text
 
     assert 'name="applicant_department"' in response.text
@@ -159,7 +173,11 @@ def test_options(client):
 
     data = response.json()
 
-    assert len(data["rooms"]) == 1
+    assert len(data["spaces"]) == 1
+
+    assert data["spaces"][0]["space_id"] == 1
+
+    assert data["spaces"][0]["is_bookable"] is True
 
     assert len(data["items"]) == 2
 
@@ -189,6 +207,8 @@ def test_create(client, form_data, monkeypatch):
     assert saved["status"] == "已申請"
 
     assert saved["user_id"] == 1
+
+    assert saved["space_id"] == 1
 
     assert saved["participant_count"] == 6
 
@@ -329,6 +349,8 @@ def test_update(
     assert saved["reservation_id"] == 100
 
     assert saved["user_id"] == 1
+
+    assert saved["space_id"] == 1
 
     assert saved["event_name"] == "修改後的活動"
 
@@ -584,3 +606,54 @@ def test_legacy_applicant_information(
     assert "student@example.com" in response.text
 
     assert "0900000000" in response.text
+
+
+@pytest.mark.parametrize(
+    "is_active,is_bookable",
+    [
+        (False, True),
+        (True, False),
+        (True, None)
+    ]
+)
+def test_unavailable_space(
+    client, form_data, monkeypatch,
+    is_active, is_bookable
+):
+    space = dict(model.get_spaces()[0])
+    space["is_active"] = is_active
+    space["is_bookable"] = is_bookable
+
+    monkeypatch.setattr(
+        model, "get_spaces", lambda: [space]
+    )
+
+    def forbidden_create(**kwargs):
+        pytest.fail("Unavailable space must not be reserved")
+
+    monkeypatch.setattr(
+        model, "create_reservation", forbidden_create
+    )
+
+    response = client.post(
+        "/reservations/new", data=form_data
+    )
+
+    assert response.status_code == 400
+
+
+def test_invalid_space(client, form_data, monkeypatch):
+    form_data["space_id"] = "99999"
+
+    def forbidden_create(**kwargs):
+        pytest.fail("Invalid space must not be reserved")
+
+    monkeypatch.setattr(
+        model, "create_reservation", forbidden_create
+    )
+
+    response = client.post(
+        "/reservations/new", data=form_data
+    )
+
+    assert response.status_code == 400

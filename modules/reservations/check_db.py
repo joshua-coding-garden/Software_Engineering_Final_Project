@@ -1,4 +1,3 @@
-
 from .db import get_connection
 
 
@@ -17,17 +16,30 @@ def main():
                 print("PostgreSQL 連線成功！")
                 print("目前資料庫：", result["database"])
 
-                cursor.execute("SELECT COUNT(*) AS total FROM users")
+                cursor.execute(
+                    "SELECT COUNT(*) AS total FROM public.users"
+                )
                 print("使用者數量：", cursor.fetchone()["total"])
 
-                cursor.execute("SELECT COUNT(*) AS total FROM rooms")
-                print("教室數量：", cursor.fetchone()["total"])
+                cursor.execute(
+                    "SELECT COUNT(*) AS total FROM public.spaces"
+                )
+                print("空間數量：", cursor.fetchone()["total"])
 
-                cursor.execute("SELECT COUNT(*) AS total FROM items")
+                cursor.execute(
+                    "SELECT COUNT(*) AS total FROM public.items"
+                )
                 print("物品數量：", cursor.fetchone()["total"])
 
-                cursor.execute("SELECT COUNT(*) AS total FROM reservations")
+                cursor.execute(
+                    "SELECT COUNT(*) AS total FROM public.reservations"
+                )
                 print("借用紀錄數量：", cursor.fetchone()["total"])
+
+                cursor.execute(
+                    "SELECT COUNT(*) AS total FROM public.reservation_items"
+                )
+                print("借用物品關聯數量：", cursor.fetchone()["total"])
 
                 print("資料庫檢查完成！")
 

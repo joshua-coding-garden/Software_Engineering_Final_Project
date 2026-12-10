@@ -582,7 +582,7 @@
             <details
                 class="ar-record"
                 data-status="{{ record.display_status }}"
-                data-search="{{ record.id }} {{ record.event_name }} {{ record.review_name }} {{ record.review_department }} {{ record.room_name }} {{ record.reserve_date }}">
+                data-search="{{ record.id }} {{ record.event_name }} {{ record.review_name }} {{ record.review_department }} {{ record.room_code }} - {{ record.room_name }} {{ record.reserve_date }}">
 
                 <summary class="ar-summary">
 
@@ -605,7 +605,7 @@
                     </span>
 
                     <span>
-                        {{ record.room_name }}
+                        {{ record.room_code }} - {{ record.room_name }}
                     </span>
 
                     <span>
@@ -711,7 +711,7 @@
                             {{ field(
                                 '借用教室',
                                 'Classroom',
-                                record.room_name
+                                record.room_code ~ ' - ' ~ record.room_name
                             ) }}
 
                             {{ field(

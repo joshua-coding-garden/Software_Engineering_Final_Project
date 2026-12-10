@@ -67,11 +67,13 @@ ERROR_MESSAGES = {
     "expired": "借用時間已經過去，請重新選擇時間。",
     "delete_failed": "此申請無法刪除，請確認申請狀態。",
     "submit_failed": "此草稿無法送出，請確認申請狀態。",
+    "space_unavailable": "此空間目前未開放借用，請重新選擇。",
     "db_failed": "資料庫操作失敗，請稍後再試。"
 }
 
 
 def get_applicant_values(user, values=None):
+
     values = values or {}
 
     return {
@@ -85,6 +87,7 @@ def get_applicant_values(user, values=None):
 
 
 def redirect_home(notice=""):
+
     url = "/reservations/"
 
     if notice:
@@ -97,6 +100,7 @@ def redirect_home(notice=""):
 
 
 def get_current_user_id():
+
     raise HTTPException(
         status_code=401,
         detail="尚未登入"
@@ -104,6 +108,7 @@ def get_current_user_id():
 
 
 def require_user(user_id):
+
     user = model.get_user(user_id)
 
     if user is None:
@@ -119,9 +124,10 @@ def require_user(user_id):
 def get_options(
     user_id: int = Depends(get_current_user_id)
 ):
+
     return {
         "user": require_user(user_id),
-        "rooms": model.get_rooms(),
+        "spaces": model.get_spaces(),
         "items": model.get_items()
     }
 
@@ -130,6 +136,7 @@ def get_options(
 def reservation_list(
     user_id: int = Depends(get_current_user_id)
 ):
+
     return {
         "reservations": model.get_reservations(user_id)
     }
@@ -142,6 +149,7 @@ def dashboard(
     notice: str = "",
     user_id: int = Depends(get_current_user_id)
 ):
+
     user = require_user(user_id)
 
     records = model.get_reservations(user_id)
@@ -189,6 +197,7 @@ def render_form(
     error=None,
     reservation_id=None
 ):
+
     is_edit = reservation_id is not None
 
     values = dict(values or {})
@@ -207,7 +216,7 @@ def render_form(
         name="form.html",
         context={
             "user": user,
-            "rooms": model.get_rooms(),
+            "spaces": model.get_spaces(),
             "items": model.get_items(),
             "values": values,
             "applicant_roles": APPLICANT_ROLES,
@@ -226,7 +235,7 @@ def render_form(
 
 
 def read_form(
-    room_id: str = Form(...),
+    space_id: str = Form(...),
     reserve_date: str = Form(...),
     start_time: str = Form(...),
     end_time: str = Form(...),
@@ -247,8 +256,9 @@ def read_form(
 
     action: str = Form("submit")
 ):
+
     return {
-        "room_id": room_id,
+        "space_id": space_id,
         "reserve_date": reserve_date,
         "start_time": start_time,
         "end_time": end_time,
@@ -274,11 +284,14 @@ def validate_booking_time(
     booking_start,
     booking_end
 ):
+
     if (
         booking_start.tzinfo is not None
         or booking_end.tzinfo is not None
     ):
-        raise ValueError("請輸入有效的借用時間")
+        raise ValueError(
+            "請輸入有效的借用時間"
+        )
 
     if booking_end <= booking_start:
         raise ValueError(
@@ -300,6 +313,7 @@ def validate_booking_time(
 
 
 def validate_applicant(data):
+
     applicant = {}
 
     for field, (_, label, max_length) in APPLICANT_FIELDS.items():
@@ -319,6 +333,7 @@ def validate_applicant(data):
         applicant[field] = value
 
     if applicant["applicant_role"] not in APPLICANT_ROLES:
+
         raise ValueError(
             "請選擇有效的申請人身分"
         )
@@ -327,6 +342,7 @@ def validate_applicant(data):
         r"[^@\s]+@[^@\s]+\.[^@\s]+",
         applicant["applicant_email"]
     ):
+
         raise ValueError(
             "請輸入有效的電子郵件"
         )
@@ -337,7 +353,8 @@ def validate_applicant(data):
 def validate_form(data):
 
     try:
-        room_id = int(data["room_id"])
+
+        space_id = int(data["space_id"])
 
         item_ids = list(
             map(int, data["item_ids"])
@@ -360,18 +377,43 @@ def validate_form(data):
         )
 
     except ValueError:
+
         raise ValueError(
             "請輸入正確的日期、時間及數字"
         )
 
-    if room_id not in [
-        r["id"] for r in model.get_rooms()
-    ]:
-        raise ValueError("請選擇有效的教室")
+    spaces = model.get_spaces()
+
+    selected_space = next(
+        (
+            space for space in spaces
+            if space["space_id"] == space_id
+        ),
+        None
+    )
+
+    if selected_space is None:
+
+        raise ValueError(
+            "請選擇有效的教室或空間"
+        )
+
+    if selected_space["is_active"] is not True:
+
+        raise ValueError(
+            "此空間目前未啟用"
+        )
+
+    if selected_space["is_bookable"] is not True:
+
+        raise ValueError(
+            "此空間尚未開放借用或借用資格尚未確認"
+        )
 
     if not set(item_ids).issubset(
         {i["id"] for i in model.get_items()}
     ):
+
         raise ValueError(
             "包含無效的借用物品"
         )
@@ -383,6 +425,7 @@ def validate_form(data):
     )
 
     if count < 1 or count > 1000:
+
         raise ValueError(
             "活動人數必須介於 1 至 1000 人"
         )
@@ -398,6 +441,7 @@ def validate_form(data):
         event_host,
         participants
     ]):
+
         raise ValueError(
             "請完整填寫活動資訊"
         )
@@ -407,12 +451,13 @@ def validate_form(data):
         or len(event_host) > 100
         or len(participants) > 150
     ):
+
         raise ValueError(
             "活動資訊超過欄位長度限制"
         )
 
     return {
-        "room_id": room_id,
+        "space_id": space_id,
         "reserve_date": booking_date,
         "start_time": booking_start,
         "end_time": booking_end,
@@ -432,6 +477,7 @@ def new_reservation(
     request: Request,
     user_id: int = Depends(get_current_user_id)
 ):
+
     return render_form(
         request,
         require_user(user_id)
@@ -444,14 +490,17 @@ def submit_reservation(
     data: dict = Depends(read_form),
     user_id: int = Depends(get_current_user_id)
 ):
+
     user = require_user(user_id)
 
     try:
+
         values = validate_form(data)
 
         action = data["action"]
 
         if action not in ("draft", "submit"):
+
             raise ValueError(
                 "無效的申請操作"
             )
@@ -475,14 +524,17 @@ def submit_reservation(
         )
 
         if action == "draft":
+
             return redirect_home("draft")
 
         return redirect_home("created")
 
     except ValueError as e:
+
         error = str(e)
 
     except psycopg.Error:
+
         logger.exception(
             "Failed to create reservation"
         )
@@ -502,12 +554,14 @@ def require_editable_reservation(
     reservation_id,
     user_id
 ):
+
     record = model.get_reservation(
         reservation_id,
         user_id
     )
 
     if record is None:
+
         raise HTTPException(
             status_code=404,
             detail="找不到申請紀錄"
@@ -517,6 +571,7 @@ def require_editable_reservation(
         "待申請",
         "已申請"
     ):
+
         raise HTTPException(
             status_code=403,
             detail="此申請目前不可編輯"
@@ -531,6 +586,7 @@ def edit_reservation(
     request: Request,
     user_id: int = Depends(get_current_user_id)
 ):
+
     user = require_user(user_id)
 
     record = require_editable_reservation(
@@ -572,6 +628,7 @@ def save_edit(
     data: dict = Depends(read_form),
     user_id: int = Depends(get_current_user_id)
 ):
+
     user = require_user(user_id)
 
     require_editable_reservation(
@@ -580,9 +637,11 @@ def save_edit(
     )
 
     try:
+
         values = validate_form(data)
 
         if data["action"] != "save":
+
             raise ValueError(
                 "無效的編輯操作"
             )
@@ -594,6 +653,7 @@ def save_edit(
         )
 
         if not updated:
+
             raise HTTPException(
                 status_code=409,
                 detail="此申請已變更或不可編輯"
@@ -608,9 +668,11 @@ def save_edit(
         return redirect_home("updated")
 
     except ValueError as e:
+
         error = str(e)
 
     except psycopg.Error:
+
         logger.exception(
             "Failed to update reservation"
         )
@@ -632,13 +694,16 @@ def delete_reservation(
     reservation_id: int,
     user_id: int = Depends(get_current_user_id)
 ):
+
     try:
+
         deleted = model.delete_reservation(
             reservation_id,
             user_id
         )
 
         if not deleted:
+
             return redirect_home(
                 "delete_failed"
             )
@@ -652,6 +717,7 @@ def delete_reservation(
         return redirect_home("deleted")
 
     except psycopg.Error:
+
         logger.exception(
             "Failed to delete reservation"
         )
@@ -664,23 +730,28 @@ def submit_draft(
     reservation_id: int,
     user_id: int = Depends(get_current_user_id)
 ):
+
     try:
+
         record = model.get_reservation(
             reservation_id,
             user_id
         )
 
         if record is None:
+
             return redirect_home(
                 "submit_failed"
             )
 
         if record["status"] != "待申請":
+
             return redirect_home(
                 "submit_failed"
             )
 
         try:
+
             validate_booking_time(
                 record["reserve_date"],
                 record["start_time"],
@@ -688,6 +759,7 @@ def submit_draft(
             )
 
         except ValueError:
+
             return redirect_home("expired")
 
         submitted = model.submit_draft(
@@ -696,6 +768,7 @@ def submit_draft(
         )
 
         if not submitted:
+
             return redirect_home(
                 "submit_failed"
             )
@@ -708,7 +781,14 @@ def submit_draft(
 
         return redirect_home("submitted")
 
+    except model.SpaceUnavailableError:
+
+        return redirect_home(
+            "space_unavailable"
+        )
+
     except psycopg.Error:
+
         logger.exception(
             "Failed to submit draft"
         )
@@ -722,6 +802,7 @@ def reservation_detail(
     request: Request,
     user_id: int = Depends(get_current_user_id)
 ):
+
     user = require_user(user_id)
 
     records = model.get_reservations(user_id)
@@ -735,6 +816,7 @@ def reservation_detail(
     )
 
     if record is None:
+
         raise HTTPException(
             status_code=404,
             detail="找不到申請紀錄"

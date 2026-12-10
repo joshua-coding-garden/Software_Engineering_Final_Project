@@ -1,115 +1,183 @@
 from .db import get_connection
 
 
-# 取得申請人資訊
+class SpaceUnavailableError(ValueError):
+    pass
+
+
 def get_user(user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT * FROM users WHERE id = %s",
+                "SELECT * FROM public.users WHERE id = %s",
                 (user_id,)
             )
+
             return cur.fetchone()
 
 
-# 取得所有教室
-def get_rooms():
+def get_spaces():
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT * FROM rooms ORDER BY id"
-            )
+            cur.execute("""
+                SELECT
+                    space_id,
+                    room_code,
+                    room_name,
+                    space_type,
+                    floor_code,
+                    capacity,
+                    management_unit,
+                    is_active,
+                    is_bookable,
+                    source_url,
+                    notes,
+                    updated_at
+                FROM public.spaces
+                ORDER BY space_id
+            """)
+
             return cur.fetchall()
 
 
-# 取得所有借用物品
+def get_space(space_id):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT *
+                FROM public.spaces
+                WHERE space_id = %s
+            """, (space_id,))
+
+            return cur.fetchone()
+
+
+def validate_bookable_space(cur, space_id):
+    cur.execute("""
+        SELECT space_id
+        FROM public.spaces
+        WHERE space_id = %s
+            AND is_active IS TRUE
+            AND is_bookable IS TRUE
+        FOR SHARE
+    """, (space_id,))
+
+    if cur.fetchone() is None:
+        raise SpaceUnavailableError(
+            "該空間不存在、未啟用或尚未開放借用"
+        )
+
+
 def get_items():
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT * FROM items ORDER BY id"
-            )
+            cur.execute("""
+                SELECT *
+                FROM public.items
+                ORDER BY id
+            """)
+
             return cur.fetchall()
 
 
-# 取得指定使用者的借用紀錄
 def get_reservations(user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT
-                    reservations.*,
-                    rooms.room_name,
-                    rooms.location,
+                    r.*,
+                    s.room_code,
+                    s.room_name,
+                    s.space_type,
+                    s.floor_code,
+                    s.floor_code AS location,
+                    s.capacity,
+                    s.management_unit,
 
                     CASE
-                        WHEN reservations.status = '審核通過'
+                        WHEN r.status = '審核通過'
                         AND (
-                            reservations.reserve_date
-                            + reservations.end_time
+                            r.reserve_date + r.end_time
                         ) <= (
                             CURRENT_TIMESTAMP
                             AT TIME ZONE 'Asia/Taipei'
                         )
                         THEN '已借用'
 
-                        ELSE reservations.status
+                        ELSE r.status
 
                     END AS display_status
 
-                FROM reservations
+                FROM public.reservations AS r
 
-                JOIN rooms
-                    ON reservations.room_id = rooms.id
+                JOIN public.spaces AS s
+                    ON r.space_id = s.space_id
 
-                WHERE reservations.user_id = %s
+                WHERE r.user_id = %s
 
-                ORDER BY reservations.created_at DESC
+                ORDER BY r.created_at DESC
             """, (user_id,))
 
             return cur.fetchall()
 
 
-# 取得指定借用申請的物品
 def get_reservation_items(reservation_id, user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT items.id, items.item_name
-                FROM reservation_items
+                SELECT
+                    i.id,
+                    i.item_name
 
-                JOIN items
-                    ON reservation_items.item_id = items.id
+                FROM public.reservation_items AS ri
 
-                JOIN reservations
-                    ON reservation_items.reservation_id = reservations.id
+                JOIN public.items AS i
+                    ON ri.item_id = i.id
 
-                WHERE reservation_items.reservation_id = %s
-                    AND reservations.user_id = %s
+                JOIN public.reservations AS r
+                    ON ri.reservation_id = r.id
 
-                ORDER BY items.id
+                WHERE ri.reservation_id = %s
+                    AND r.user_id = %s
+
+                ORDER BY i.id
             """, (reservation_id, user_id))
 
             return cur.fetchall()
 
 
-# 取得單筆借用申請
 def get_reservation(reservation_id, user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT *
-                FROM reservations
-                WHERE id = %s AND user_id = %s
+                SELECT
+                    r.*,
+                    s.room_code,
+                    s.room_name,
+                    s.space_type,
+                    s.floor_code,
+                    s.floor_code AS location,
+                    s.capacity,
+                    s.management_unit,
+                    s.is_active,
+                    s.is_bookable
+
+                FROM public.reservations AS r
+
+                JOIN public.spaces AS s
+                    ON r.space_id = s.space_id
+
+                WHERE r.id = %s
+                    AND r.user_id = %s
+
             """, (reservation_id, user_id))
 
             return cur.fetchone()
 
 
-# 新增借用申請
 def create_reservation(
     user_id,
-    room_id,
+    space_id,
     reserve_date,
     start_time,
     end_time,
@@ -133,10 +201,12 @@ def create_reservation(
     with get_connection() as conn:
         with conn.cursor() as cur:
 
+            validate_bookable_space(cur, space_id)
+
             cur.execute("""
-                INSERT INTO reservations (
+                INSERT INTO public.reservations (
                     user_id,
-                    room_id,
+                    space_id,
                     reserve_date,
                     start_time,
                     end_time,
@@ -161,7 +231,7 @@ def create_reservation(
                 RETURNING id
             """, (
                 user_id,
-                room_id,
+                space_id,
                 reserve_date,
                 start_time,
                 end_time,
@@ -182,7 +252,7 @@ def create_reservation(
 
             for item_id in set(item_ids):
                 cur.execute("""
-                    INSERT INTO reservation_items (
+                    INSERT INTO public.reservation_items (
                         reservation_id,
                         item_id
                     )
@@ -192,11 +262,10 @@ def create_reservation(
             return reservation_id
 
 
-# 修改借用申請
 def update_reservation(
     reservation_id,
     user_id,
-    room_id,
+    space_id,
     reserve_date,
     start_time,
     end_time,
@@ -216,10 +285,12 @@ def update_reservation(
     with get_connection() as conn:
         with conn.cursor() as cur:
 
+            validate_bookable_space(cur, space_id)
+
             cur.execute("""
-                UPDATE reservations
+                UPDATE public.reservations
                 SET
-                    room_id = %s,
+                    space_id = %s,
                     reserve_date = %s,
                     start_time = %s,
                     end_time = %s,
@@ -228,18 +299,23 @@ def update_reservation(
                     participants = %s,
                     participant_count = %s,
                     description = %s,
+
                     applicant_role = COALESCE(
                         %s, applicant_role
                     ),
+
                     applicant_name = COALESCE(
                         %s, applicant_name
                     ),
+
                     applicant_department = COALESCE(
                         %s, applicant_department
                     ),
+
                     applicant_email = COALESCE(
                         %s, applicant_email
                     ),
+
                     applicant_phone = COALESCE(
                         %s, applicant_phone
                     )
@@ -247,8 +323,9 @@ def update_reservation(
                 WHERE id = %s
                     AND user_id = %s
                     AND status IN ('待申請', '已申請')
+
             """, (
-                room_id,
+                space_id,
                 reserve_date,
                 start_time,
                 end_time,
@@ -270,13 +347,13 @@ def update_reservation(
                 return False
 
             cur.execute("""
-                DELETE FROM reservation_items
+                DELETE FROM public.reservation_items
                 WHERE reservation_id = %s
             """, (reservation_id,))
 
             for item_id in set(item_ids):
                 cur.execute("""
-                    INSERT INTO reservation_items (
+                    INSERT INTO public.reservation_items (
                         reservation_id,
                         item_id
                     )
@@ -286,32 +363,58 @@ def update_reservation(
             return True
 
 
-# 刪除借用申請
 def delete_reservation(reservation_id, user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
 
             cur.execute("""
-                DELETE FROM reservations
+                DELETE FROM public.reservations
+
                 WHERE id = %s
                     AND user_id = %s
                     AND status IN ('待申請', '已申請')
+
             """, (reservation_id, user_id))
 
             return cur.rowcount > 0
 
 
-# 將草稿正式送出
 def submit_draft(reservation_id, user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
 
             cur.execute("""
-                UPDATE reservations
-                SET status = '已申請'
+                SELECT space_id
+                FROM public.reservations
                 WHERE id = %s
                     AND user_id = %s
                     AND status = '待申請'
             """, (reservation_id, user_id))
+
+            reservation = cur.fetchone()
+
+            if reservation is None:
+                return False
+
+            validate_bookable_space(
+                cur,
+                reservation["space_id"]
+            )
+
+            cur.execute("""
+                UPDATE public.reservations
+
+                SET status = '已申請'
+
+                WHERE id = %s
+                    AND user_id = %s
+                    AND status = '待申請'
+                    AND space_id = %s
+
+            """, (
+                reservation_id,
+                user_id,
+                reservation["space_id"]
+            ))
 
             return cur.rowcount > 0

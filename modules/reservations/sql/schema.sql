@@ -9,12 +9,6 @@ CREATE TABLE public.users (
     phone VARCHAR(30)
 );
 
-CREATE TABLE public.rooms (
-    id SERIAL PRIMARY KEY,
-    room_name VARCHAR(100) NOT NULL,
-    location VARCHAR(150) NOT NULL
-);
-
 CREATE TABLE public.items (
     id SERIAL PRIMARY KEY,
     item_name VARCHAR(100) UNIQUE NOT NULL
@@ -23,7 +17,7 @@ CREATE TABLE public.items (
 CREATE TABLE public.reservations (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES public.users(id),
-    room_id INTEGER NOT NULL REFERENCES public.rooms(id),
+    space_id BIGINT NOT NULL REFERENCES public.spaces(space_id),
     reserve_date DATE NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,

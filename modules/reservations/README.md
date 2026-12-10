@@ -266,7 +266,7 @@ modules/
 | 資料表 | 用途 |
 |---|---|
 | users | 使用者帳戶 |
-| rooms | 教室及空間資訊 |
+| spaces | 第一模組共用空間主檔 |
 | items | 可借用物品 |
 | reservations | 借用申請及審核紀錄 |
 | reservation_items | 借用申請與物品關聯 |
@@ -276,7 +276,7 @@ modules/
 ```mermaid
 erDiagram
     users ||--o{ reservations : submits
-    rooms ||--o{ reservations : reserved
+    spaces ||--o{ reservations : reserved
     reservations ||--o{ reservation_items : contains
     items ||--o{ reservation_items : includes
 ```
@@ -287,7 +287,7 @@ erDiagram
 |---|---|
 | id | 借用申請編號 |
 | user_id | 使用者帳戶編號 |
-| room_id | 借用教室編號 |
+| space_id | 共用空間識別碼（外鍵） |
 | reserve_date | 借用日期 |
 | start_time | 開始時間 |
 | end_time | 結束時間 |
@@ -335,32 +335,28 @@ python -m pip install -r modules/reservations/requirements.txt
 
 ### 4. 建立資料庫
 
-確認 PostgreSQL 已安裝並正常運作。
+建立新的 PostgreSQL 整合測試資料庫：
 
-```sql
-CREATE DATABASE reservation_dev;
-```
+    CREATE DATABASE campus_reservation_integration WITH TEMPLATE template0;
 
-切換至 reservation_dev 資料庫後依序執行：
+切換至新資料庫後依序執行：
 
-1. modules/reservations/sql/schema.sql
-2. modules/reservations/sql/seed.sql
+1. 第一模組最新版 schema.sql
+2. modules/reservations/sql/schema.sql
+3. modules/reservations/sql/seed.sql
 
-請勿在已有相同資料表的資料庫重複執行。
+第一模組必須先建立 spaces 資料表。
+本次驗證使用第一模組版本 5f2f4a3。
+
+第二模組透過 space_id 外鍵共用空間資料。
 
 ### 5. 舊版資料庫升級
 
-若資料庫已包含 applicant 開頭的申請人欄位，
-但尚未加入管理員審核功能，
-請先備份資料庫，再執行：
+保留原本的 reservation_dev 資料庫。
+舊資料移轉前須先備份及確認空間對應關係。
 
-modules/reservations/sql/002_admin_review.sql
-
-使用最新版 schema.sql 建立的新資料庫，
-不需要再執行此升級檔案。
-
-若使用更早期且沒有 applicant 欄位的資料庫，
-須先完成申請人資訊欄位的升級。
+最新版 schema.sql 已包含審核欄位，
+不需要再次執行 002_admin_review.sql。
 
 ### 6. 設定資料庫連線
 
@@ -371,6 +367,8 @@ Copy-Item modules/reservations/.env.example modules/reservations/.env
 若已有 .env 則不需要重新複製。
 
 修改 .env 內的 PostgreSQL 連線資訊。
+
+本機整合測試使用 DB_NAME=campus_reservation_integration。
 
 .env 包含私人設定，不可上傳至 GitHub。
 
@@ -425,22 +423,22 @@ python -m pytest modules/reservations/test_unified.py -v
 
 ### 最新測試結果
 
-測試日期：2026/12/01
+測試日期：2026/12/10
 
 | 測試分類 | 測試數量 | 通過 | 失敗 |
 |---|---:|---:|---:|
-| 申請者功能 | 20 | 20 | 0 |
+| 申請者功能 | 24 | 24 | 0 |
 | 管理員審核 | 9 | 9 | 0 |
 | 批次刪除 | 9 | 9 | 0 |
 | 單一伺服器整合 | 6 | 6 | 0 |
-| 合計 | 44 | 44 | 0 |
+| 合計 | 48 | 48 | 0 |
 
 測試通過率：100%
 
 執行時間：3.31 秒
 
 ```text
-44 passed in 3.31s
+48 passed in 3.31s
 ```
 
 自動化測試採用模擬 Model 及資料庫連線，
@@ -462,6 +460,29 @@ python -m pytest modules/reservations/test_unified.py -v
 - 批次刪除功能
 
 ## 十三、團隊模組整合
+
+### 第一階段：共用資料庫整合
+
+- 第一模組負責 spaces 空間主檔。
+- 第二模組透過 space_id 外鍵建立預約。
+- 兩個模組成功讀取相同的 19 筆空間。
+- 實際預約及管理員審核儲存成功。
+- 48 項自動化測試全部通過。
+- 第一模組使用 DATABASE_URL。
+- 第二模組使用個別 DB 連線設定。
+- 兩個模組必須連接同一個 PostgreSQL 資料庫。
+- 下拉選單不顯示容量，但資料庫保留容量欄位。
+
+目前全部 19 筆空間開放借用僅供本機測試，
+正式借用資格須由團隊確認。
+
+已有預約的空間建議採用停用方式，
+避免破壞歷史預約關聯。
+
+目前已完成本機資料庫及 API 整合驗證，
+尚未完成全組網站與登入權限整合。
+
+### 後續整合規劃
 
 本模組主要程式集中於 modules/reservations/。
 
@@ -505,10 +526,10 @@ python -m pytest modules/reservations/test_unified.py -v
 
 ## 十五、開發版本
 
-Version 1.1
+Version 1.2
 
 空間與物品預約借用管理模組
 
 軟體工程期末專案
 
-最後更新日期：2026/12/01
+最後更新日期：2026/12/10
