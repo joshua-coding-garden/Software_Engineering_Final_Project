@@ -1,5 +1,5 @@
 from pathlib import Path
-from datetime import date, time, datetime
+from datetime import date, time, datetime, timedelta
 from zoneinfo import ZoneInfo
 import logging
 import re
@@ -37,7 +37,8 @@ STATUSES = [
     "已申請",
     "審核中",
     "審核通過",
-    "已借用",
+    "已借出",
+    "已歸還",
     "退件"
 ]
 
@@ -68,6 +69,7 @@ ERROR_MESSAGES = {
     "delete_failed": "此申請無法刪除，請確認申請狀態。",
     "submit_failed": "此草稿無法送出，請確認申請狀態。",
     "space_unavailable": "此空間目前未開放借用，請重新選擇。",
+    "time_conflict": "此教室在該時段已有其他預約，請選擇其他時間。",
     "db_failed": "資料庫操作失敗，請稍後再試。"
 }
 
@@ -533,6 +535,10 @@ def submit_reservation(
 
         error = str(e)
 
+    except psycopg.errors.ExclusionViolation:
+
+        error = "此教室在該時段已有其他預約，請選擇其他時間。"
+
     except psycopg.Error:
 
         logger.exception(
@@ -671,6 +677,10 @@ def save_edit(
 
         error = str(e)
 
+    except psycopg.errors.ExclusionViolation:
+
+        error = "此教室在該時段已有其他預約，請選擇其他時間。"
+
     except psycopg.Error:
 
         logger.exception(
@@ -787,6 +797,10 @@ def submit_draft(
             "space_unavailable"
         )
 
+    except psycopg.errors.ExclusionViolation:
+
+        return redirect_home("time_conflict")
+
     except psycopg.Error:
 
         logger.exception(
@@ -838,5 +852,111 @@ def reservation_detail(
                 record
             ),
             "items": items
+        }
+    )
+
+
+@router.get("/schedule")
+def weekly_schedule(
+    request: Request,
+    space_id: int | None = None,
+    week: date | None = None,
+    user_id: int = Depends(get_current_user_id)
+):
+    user = require_user(user_id)
+
+    spaces = [
+        s for s in model.get_spaces()
+        if s["is_active"] is True
+    ]
+
+    if space_id is None and spaces:
+        default_space = next(
+            (s for s in spaces if s["is_bookable"] is True),
+            spaces[0]
+        )
+        space_id = default_space["space_id"]
+
+    if space_id not in (None, 0) and not any(
+        s["space_id"] == space_id for s in spaces
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail="找不到指定空間"
+        )
+
+    selected_date = week or datetime.now(TAIPEI).date()
+
+    try:
+        week_start = selected_date - timedelta(
+            days=selected_date.weekday()
+        )
+        week_end = week_start + timedelta(days=7)
+        previous_week = week_start - timedelta(days=7)
+    except OverflowError:
+        raise HTTPException(
+            status_code=422,
+            detail="無效的週次"
+        )
+
+    if space_id == 0:
+        records = model.get_all_weekly_reservations(
+            week_start, week_end
+        )
+    elif space_id is not None:
+        records = model.get_weekly_reservations(
+            space_id, week_start, week_end
+        )
+    else:
+        records = []
+
+
+    weekdays = ["一", "二", "三", "四", "五", "六", "日"]
+    days = []
+
+    for i in range(7):
+        current = week_start + timedelta(days=i)
+
+        days.append({
+            "date": current,
+            "weekday": weekdays[i],
+            "records": [
+                r for r in records
+                if r["reserve_date"] == current
+            ]
+        })
+
+    overview = []
+
+    if space_id == 0:
+        for space in spaces:
+            cells = []
+
+            for day in days:
+                cells.append([
+                    r for r in records
+                    if r["space_id"] == space["space_id"]
+                    and r["reserve_date"] == day["date"]
+                ])
+
+            overview.append({
+                "space": space,
+                "cells": cells
+            })
+
+    return templates.TemplateResponse(
+        request=request,
+        name="schedule.html",
+        context={
+            "user": user,
+            "spaces": spaces,
+            "space_id": space_id,
+            "days": days,
+            "overview": overview,
+            "week_start": week_start,
+            "week_last": week_end - timedelta(days=1),
+            "previous_week": previous_week,
+            "next_week": week_end,
+            "total": len(records)
         }
     )

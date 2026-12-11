@@ -1,4 +1,5 @@
 import secrets
+from psycopg.errors import ExclusionViolation
 from pathlib import Path
 from datetime import date
 
@@ -15,6 +16,8 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .db import get_connection
+from fastapi import Depends
+from .admin_auth import require_admin, router as auth_router
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -59,19 +62,11 @@ CLEANUP_DATE_FIELDS = {
     "reviewed": "(r.reviewed_at AT TIME ZONE 'Asia/Taipei')::date"
 }
 
-CLEANUP_DISPLAY_STATUS = """
-    CASE
-        WHEN r.status = '審核通過'
-        AND (r.reserve_date + r.end_time) <=
-            (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Taipei')
-        THEN '已借用'
-        ELSE r.status
-    END
-"""
+CLEANUP_DISPLAY_STATUS = "r.status"
 
 CLEANUP_STATUSES = [
     "退件",
-    "已借用",
+    "已歸還",
     "審核通過"
 ]
 
@@ -135,22 +130,9 @@ def get_review_records():
 
                     ) AS equipment_names,
 
-                    CASE
-
-                        WHEN r.status = '審核通過'
-
-                        AND (
-                            r.reserve_date + r.end_time
-                        ) <= (
-                            CURRENT_TIMESTAMP
-                            AT TIME ZONE 'Asia/Taipei'
-                        )
-
-                        THEN '已借用'
-
-                        ELSE r.status
-
-                    END AS display_status,
+                    r.status AS display_status,
+                    r.borrowed_at AT TIME ZONE 'Asia/Taipei' AS borrowed_at_local,
+                    r.returned_at AT TIME ZONE 'Asia/Taipei' AS returned_at_local,
 
                     r.reviewed_at
                         AT TIME ZONE 'Asia/Taipei'
@@ -196,7 +178,7 @@ def home():
     )
 
 
-@app.get("/admin/")
+@app.get("/admin/", dependencies=[Depends(require_admin)])
 def admin_dashboard(
     request: Request,
     notice: str = ""
@@ -209,7 +191,8 @@ def admin_dashboard(
         "審核中": 0,
         "審核通過": 0,
         "退件": 0,
-        "已借用": 0
+        "已借出": 0,
+        "已歸還": 0
     }
 
     for record in records:
@@ -223,7 +206,9 @@ def admin_dashboard(
     messages = {
         "started": "已開始審核申請",
         "approved": "借用申請審核通過",
-        "rejected": "借用申請已退件"
+        "rejected": "借用申請已退件",
+        "borrowed": "已確認借出",
+        "returned": "已確認歸還"
     }
 
     response = templates.TemplateResponse(
@@ -245,7 +230,7 @@ def admin_dashboard(
     return response
 
 
-@app.post("/admin/{reservation_id}/review")
+@app.post("/admin/{reservation_id}/review", dependencies=[Depends(require_admin)])
 def review_reservation(
     reservation_id: int,
     action: str = Form(...),
@@ -273,6 +258,8 @@ def review_reservation(
         )
 
     actions = {
+        "borrow": ("審核通過", "已借出", "borrowed"),
+        "return": ("已借出", "已歸還", "returned"),
         "start": (
             "已申請",
             "審核中",
@@ -299,52 +286,76 @@ def review_reservation(
 
     old_status, new_status, notice = actions[action]
 
-    with get_connection() as conn:
+    try:
+        with get_connection() as conn:
 
-        with conn.cursor() as cur:
+            with conn.cursor() as cur:
 
-            if action == "start":
+                if action in ("borrow", "return"):
+                    cur.execute("""
+                        UPDATE public.reservations
+                        SET status = %s,
+                            borrowed_at = CASE
+                                WHEN %s = 'borrow' THEN clock_timestamp()
+                                ELSE borrowed_at END,
+                            returned_at = CASE
+                                WHEN %s = 'return' THEN clock_timestamp()
+                                ELSE returned_at END
+                        WHERE id = %s AND status = %s
+                    """, (
+                        new_status, action, action,
+                        reservation_id, old_status
+                    ))
+                elif action == "start":
 
-                cur.execute("""
-                    UPDATE reservations
+                    cur.execute("""
+                        UPDATE reservations
 
-                    SET status = %s
+                        SET status = %s
 
-                    WHERE id = %s
-                        AND status = %s
+                        WHERE id = %s
+                            AND status = %s
 
-                """, (
-                    new_status,
-                    reservation_id,
-                    old_status
-                ))
+                    """, (
+                        new_status,
+                        reservation_id,
+                        old_status
+                    ))
 
-            else:
+                else:
 
-                cur.execute("""
-                    UPDATE reservations
+                    cur.execute("""
+                        UPDATE reservations
 
-                    SET
-                        status = %s,
-                        review_comment = %s,
-                        reviewed_at = CURRENT_TIMESTAMP
+                        SET
+                            status = %s,
+                            review_comment = %s,
+                            reviewed_at = CURRENT_TIMESTAMP
 
-                    WHERE id = %s
-                        AND status = %s
+                        WHERE id = %s
+                            AND status = %s
 
-                """, (
-                    new_status,
-                    review_comment or None,
-                    reservation_id,
-                    old_status
-                ))
+                    """, (
+                        new_status,
+                        review_comment or None,
+                        reservation_id,
+                        old_status
+                    ))
 
-            if cur.rowcount == 0:
+                if cur.rowcount == 0:
 
-                raise HTTPException(
-                    status_code=409,
-                    detail="此申請不存在或目前不可審核"
-                )
+                    raise HTTPException(
+                        status_code=409,
+                        detail="此申請不存在或目前不可審核"
+                    )
+
+    except ExclusionViolation:
+
+        raise HTTPException(
+            status_code=409,
+            detail="此教室的預約時間發生衝突，無法完成審核"
+        )
+
 
     return RedirectResponse(
         url=f"/admin/?notice={notice}",
@@ -445,7 +456,7 @@ def get_cleanup_records(
             return cur.fetchall()
 
 
-@app.get("/admin/cleanup")
+@app.get("/admin/cleanup", dependencies=[Depends(require_admin)])
 def cleanup_page(
     request: Request,
     date_type: str = "booking",
@@ -495,7 +506,7 @@ def cleanup_page(
     return response
 
 
-@app.post("/admin/cleanup")
+@app.post("/admin/cleanup", dependencies=[Depends(require_admin)])
 def cleanup_delete(
     date_type: str = Form(...),
     start_date: date = Form(...),
@@ -579,3 +590,5 @@ def back_to_user_site(request: Request):
             + request.url.path,
         status_code=303
     )
+
+app.include_router(auth_router)

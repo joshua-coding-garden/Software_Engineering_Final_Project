@@ -283,6 +283,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     let pendingForm = null;
+    let pendingSubmitter = null;
 
     let approvedForm = null;
 
@@ -308,80 +309,57 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
 
-            const isDelete =
-                form.dataset.confirm === "delete";
 
+            const mode = form.dataset.confirm;
 
-            const text = isDelete
-                ? "確定要刪除這筆借用申請嗎？刪除後將無法復原。"
-                : "確定要正式送出這筆借用申請嗎？送出後將進入申請流程。";
+            const configs = {
+                delete: [
+                    "確認刪除申請", "Confirm Deletion",
+                    "確定要刪除這筆借用申請嗎？刪除後將無法復原。",
+                    "Are you sure you want to delete this reservation?",
+                    "確認刪除", "Delete Reservation"
+                ],
+                submit: [
+                    "確認送出申請", "Confirm Submission",
+                    "確定要正式送出這筆借用申請嗎？",
+                    "Are you sure you want to submit this reservation?",
+                    "確認送出", "Submit Reservation"
+                ],
+                borrow: [
+                    "確認借出", "Confirm Checkout",
+                    "確定已將教室鑰匙及物品交付申請者？",
+                    "Have the keys and equipment been handed over?",
+                    "確認借出", "Confirm Checkout"
+                ],
+                return: [
+                    "確認歸還", "Confirm Return",
+                    "確定教室鑰匙及借用物品皆已歸還？",
+                    "Have all keys and equipment been returned?",
+                    "確認歸還", "Confirm Return"
+                ]
+            };
 
-
-            const english = isDelete
-                ? "Are you sure you want to delete this reservation? This action cannot be undone."
-                : "Are you sure you want to submit this reservation for processing?";
-
-
-            // 舊版瀏覽器備用視窗
+            const config = configs[mode] || configs.submit;
 
             if (typeof dialog.showModal !== "function") {
-
-                if (!window.confirm(text + "\n\n" + english)) {
-
+                if (!window.confirm(config[2] + "\n\n" + config[3])) {
                     event.preventDefault();
-
                 }
-
                 return;
-
             }
 
-
-            // 暫停表單送出
-
             event.preventDefault();
-
             pendingForm = form;
+            pendingSubmitter = event.submitter;
 
-
-            // 中文標題
-
-            title.textContent = isDelete
-                ? "確認刪除申請"
-                : "確認送出申請";
-
-
-            // 英文標題
-
-            titleEn.textContent = isDelete
-                ? "Confirm Deletion"
-                : "Confirm Submission";
-
-
-            message.textContent = text;
-
-            messageEn.textContent = english;
-
-
-            icon.textContent = isDelete
-                ? "!"
-                : "✓";
-
-
-            confirmButtonZh.textContent = isDelete
-                ? "確認刪除"
-                : "確認送出";
-
-
-            confirmButtonEn.textContent = isDelete
-                ? "Delete Reservation"
-                : "Submit Reservation";
-
-
-            dialog.dataset.mode = isDelete
-                ? "delete"
-                : "submit";
-
+            title.textContent = config[0];
+            titleEn.textContent = config[1];
+            message.textContent = config[2];
+            messageEn.textContent = config[3];
+            confirmButtonZh.textContent = config[4];
+            confirmButtonEn.textContent = config[5];
+            icon.textContent = mode === "delete" ? "!" : "✓";
+            dialog.dataset.mode = mode === "delete" ? "delete" : "submit";
 
             dialog.returnValue = "cancel";
 
@@ -399,6 +377,8 @@ document.addEventListener("DOMContentLoaded", function () {
     dialog.addEventListener("close", function () {
 
         const form = pendingForm;
+        const submitter = pendingSubmitter;
+        pendingSubmitter = null;
 
         pendingForm = null;
 
@@ -412,7 +392,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
             try {
 
-                form.requestSubmit();
+                if (submitter) {
+                    form.requestSubmit(submitter);
+                } else {
+                    form.requestSubmit();
+                }
 
             } finally {
 

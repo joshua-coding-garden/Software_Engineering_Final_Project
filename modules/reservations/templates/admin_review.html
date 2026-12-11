@@ -15,13 +15,13 @@
 
     .ar-stats {
         display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 14px;
     }
 
     .ar-stat {
         background: #fff;
-        border: 1px solid #e0e4ef;
+        border: 1px solid #e5e1e2;
         border-top: 4px solid var(--accent);
         border-radius: 14px;
         padding: 20px;
@@ -91,7 +91,7 @@
 
     .ar-panel {
         background: #fff;
-        border: 1px solid #e0e4ef;
+        border: 1px solid #e5e1e2;
         border-radius: 16px;
         padding: 24px;
         box-shadow: 0 6px 24px rgba(40, 35, 100, 0.05);
@@ -108,7 +108,7 @@
 
     .ar-toolbar h2 {
         font-size: 19px;
-        color: #373076;
+        color: #273247;
         margin: 0;
     }
 
@@ -122,9 +122,9 @@
     .ar-tools input,
     .ar-tools select {
         padding: 11px 13px;
-        border: 1px solid #dce0eb;
+        border: 1px solid #d8d1d3;
         border-radius: 9px;
-        background: #f8f9fc;
+        background: #f4f6f7;
         color: #41445b;
         font-family: inherit;
         font-size: 14px;
@@ -133,7 +133,7 @@
 
     .ar-tools input:focus,
     .ar-tools select:focus {
-        border-color: #7771d5;
+        border-color: #62b9bd;
     }
 
     .ar-table-head,
@@ -152,8 +152,8 @@
     }
 
     .ar-table-head {
-        background: #f1f1fa;
-        color: #535078;
+        background: #eee9eb;
+        color: #52617a;
         padding: 16px;
         border-radius: 8px;
         font-size: 13px;
@@ -185,19 +185,19 @@
     }
 
     .ar-summary:hover {
-        background: #f8f8fd;
+        background: #f2fbfb;
     }
 
     .ar-event {
         font-size: 15px;
         font-weight: 600;
-        color: #3e367f;
+        color: #273247;
         overflow-wrap: anywhere;
     }
 
     .ar-muted {
         display: block;
-        color: #8990a2;
+        color: #78808c;
         font-size: 12px;
         margin-top: 5px;
     }
@@ -208,8 +208,8 @@
         justify-content: center;
         gap: 5px;
         padding: 8px 10px;
-        background: #eeedfb;
-        color: #5751b5;
+        background: #edf6f6;
+        color: #287c83;
         border-radius: 7px;
         font-size: 13px;
         font-weight: 600;
@@ -228,12 +228,12 @@
     }
 
     .ar-record[open] > summary {
-        background: #f4f3fd;
+        background: #f2fbfb;
     }
 
     .ar-detail {
-        background: #f8f9fd;
-        border: 1px solid #e4e5f0;
+        background: #f4f6f7;
+        border: 1px solid #e5e1e2;
         border-radius: 12px;
         margin: 0 12px 20px;
         padding: 24px;
@@ -247,7 +247,7 @@
         display: flex;
         align-items: center;
         gap: 9px;
-        color: #5046a5;
+        color: #287c83;
         font-size: 16px;
         font-weight: 600;
         margin-bottom: 16px;
@@ -266,7 +266,7 @@
 
     .ar-field {
         background: #fff;
-        border: 1px solid #e4e6ef;
+        border: 1px solid #e5e1e2;
         padding: 13px;
         border-radius: 9px;
         min-width: 0;
@@ -302,7 +302,7 @@
         min-height: 100px;
         padding: 13px;
         margin-top: 10px;
-        border: 1px solid #dcdfee;
+        border: 1px solid #d8d1d3;
         border-radius: 9px;
         background: #fff;
         font: inherit;
@@ -310,8 +310,8 @@
     }
 
     .ar-decision textarea:focus {
-        outline: 2px solid #c5c1f4;
-        border-color: #7771d5;
+        outline: 2px solid #b8dfe0;
+        border-color: #62b9bd;
     }
 
     .ar-actions {
@@ -332,7 +332,7 @@
     }
 
     .ar-start {
-        background: #5751bd;
+        background: #287c83;
         color: #fff;
     }
 
@@ -484,10 +484,10 @@
 
     {% set stats = [
         ('全部申請', 'All Applications', records|length,
-         '#5146ad', '#f0edff'),
+         '#287c83', '#edf6f6'),
 
         ('已申請', 'Submitted', counts['已申請'],
-         '#3765c8', '#edf3ff'),
+         '#52617a', '#eef1f4'),
 
         ('審核中', 'Under Review', counts['審核中'],
          '#c18b32', '#fff8e8'),
@@ -498,8 +498,10 @@
         ('退件', 'Rejected', counts['退件'],
          '#c54c56', '#fff0f0'),
 
-        ('已借用', 'Past Bookings', counts['已借用'],
-         '#737b95', '#f1f3f8')
+        ('已借出', 'Checked Out', counts.get('已借出', 0),
+         '#287c83', '#edf6f6'),
+        ('已歸還', 'Returned', counts.get('已歸還', 0),
+         '#318366', '#edf9f3')
     ] %}
 
 
@@ -912,6 +914,38 @@
 
                         </div>
 
+                        {% endif %}
+
+                        {% if record.status in ['審核通過', '已借出', '已歸還'] %}
+                        <div class="ar-detail-grid" style="margin-top:18px;">
+                            {{ field('實際借出時間', 'Checked Out At',
+                                record.get('borrowed_at_local').strftime('%Y-%m-%d %H:%M:%S')
+                                if record.get('borrowed_at_local') else '尚未借出') }}
+                            {{ field('實際歸還時間', 'Returned At',
+                                record.get('returned_at_local').strftime('%Y-%m-%d %H:%M:%S')
+                                if record.get('returned_at_local') else '尚未歸還') }}
+                        </div>
+
+                        {% if record.status != '已歸還' %}
+                        <form action="/admin/{{ record.id }}/review" method="POST"
+                              data-confirm="{{ 'borrow' if record.status == '審核通過' else 'return' }}">
+    <input type="hidden" name="action"
+           value="{{ 'borrow' if record.status == '審核通過' else 'return' }}">
+
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <div class="ar-actions">
+                                {% if record.status == '審核通過' %}
+                                <button type="submit"  class="ar-start">
+                                    {{ bi('確認借出', 'Confirm Checkout') }}
+                                </button>
+                                {% else %}
+                                <button type="submit"  class="ar-approve">
+                                    {{ bi('確認歸還', 'Confirm Return') }}
+                                </button>
+                                {% endif %}
+                            </div>
+                        </form>
+                        {% endif %}
                         {% endif %}
 
                     </section>

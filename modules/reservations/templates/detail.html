@@ -362,7 +362,7 @@
 
                     管理員正在審核您的借用申請。
 
-                {%- elif record.status == '審核通過' or record.status == '已借用' -%}
+                {%- elif record.status in ['審核通過', '已借出', '已歸還'] -%}
 
                     管理員已同意本次借用申請，未另外加註意見。
 
@@ -382,6 +382,23 @@
 
     </div>
 
+</section>
+
+
+<section class="form-card">
+    <div class="form-section-heading">
+        <div class="section-icon">{{ icon('box') }}</div>
+        <div><h2>{{ bi('領用及歸還紀錄', 'Checkout and Return') }}</h2></div>
+        <span class="section-number">06</span>
+    </div>
+    <div class="form-grid two-columns">
+        {{ info_field('實際借出時間', 'Checked Out At',
+            record.get('borrowed_at_local').strftime('%Y-%m-%d %H:%M:%S')
+            if record.get('borrowed_at_local') else '尚未借出') }}
+        {{ info_field('實際歸還時間', 'Returned At',
+            record.get('returned_at_local').strftime('%Y-%m-%d %H:%M:%S')
+            if record.get('returned_at_local') else '尚未歸還') }}
+    </div>
 </section>
 
 <!-- 底部操作 -->

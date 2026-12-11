@@ -1,0 +1,377 @@
+{% extends "base.html" %}
+
+{% block title %}
+教室借用週表 | Weekly Schedule
+{% endblock %}
+
+{% block content %}
+
+<style>
+    .week-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+        margin: 20px 0;
+    }
+
+    .week-scroll {
+        overflow-x: auto;
+    }
+
+    .week-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(125px, 1fr));
+        gap: 10px;
+        min-width: 935px;
+    }
+
+    .week-day {
+        border: 1px solid #e5e1e2;
+        border-radius: 10px;
+        background: #f4f6f7;
+        min-height: 280px;
+        padding: 10px;
+    }
+
+    .week-heading {
+        text-align: center;
+        color: #273247;
+        padding: 12px 0;
+        border-bottom: 1px solid #e5e1e2;
+        margin-bottom: 12px;
+    }
+
+    .week-date {
+        display: block;
+        margin-top: 6px;
+        font-size: 13px;
+    }
+
+    .week-booking {
+        padding: 12px 8px;
+        border-radius: 8px;
+        background: #e6f4f4;
+        border-left: 4px solid #287c83;
+        color: #273247;
+        margin-bottom: 10px;
+        font-size: 13px;
+    }
+
+    .week-booking.pending {
+        background: #fff4dc;
+        border-left-color: #c18b32;
+        color: #925d12;
+    }
+
+    .week-time {
+        display: block;
+        margin-bottom: 8px;
+    }
+
+    .week-empty {
+        text-align: center;
+        color: #78808c;
+        font-size: 13px;
+        padding: 20px 0;
+    }
+
+    .overview-table {
+        width: 100%;
+        min-width: 1100px;
+        border-collapse: collapse;
+    }
+
+    .overview-table th,
+    .overview-table td {
+        border: 1px solid #e5e1e2;
+        padding: 12px;
+        vertical-align: top;
+    }
+
+    .overview-table th {
+        background: #eee9eb;
+        color: #273247;
+        text-align: center;
+    }
+
+    .overview-table td {
+        background: #ffffff;
+        min-width: 110px;
+    }
+
+    .overview-room {
+        min-width: 180px !important;
+        background: #f4f6f7 !important;
+    }
+
+    .overview-room a {
+        color: #287c83;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .overview-room a:hover {
+        text-decoration: underline;
+    }
+
+    .overview-room small {
+        display: block;
+        margin-top: 6px;
+        color: #78808c;
+    }
+
+    .overview-empty {
+        color: #78808c;
+        text-align: center;
+        padding: 15px 0;
+    }
+
+    .overview-table .week-booking {
+        margin-bottom: 6px;
+    }
+</style>
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">CAMPUS SERVICES</div>
+        <h1>{{ bi('教室借用週表', 'Weekly Reservation Schedule') }}</h1>
+        <p>查詢指定教室每週的借用狀況。</p>
+    </div>
+
+    <a href="/reservations/new" class="primary-btn">
+        {{ icon('plus') }}
+        {{ bi('新增借用申請', 'New Reservation') }}
+    </a>
+</div>
+
+<section class="form-card">
+
+    <div class="week-controls">
+
+        <a href="?space_id=0&week={{ week_start }}"
+           class="{{ 'primary-btn' if space_id == 0 else 'secondary-btn' }}">
+            {{ icon('list') }}
+            {{ bi('全部教室總表', 'All Spaces') }}
+        </a>
+
+        <a href="?week={{ week_start }}"
+           class="{{ 'primary-btn' if space_id != 0 else 'secondary-btn' }}">
+            {{ icon('calendar') }}
+            {{ bi('個別教室查詢', 'Single Space') }}
+        </a>
+
+    </div>
+
+    <form method="GET" action="/reservations/schedule">
+
+        <div class="form-grid two-columns">
+
+            <div class="form-field">
+                <label for="space_id">
+                    {{ bi('選擇教室', 'Select Space') }}
+                </label>
+
+                <select id="space_id" name="space_id" required>
+
+                    <option value="0"
+                        {% if space_id == 0 %}selected{% endif %}>
+                        全部教室借用總表
+                    </option>
+                    {% for space in spaces %}
+                    <option value="{{ space.space_id }}"
+                        {% if space.space_id == space_id %}selected{% endif %}>
+                        {{ space.room_code }} —
+                        {{ space.room_name | replace('（類型待核對）', '') }}
+                        ｜ {{ space.floor_code }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-field">
+                <label for="week">
+                    {{ bi('選擇日期', 'Select Date') }}
+                </label>
+                <input type="date" id="week" name="week"
+                       value="{{ week_start }}" required>
+            </div>
+
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="primary-btn">
+                {{ icon('search') }}
+                {{ bi('查詢週表', 'Search Schedule') }}
+            </button>
+        </div>
+
+    </form>
+
+</section>
+
+<section class="panel" style="padding:22px;">
+
+    <h2>{{ bi('當週借用狀況', 'Weekly Bookings') }}</h2>
+
+    {% if spaces %}
+
+    <div class="week-controls">
+
+        <a class="secondary-btn"
+           href="?space_id={{ space_id }}&week={{ previous_week }}">
+            上一週
+        </a>
+
+        <a class="secondary-btn"
+           href="?space_id={{ space_id }}">
+            本週
+        </a>
+
+        <a class="secondary-btn"
+           href="?space_id={{ space_id }}&week={{ next_week }}">
+            下一週
+        </a>
+
+        <strong>{{ week_start }} ～ {{ week_last }}</strong>
+
+    </div>
+
+    <p>本週共 {{ total }} 筆借用紀錄</p>
+
+    <div class="week-scroll">
+        {% if space_id == 0 %}
+
+        <table class="overview-table">
+
+            <thead>
+                <tr>
+                    <th>教室 / Space</th>
+
+                    {% for day in days %}
+                    <th>
+                        星期{{ day.weekday }}
+                        <br>
+                        {{ day.date.strftime('%m/%d') }}
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for row in overview %}
+
+                <tr>
+                    <td class="overview-room">
+
+                        <a href="?space_id={{ row.space.space_id }}&week={{ week_start }}">
+                            {{ row.space.room_code }} —
+                            {{ row.space.room_name | replace('（類型待核對）', '') }}
+                        </a>
+
+                        <small>{{ row.space.floor_code }}</small>
+
+                        {% if row.space.is_bookable is not sameas true %}
+                        <small>未開放或資格未確認</small>
+                        {% endif %}
+
+                    </td>
+
+                    {% for cell in row.cells %}
+
+                    <td>
+
+                        {% for record in cell %}
+
+                        <div class="week-booking
+                             {% if record.status in ['已申請', '審核中'] %}pending{% endif %}">
+
+                            <strong class="week-time">
+                                {{ record.start_time.strftime('%H:%M') }}
+                                ～
+                                {{ record.end_time.strftime('%H:%M') }}
+                            </strong>
+
+                            {{ record.status }}
+
+                        </div>
+
+                        {% else %}
+
+                        <div class="overview-empty">—</div>
+
+                        {% endfor %}
+
+                    </td>
+
+                    {% endfor %}
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+        {% else %}
+
+        <div class="week-grid">
+
+            {% for day in days %}
+
+            <div class="week-day">
+
+                <div class="week-heading">
+                    <strong>星期{{ day.weekday }}</strong>
+                    <span class="week-date">
+                        {{ day.date.strftime('%m/%d') }}
+                    </span>
+                </div>
+
+                {% for record in day.records %}
+
+                <div class="week-booking
+                     {% if record.status in ['已申請', '審核中'] %}pending{% endif %}">
+
+                    <strong class="week-time">
+                        {{ record.start_time.strftime('%H:%M') }}
+                        ～
+                        {{ record.end_time.strftime('%H:%M') }}
+                    </strong>
+
+                    {{ status_badge(record.status) }}
+
+                </div>
+
+                {% else %}
+
+                <div class="week-empty">無借用紀錄</div>
+
+                {% endfor %}
+
+            </div>
+
+            {% endfor %}
+
+        </div>
+        {% endif %}
+    </div>
+
+    <p style="margin-top:18px;">
+        藍色：已核准、已借出或已歸還；
+        黃色：已申請或審核中。
+    </p>
+
+    <small>週表僅供查詢，不代表借用已獲核准。</small>
+
+    {% else %}
+
+    <p>目前沒有可查詢的空間。</p>
+
+    {% endif %}
+
+</section>
+
+{% endblock %}

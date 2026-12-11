@@ -94,19 +94,9 @@ def get_reservations(user_id):
                     s.capacity,
                     s.management_unit,
 
-                    CASE
-                        WHEN r.status = '審核通過'
-                        AND (
-                            r.reserve_date + r.end_time
-                        ) <= (
-                            CURRENT_TIMESTAMP
-                            AT TIME ZONE 'Asia/Taipei'
-                        )
-                        THEN '已借用'
-
-                        ELSE r.status
-
-                    END AS display_status
+                    r.status AS display_status,
+                    r.borrowed_at AT TIME ZONE 'Asia/Taipei' AS borrowed_at_local,
+                    r.returned_at AT TIME ZONE 'Asia/Taipei' AS returned_at_local
 
                 FROM public.reservations AS r
 
@@ -418,3 +408,59 @@ def submit_draft(reservation_id, user_id):
             ))
 
             return cur.rowcount > 0
+
+
+def get_weekly_reservations(space_id, week_start, week_end):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT
+                    reserve_date,
+                    start_time,
+                    end_time,
+                    status
+                FROM public.reservations
+                WHERE space_id = %s
+                  AND reserve_date >= %s
+                  AND reserve_date < %s
+                  AND status IN (
+                      '已申請',
+                      '審核中',
+                      '審核通過',
+                      '已借出', '已歸還'
+                  )
+                ORDER BY reserve_date, start_time, end_time
+            """, (space_id, week_start, week_end))
+
+            return cur.fetchall()
+
+
+
+def get_all_weekly_reservations(week_start, week_end):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT
+                    r.space_id,
+                    r.reserve_date,
+                    r.start_time,
+                    r.end_time,
+                    r.status
+                FROM public.reservations r
+                JOIN public.spaces s
+                    ON r.space_id = s.space_id
+                WHERE s.is_active IS TRUE
+                  AND r.reserve_date >= %s
+                  AND r.reserve_date < %s
+                  AND r.status IN (
+                      '已申請',
+                      '審核中',
+                      '審核通過',
+                      '已借出', '已歸還'
+                  )
+                ORDER BY r.space_id,
+                         r.reserve_date,
+                         r.start_time
+            """, (week_start, week_end))
+
+            return cur.fetchall()

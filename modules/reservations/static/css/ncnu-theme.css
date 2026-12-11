@@ -1,0 +1,96 @@
+/* NCNU shared visual theme. Palette follows module 1 index.html. */
+:root {
+  --navy:#3c425a; --teal:#62b9bd; --ink:#273247; --line:#e5e1e2;
+  --primary:#287c83; --primary-dark:#20656b; --primary-light:#edf6f6;
+  --background:#fbf9fa; --text:#273247; --muted:#78808c;
+  --border:#e5e1e2; --radius:7px; --shadow:none;
+}
+body {background:var(--background);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.55;color:var(--ink);}
+:focus-visible {outline-color:var(--teal);}
+.ncnu-topbar {background:var(--navy);color:white;}
+.ncnu-top-inner,.ncnu-nav,.ncnu-crumb,.content {width:min(1380px,calc(100% - 40px));margin-inline:auto;}
+.ncnu-top-inner {min-height:88px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;}
+.ncnu-brand {display:flex;align-items:center;gap:16px;color:white;font-family:serif;font-weight:750;letter-spacing:.04em;font-size:23px;line-height:1.45;}
+.ncnu-brand img {width:54px;height:54px;object-fit:contain;border-radius:50%;background:white;padding:3px;flex-shrink:0;}
+.ncnu-brand small {display:block;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;font-size:12px;font-weight:400;letter-spacing:.02em;}
+.ncnu-account {display:flex;align-items:center;gap:16px;flex-shrink:0;}
+.ncnu-user {text-align:right;line-height:1.5;}
+.ncnu-user strong,.ncnu-user small {display:block;}
+.ncnu-user small {color:#e2e5eb;font-size:11px;}
+.ncnu-switch {background:var(--teal);color:var(--ink);border-radius:7px;padding:9px 16px;font-weight:650;}
+.ncnu-switch:hover {background:#a6e0df;}
+.ncnu-nav-band {background:white;border-bottom:1px solid var(--line);}
+.ncnu-nav {display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;}
+.ncnu-nav a {display:flex;align-items:center;gap:9px;padding:12px 18px;border-bottom:3px solid transparent;color:var(--ink);font-weight:600;}
+.ncnu-nav a.active,.ncnu-nav a:hover {color:var(--primary);background:#f2fbfb;border-bottom-color:var(--teal);}
+.ncnu-nav a small {font-size:10px;}
+.ncnu-nav .icon {width:18px;height:18px;}
+.main {margin-left:0;min-height:calc(100vh - 145px);}
+.ncnu-crumb {padding:14px 0;color:#927d77;font-size:14px;display:flex;gap:12px;align-items:center;}
+.ncnu-crumb span:last-child {color:var(--primary);}
+.content {max-width:none;padding:0 0 24px;}
+.page-heading {isolation:auto;overflow:visible;background:transparent;color:var(--ink);border-radius:0;box-shadow:none;margin:0 0 20px;padding:10px 0 18px;border-bottom:1px solid var(--line);gap:20px;}
+.page-heading::before,.page-heading::after {display:none;}
+.page-heading .eyebrow {color:var(--muted);font-size:10px;}
+.page-heading h1 {font-size:25px;color:var(--primary);font-weight:650;}
+.page-heading h1::before {content:"";display:inline-block;border-top:10px solid transparent;border-bottom:10px solid transparent;border-left:11px solid var(--teal);margin-right:10px;vertical-align:3px;}
+.page-heading h1 .bi {vertical-align:middle;}
+.page-heading h1 .bi small {color:var(--muted);font-size:12px;}
+.page-heading p,.page-heading p .english {color:var(--muted);margin-top:7px;}
+.primary-btn,.page-heading .primary-btn,.ar-start {background:var(--primary);color:white;border-color:var(--primary);box-shadow:none;border-radius:6px;}
+.primary-btn:hover,.page-heading .primary-btn:hover,.ar-start:hover {background:var(--primary-dark);transform:none;}
+.primary-btn small,.page-heading .primary-btn small,.ar-actions .ar-start small,.ar-actions .ar-approve small,.dialog-confirm small {color:inherit;opacity:1;}
+.secondary-btn,.page-heading .secondary-btn {background:white;color:var(--primary);border:1px solid #ccd2da;box-shadow:none;border-radius:6px;}
+.secondary-btn:hover:not(:disabled),.page-heading .secondary-btn:hover {background:#f2fbfb;color:var(--primary-dark);border-color:var(--teal);transform:none;}
+.page-heading .secondary-btn small {color:inherit;}
+.stat-card {background:white;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:7px;box-shadow:none;padding:18px 15px;}
+.stat-card:hover {background:var(--tint);transform:none;box-shadow:none;}
+.stat-card.blue {--accent:#287c83;--tint:#edf6f6;}
+.stat-card.cyan {--accent:#52617a;--tint:#eef1f4;}
+.stat-card.purple {--accent:#3c425a;--tint:#eef1f4;}
+.stat-icon {border-radius:6px;box-shadow:none;}
+.panel,.form-card {background:white;border:1px solid var(--line);border-radius:7px;box-shadow:none;}
+.panel-heading {background:white;border-bottom:1px solid var(--line);padding:18px 20px;}
+.panel-heading h2,.hero-info h2 {color:var(--ink);}
+.search-box,.form-field input,.form-field select,.form-field textarea {background:white;border-color:#d8d1d3;border-radius:5px;}
+.search-box:focus-within,.form-field input:hover,.form-field select:hover,.form-field textarea:hover {border-color:var(--teal);}
+.form-field input:focus,.form-field select:focus,.form-field textarea:focus {border-color:var(--teal);box-shadow:0 0 0 3px #edf6f6;}
+.form-field input[readonly] {background:#f4f6f7;}
+.tabs {background:#fbf9fa;}
+.tab {border-radius:5px;}
+.tab.selected {background:var(--primary);color:white;}
+.tab.selected small {color:white;}
+.tab:not(.selected):hover {background:#edf6f6;color:var(--primary);}
+th {background:#eee9eb;color:#52617a;}
+th,td {border-color:var(--line);}
+.reservation-row:nth-child(even) {background:#fcfbfb;}
+.reservation-row:hover {background:#f2fbfb;}
+.status-已申請 {background:#eef1f4;color:#43536b;border-color:#d8dce3;}
+.status-已借用 {background:#e8eef5;color:#3c425a;border-color:#cdd6e1;}
+.action-btn.view,.action-btn.edit {background:#edf6f6;color:var(--primary);}
+.action-btn.view small,.action-btn.edit small {color:inherit;}
+.empty-icon {background:#edf6f6;color:var(--primary);}
+.form-card,.form-card:has(.section-number):nth-of-type(n),.form-card:has(.section-icon):has(#user_name),.form-card:has(#room_id),.form-card:has(#event_name),.form-card:has(.item-grid) {--section-color:#287c83;--section-tint:#edf6f6;}
+.form-section-heading {border-radius:5px;background:#f4f6f7;border-bottom:1px solid var(--line);padding:13px 15px;}
+.section-icon {background:var(--primary);border-radius:6px;}
+.section-number {color:var(--primary);}
+.form-field label {color:#52617a;}
+.item-option {border-radius:7px;box-shadow:none;}
+.equipment-icon {border-radius:7px;box-shadow:none;}
+.selection-summary,.detail-hero {background:#edf6f6;border-color:#c9e2e3;border-radius:7px;}
+.hero-icon {background:var(--primary);border-radius:7px;}
+.detail-value {background:#f4f6f7;border-color:var(--line);border-radius:5px;}
+.confirm-dialog {border-radius:9px;box-shadow:0 12px 40px #27324733;}
+.confirm-dialog[data-mode="submit"] {--dialog-color:#287c83;--dialog-light:#edf6f6;}
+.confirm-dialog::backdrop {background:#27324775;backdrop-filter:none;}
+.confirm-icon {border-radius:7px;}
+.footer {border-top:1px solid var(--line);color:var(--muted);}
+/* Page-local CSS in child templates is retained; these rules flatten visual chrome. */
+.admin-review .ar-stat,.admin-review .ar-panel,.admin-review .ar-detail,.admin-review .ar-field {border-radius:7px;box-shadow:none;}
+.admin-review .ar-stat:hover,.admin-review .ar-stat.active {box-shadow:none;}
+.admin-review .ar-actions button {border-radius:6px;}
+.admin-review .ar-start {background:var(--primary);}
+.admin-review .ar-actions .ar-start small,.admin-review .ar-actions .ar-approve small {color:white;}
+.week-scroll,.table-wrapper {max-width:100%;overflow-x:auto;}
+@media(max-width:900px){.ncnu-top-inner{flex-wrap:wrap;gap:10px}.ncnu-account{margin-left:auto}.ncnu-nav a{padding:10px 12px}.content{padding:0 0 20px}}
+@media(max-width:640px){.ncnu-top-inner,.ncnu-nav,.ncnu-crumb,.content{width:calc(100% - 28px)}.ncnu-brand{font-size:18px;gap:10px;white-space:normal}.ncnu-brand img{width:44px;height:44px}.ncnu-brand small{font-size:11px}.ncnu-account{flex-wrap:wrap;gap:10px;flex-shrink:1}.ncnu-switch{font-size:13px;padding:7px 12px}.ncnu-nav a{padding:9px 10px;font-size:12px}.ncnu-nav a small{font-size:9px}.page-heading{padding:5px 0 15px}.page-heading h1{font-size:22px}.ncnu-user{text-align:left}.panel-heading{padding:14px}.form-card{padding:14px}}

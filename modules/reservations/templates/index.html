@@ -86,7 +86,8 @@
     ('已申請', 'Submitted', counts['已申請'], 'send', 'cyan'),
     ('審核中', 'Under Review', counts['審核中'], 'clock', 'orange'),
     ('審核通過', 'Approved', counts['審核通過'], 'check', 'green'),
-    ('已借用', 'Past Bookings', counts['已借用'], 'calendar', 'purple'),
+    ('已借出', 'Checked Out', counts.get('已借出', 0), 'calendar', 'purple'),
+    ('已歸還', 'Returned', counts.get('已歸還', 0), 'check', 'green'),
     ('退件', 'Rejected', counts.get('退件', 0), 'close', 'red')
 ] %}
 
@@ -154,7 +155,8 @@
         '已申請': 'Submitted',
         '審核中': 'Under Review',
         '審核通過': 'Approved',
-        '已借用': 'Past Booking',
+        '已借出': 'Checked Out',
+        '已歸還': 'Returned',
         '退件': 'Rejected'
     } %}
 

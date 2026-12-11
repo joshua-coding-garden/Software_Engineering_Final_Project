@@ -1,104 +1,45 @@
 # 空間與物品預約借用系統
 
-Campus Space & Equipment Reservation System
+Campus Space & Equipment Reservation System — 國立暨南國際大學管理學院
+
+版本：1.3（本機開發與展示版）｜最後更新：2026/12/11
 
 ## 一、專案介紹
 
-本模組為軟體工程期末專案的第二模組，
-提供校園空間、教室及物品的預約借用管理功能。
-
-系統包含一般申請者及管理員兩套操作介面，
-使用單一 FastAPI 伺服器及 PostgreSQL 資料庫，
-統一管理借用申請、審核結果及歷史紀錄。
+本專案為軟體工程期末專案第二模組，提供空間及物品預約、管理員審核、領用與歸還，以及借用紀錄查詢。採用 FastAPI、Jinja2、PostgreSQL 與模組化 MVC 架構，與第一模組共用空間主檔 `public.spaces`。網頁沿用第一模組的校徽、深藍灰及青綠配色。
 
 ## 二、申請者功能
 
-- 新增借用申請
-- 編輯借用申請
-- 刪除借用申請
-- 儲存草稿
-- 正式送出申請
-- 教室及空間預約
-- 多項借用物品複選
-- 申請人資訊填寫及修改
-- 活動資訊填寫
-- 借用紀錄搜尋
-- 申請狀態篩選
-- 各項狀態數量統計
-- 查看借用詳細資訊
-- 查看管理員審核意見
-- 查看審核完成時間
-- 查看退件原因
+- 新增、編輯、刪除申請，儲存草稿及正式送出。
+- 選擇空間、日期、時間區間及多項借用物品（鑰匙、投影筆、筆電、HDMI 線、折疊椅、簡報筆等）。物品由資料庫讀取。
+- 填寫申請人身分、姓名、系所、Email、電話，以及活動名稱、主持人、參與對象、人數、內容摘述。申請人資訊獨立儲存，不改寫原帳戶。
+- 個別教室借用週表及全部空間總表（星期一至星期日、上一週、本週、下一週），不公開申請人私人資訊。
+- 查詢、搜尋、篩選借用紀錄，查看審核意見、審核時間、實際借出與歸還時間。
+- 驗證日期、時間、人數、Email、欄位長度及空間借用資格。
 
-### 借用物品
-
-- 鑰匙
-- 投影筆
-- 筆電
-- HDMI 線
-- 折疊椅
-- 簡報筆
-
-物品清單由資料庫動態讀取，
-目前使用開發測試設備清單。
-
-### 申請人資訊
-
-- 申請人身分
-- 申請人姓名
-- 申請人系所單位
-- 申請人 Email
-- 申請人電話
-- 申請教室及地點
-- 借用日期及時間
-
-申請人資訊預設由測試帳戶自動帶入，
-並可依實際需求修改。
-
-每筆申請的申請人資訊獨立儲存，
-不會直接修改原本的使用者帳戶資料。
-
-### 活動資訊
-
-- 活動名稱
-- 活動主持人
-- 活動參與對象
-- 活動人數
-- 內容摘述
+目前申請者使用固定測試帳戶，正式使用者登入尚未完成。
 
 ## 三、管理員功能
 
-- 查看已送出的借用申請
-- 查看申請人及活動資訊
-- 查看借用教室及設備
-- 搜尋及篩選借用紀錄
-- 各項申請狀態數量統計
-- 開始審核
-- 審核通過
-- 退件
-- 填寫審核意見
-- 記錄審核完成時間
-- 依日期範圍批次刪除紀錄
+- 帳密登入及登出，未登入不可存取管理員頁面或執行管理操作。
+- 瀏覽、搜尋與篩選申請，統計各狀態數量，查看完整申請內容及借用設備。
+- 開始審核、審核通過或退件，可填寫最多 1000 字的審核意見並記錄審核時間。
+- 實際交付鑰匙及物品時確認借出，收到歸還物品時確認歸還，記錄實際時間。
+- 批次刪除：依借用日期、建立日期或審核日期篩選，預覽後確認刪除。
 
-管理員採用可展開的列表式介面，
-方便查看及管理大量借用紀錄。
+草稿不出現在管理員審核列表。批次刪除僅允許退件、審核通過及已歸還紀錄；仍在借出中的紀錄不可批次刪除。刪除屬永久操作，審核通過的紀錄可能包含未來預約，請謹慎操作。
 
-審核意見最多可輸入 1000 個字元。
+## 四、借用狀態與時間衝突
 
-尚未正式送出的草稿不會出現在管理員審核列表。
-
-## 四、申請狀態管理
-
-| 狀態 | 說明 |
-|---|---|
-| 待申請 | 已儲存草稿，尚未正式送出 |
-| 已申請 | 已正式送出申請 |
-| 審核中 | 管理員正在審核 |
-| 審核通過 | 管理員已核准申請 |
-| 已借用 | 已核准且借用結束時間已過 |
-| 退件 | 管理員未核准申請 |
-
-### 申請流程
+| 狀態 | 說明 | 占用原預約時段 |
+|---|---|---|
+| 待申請 | 草稿 | 否 |
+| 已申請 | 已正式送出 | 是 |
+| 審核中 | 管理員審核中 | 是 |
+| 審核通過 | 已核准，尚未確認借出 | 是 |
+| 已借出 | 管理員已確認交付 | 是 |
+| 已歸還 | 管理員已確認歸還 | 是（保留歷史時段） |
+| 退件 | 未核准 | 否 |
 
 ```mermaid
 flowchart TD
@@ -106,172 +47,40 @@ flowchart TD
     B --> C[審核中]
     C --> D[審核通過]
     C --> E[退件]
-    D -->|借用結束時間已過| F[已借用]
+    D -->|確認借出| F[已借出]
+    F -->|確認歸還| G[已歸還]
 ```
 
-待申請及已申請的紀錄可以編輯及刪除。
+待申請及已申請可編輯或刪除；進入審核後一般申請者僅能查看。借出、歸還不再依時間自動推定。PostgreSQL 使用 `btree_gist` 與排除限制（exclusion constraint）防止同一空間的有效預約時段重疊；相鄰時段與不同空間允許同時預約。此限制不等同設備庫存管理或實際逾時占用檢查。
 
-已進入審核中、審核通過、退件或已借用的紀錄，
-一般申請者僅能查看。
+## 五、技術與目錄
 
-已借用狀態依照借用結束時間自動判斷，
-不代表實際領取或歸還物品。
+Python 3.13、FastAPI、APIRouter、Jinja2、HTML/CSS/JavaScript、PostgreSQL、psycopg、Adminer、Uvicorn、pytest、httpx、Git/GitHub、VS Code。
 
-## 五、批次刪除功能
-
-管理員可依照指定日期範圍清除借用紀錄。
-
-支援日期類型：
-
-- 借用日期
-- 建立日期
-- 審核日期
-
-支援刪除狀態：
-
-- 退件
-- 審核通過
-- 已借用
-
-操作流程：
-
-1. 選擇日期類型。
-2. 設定開始日期及結束日期。
-3. 選擇申請狀態。
-4. 預覽符合條件的紀錄。
-5. 確認刪除內容。
-6. 執行批次刪除。
-
-後端會重新驗證日期、狀態及紀錄編號。
-
-待申請、已申請及審核中的紀錄，
-不允許使用批次刪除功能。
-
-批次刪除為永久刪除操作。
-
-刪除審核通過的紀錄時，
-應注意可能包含未來或正在進行的預約。
-
-## 六、其他功能
-
-- 中英文雙語介面
-- 響應式網頁設計
-- 彩色設備圖標
-- 彩色申請狀態標籤
-- 即時搜尋
-- 操作確認視窗
-- 操作成功及失敗通知
-- 借用日期及時間驗證
-- 活動人數驗證
-- Email 格式驗證
-- 申請人資訊長度驗證
-- 審核意見長度驗證
-- 管理員表單 CSRF Token 驗證
-- Logging 日誌紀錄
-
-## 七、開發技術
-
-| 分類 | 使用技術 |
+| 檔案或目錄 | 用途 |
 |---|---|
-| 系統架構 | MVC、模組化設計 |
-| 程式語言 | Python 3.13 |
-| 後端框架 | FastAPI |
-| 路由整合 | APIRouter |
-| 前端 | HTML、CSS、JavaScript |
-| 模板引擎 | Jinja2 |
-| 資料庫 | PostgreSQL |
-| 資料庫管理 | Adminer |
-| 資料庫連線 | psycopg |
-| 網頁伺服器 | Uvicorn |
-| 自動化測試 | pytest、httpx |
-| 版本控制 | Git、GitHub |
-| 開發工具 | VS Code |
+| unified_app.py | 第二模組整合入口 |
+| dev_app.py | 申請者開發入口 |
+| controller.py / model.py / db.py | 申請者路由、資料驗證與資料庫操作 |
+| admin_app.py | 審核、借出歸還及批次刪除 |
+| admin_auth.py | 本機管理員帳密及工作階段驗證 |
+| check_db.py | 資料庫檢查 |
+| templates/ | 申請者、管理員、登入及週表模板 |
+| static/ | CSS、JavaScript、校徽及 ncnu-theme.css |
+| sql/ | 建表、種子資料、升級檔 |
+| test_reservations.py / test_admin.py / test_unified.py | 原有功能測試 |
+| test_stage2.py | 第二階段本機整合測試 |
+| conftest.py / test_admin_auth.py | 測試登入配置及權限測試 |
 
-## 八、系統架構
-
-本模組採用單一 FastAPI 伺服器，
-同時提供申請者及管理員操作介面。
-
-```mermaid
-flowchart TD
-    A[unified_app.py Port 8000]
-    A --> B[申請者網站]
-    A --> C[管理員網站]
-    B --> D[controller.py]
-    D --> E[model.py]
-    C --> F[admin_app.py]
-    E --> G[db.py]
-    F --> G
-    G --> H[(PostgreSQL)]
-```
-
-### 主要檔案
-
-| 檔案 | 功能 |
-|---|---|
-| unified_app.py | 單一伺服器整合入口 |
-| dev_app.py | 申請者獨立開發入口 |
-| admin_app.py | 管理員審核及批次刪除 |
-| controller.py | 申請者路由及資料驗證 |
-| model.py | 資料庫操作 |
-| db.py | PostgreSQL 資料庫連線 |
-| check_db.py | 資料庫連線檢查 |
-| templates/ | HTML 網頁模板 |
-| static/ | CSS 及 JavaScript |
-| test_reservations.py | 申請者功能測試 |
-| test_admin.py | 管理員功能測試 |
-| test_unified.py | 單一伺服器整合測試 |
-
-### 專案目錄
-
-```text
-modules/
-└── reservations/
-    ├── sql/
-    │   ├── schema.sql
-    │   ├── seed.sql
-    │   └── 002_admin_review.sql
-    ├── static/
-    │   ├── css/
-    │   │   ├── style.css
-    │   │   └── components.css
-    │   └── js/
-    │       └── app.js
-    ├── templates/
-    │   ├── base.html
-    │   ├── index.html
-    │   ├── form.html
-    │   ├── detail.html
-    │   ├── admin_review.html
-    │   └── admin_cleanup.html
-    ├── __init__.py
-    ├── .env.example
-    ├── .gitignore
-    ├── admin_app.py
-    ├── check_db.py
-    ├── controller.py
-    ├── db.py
-    ├── dev_app.py
-    ├── model.py
-    ├── unified_app.py
-    ├── requirements.txt
-    ├── test_admin.py
-    ├── test_reservations.py
-    ├── test_unified.py
-    └── README.md
-```
-
-## 九、資料庫設計
+## 六、資料庫
 
 | 資料表 | 用途 |
 |---|---|
-| users | 使用者帳戶 |
-| spaces | 第一模組共用空間主檔 |
-| items | 可借用物品 |
-| reservations | 借用申請及審核紀錄 |
-| reservation_items | 借用申請與物品關聯 |
-
-### ER Diagram
+| public.spaces | 第一模組共用空間主檔 |
+| public.users | 使用者帳戶 |
+| public.items | 可借用物品 |
+| public.reservations | 申請、審核、借出與歸還紀錄 |
+| public.reservation_items | 預約及物品多對多關聯 |
 
 ```mermaid
 erDiagram
@@ -281,255 +90,115 @@ erDiagram
     items ||--o{ reservation_items : includes
 ```
 
-### reservations 主要欄位
+`reservations.space_id` 關聯 `spaces.space_id`，不再建立獨立 rooms 表。主要欄位：id、user_id、space_id、reserve_date、start_time、end_time、event_name、event_host、participants、participant_count、description、status、created_at、applicant_role、applicant_name、applicant_department、applicant_email、applicant_phone、review_comment、reviewed_at、borrowed_at、returned_at。
 
-| 欄位 | 用途 |
-|---|---|
-| id | 借用申請編號 |
-| user_id | 使用者帳戶編號 |
-| space_id | 共用空間識別碼（外鍵） |
-| reserve_date | 借用日期 |
-| start_time | 開始時間 |
-| end_time | 結束時間 |
-| event_name | 活動名稱 |
-| event_host | 活動主持人 |
-| participants | 活動參與對象 |
-| participant_count | 活動人數 |
-| description | 活動內容摘述 |
-| status | 申請狀態 |
-| created_at | 建立時間 |
-| applicant_role | 申請人身分 |
-| applicant_name | 申請人姓名 |
-| applicant_department | 申請人系所 |
-| applicant_email | 申請人 Email |
-| applicant_phone | 申請人電話 |
-| review_comment | 管理員審核意見 |
-| reviewed_at | 審核完成時間 |
+實際借出及歸還時間使用 TIMESTAMPTZ 儲存，畫面以 Asia/Taipei 顯示。資料庫檢查限制確保借出狀態有借出時間、歸還狀態有完整時間且歸還不早於借出。
 
-## 十、安裝及執行
+## 七、安裝與執行
 
-以下指令以 Windows PowerShell 為例，
-請在專案根目錄執行。
-
-### 1. 建立虛擬環境
+以下指令以 Windows PowerShell 為例，於專案根目錄執行。已有虛擬環境可沿用。
 
 ```powershell
 python -m venv modules/reservations/.venv
-```
-
-### 2. 啟用虛擬環境
-
-```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-
 .\modules\reservations\.venv\Scripts\Activate.ps1
-```
-
-已有虛擬環境者可直接沿用。
-
-### 3. 安裝套件
-
-```powershell
 python -m pip install -r modules/reservations/requirements.txt
 ```
 
-### 4. 建立資料庫
+### 新資料庫
 
-建立新的 PostgreSQL 整合測試資料庫：
+建立空白 PostgreSQL 資料庫：
 
-    CREATE DATABASE campus_reservation_integration WITH TEMPLATE template0;
+```sql
+CREATE DATABASE campus_reservation_integration WITH TEMPLATE template0;
+```
 
-切換至新資料庫後依序執行：
+切換至新資料庫後，依序執行：
 
-1. 第一模組最新版 schema.sql
-2. modules/reservations/sql/schema.sql
-3. modules/reservations/sql/seed.sql
+1. 第一模組相容版本的 `schema.sql`（先建置 spaces；前次整合驗證使用 5f2f4a3）。
+2. `modules/reservations/sql/schema.sql`。
+3. `modules/reservations/sql/seed.sql`。
 
-第一模組必須先建立 spaces 資料表。
-本次驗證使用第一模組版本 5f2f4a3。
+最新版 schema 已含審核欄位、時段衝突限制及借出歸還欄位，不必再執行升級檔。需有安裝 `btree_gist` 的資料庫權限。
 
-第二模組透過 space_id 外鍵共用空間資料。
+### 既有資料庫升級
 
-### 5. 舊版資料庫升級
+先備份並確認目前資料庫版本，禁止重複執行已套用的升級。
 
-保留原本的 reservation_dev 資料庫。
-舊資料移轉前須先備份及確認空間對應關係。
+- 已完成第一階段（Version 1.2）且尚未安裝衝突限制者：依序執行 `003_space_time_conflict.sql`、`004_borrow_return.sql`。
+- 已安裝 003 者：僅執行 004。
+- 若存在重疊預約或舊版實際儲存的「已借用」狀態，須先人工確認及處理；不可直接假定歷史紀錄已借出或已歸還。
+- `002_admin_review.sql` 僅供相應舊版審核結構升級；舊 `reservation_dev` 的 rooms 資料需另行規劃遷移，不可直接套用上述流程。
 
-最新版 schema.sql 已包含審核欄位，
-不需要再次執行 002_admin_review.sql。
+### 設定連線及管理員
 
-### 6. 設定資料庫連線
+若尚未建立第二模組的 `.env`：
 
 ```powershell
 Copy-Item modules/reservations/.env.example modules/reservations/.env
 ```
 
-若已有 .env 則不需要重新複製。
-
-修改 .env 內的 PostgreSQL 連線資訊。
-
-本機整合測試使用 DB_NAME=campus_reservation_integration。
-
-.env 包含私人設定，不可上傳至 GitHub。
-
-### 7. 檢查資料庫
+依本機 PostgreSQL 資訊修改 `.env`，本機整合使用 `DB_NAME=campus_reservation_integration`。第一模組使用 DATABASE_URL，兩者應指向同一資料庫。`.env` 不得提交 Git。
 
 ```powershell
 python -m modules.reservations.check_db
+python -m modules.reservations.admin_auth
 ```
 
-### 8. 啟動整合網站
+管理員帳號為 `admin`，依提示設定並確認自己的密碼（一般設定至少 12 字元）。密碼以 PBKDF2-SHA256 加鹽雜湊儲存於第二模組私人 `.env` 的 `RESERVATION_ADMIN_PASSWORD_HASH`，不儲存明文。`--demo` 僅供本機展示設定測試密碼，勿用於正式部署。工作階段存於伺服器記憶體，有效期兩小時，重新啟動後須再登入；登入具有失敗頻率限制、HttpOnly Cookie 及表單驗證。
+
+### 啟動網站
 
 ```powershell
 python -m uvicorn modules.reservations.unified_app:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-僅需要啟動一個 FastAPI 伺服器。
-
-不需要另外啟動管理員伺服器或 Port 8001。
-
-### 9. 網站網址
-
 | 頁面 | 網址 |
 |---|---|
 | 系統入口 | http://127.0.0.1:8000/ |
 | 申請者首頁 | http://127.0.0.1:8000/reservations/ |
-| 管理員首頁 | http://127.0.0.1:8000/admin/ |
+| 新增申請 | http://127.0.0.1:8000/reservations/new |
+| 個別空間週表 | http://127.0.0.1:8000/reservations/schedule |
+| 全部空間總表 | http://127.0.0.1:8000/reservations/schedule?space_id=0 |
+| 管理員登入 | http://127.0.0.1:8000/admin/login |
+| 管理員審核 | http://127.0.0.1:8000/admin/ |
 | 批次刪除 | http://127.0.0.1:8000/admin/cleanup |
 
-申請者與管理員可透過側邊導覽列切換。
+## 八、自動化測試與操作驗證
 
-## 十一、自動化測試
-
-### 執行全部測試
+一般測試（預設略過 5 項需要真實資料庫的第二階段測試）：
 
 ```powershell
-python -m pytest modules/reservations/ -v
+python -m pytest modules/reservations/ -q --tb=short
 ```
 
-### 單獨執行測試
+本機整合測試（僅使用指定 localhost 整合測試資料庫）：
 
 ```powershell
-python -m pytest modules/reservations/test_reservations.py -v
+$env:RESERVATION_INTEGRATION_TESTS = "1"
+python -m pytest modules/reservations/ -q --tb=short
+Remove-Item Env:RESERVATION_INTEGRATION_TESTS
 ```
 
-```powershell
-python -m pytest modules/reservations/test_admin.py -v
-```
+2026/12/11 測試結果：
 
-```powershell
-python -m pytest modules/reservations/test_unified.py -v
-```
-
-### 最新測試結果
-
-測試日期：2026/12/10
-
-| 測試分類 | 測試數量 | 通過 | 失敗 |
-|---|---:|---:|---:|
-| 申請者功能 | 24 | 24 | 0 |
-| 管理員審核 | 9 | 9 | 0 |
-| 批次刪除 | 9 | 9 | 0 |
-| 單一伺服器整合 | 6 | 6 | 0 |
-| 合計 | 48 | 48 | 0 |
-
-測試通過率：100%
-
-執行時間：3.31 秒
+| 分類 | 通過 |
+|---|---:|
+| 第一階段原有測試 | 48 |
+| 第二階段資料庫與路由整合測試 | 5 |
+| 管理員登入及權限測試 | 5 |
+| 合計 | 58 |
 
 ```text
-48 passed in 3.31s
+58 passed in 21.55s
 ```
 
-自動化測試採用模擬 Model 及資料庫連線，
-主要驗證路由、資料驗證、審核與刪除邏輯，
-不包含完整的真實資料庫及瀏覽器自動化測試。
+另已執行 9 項真實資料庫時段衝突驗證，全部通過；本機操作驗證包括 19 筆空間共用、新增預約、衝突提示、審核、借出歸還時間儲存及管理員登入登出。測試不等同完整瀏覽器自動化、安全稽核或正式部署驗收。整合測試回滾測試紀錄，但流水號可能跳號。
 
-## 十二、實際操作驗證
+## 九、團隊整合及限制
 
-已進行本機網站及資料庫操作驗證：
-
-- PostgreSQL 資料庫連線
-- 單一伺服器啟動
-- 申請者與管理員頁面切換
-- 新增借用申請
-- 管理員開始審核
-- 管理員審核通過
-- 管理員退件
-- 審核意見顯示
-- 批次刪除功能
-
-## 十三、團隊模組整合
-
-### 第一階段：共用資料庫整合
-
-- 第一模組負責 spaces 空間主檔。
-- 第二模組透過 space_id 外鍵建立預約。
-- 兩個模組成功讀取相同的 19 筆空間。
-- 實際預約及管理員審核儲存成功。
-- 48 項自動化測試全部通過。
-- 第一模組使用 DATABASE_URL。
-- 第二模組使用個別 DB 連線設定。
-- 兩個模組必須連接同一個 PostgreSQL 資料庫。
-- 下拉選單不顯示容量，但資料庫保留容量欄位。
-
-目前全部 19 筆空間開放借用僅供本機測試，
-正式借用資格須由團隊確認。
-
-已有預約的空間建議採用停用方式，
-避免破壞歷史預約關聯。
-
-目前已完成本機資料庫及 API 整合驗證，
-尚未完成全組網站與登入權限整合。
-
-### 後續整合規劃
-
-本模組主要程式集中於 modules/reservations/。
-
-保留申請者路由及管理員功能，
-並透過 unified_app.py 提供本模組的獨立展示入口。
-
-網站內部跳轉使用相對網址，
-避免依賴固定的管理員連接埠。
-
-全組正式整合時，
-應由共同的 main.py 統一管理各模組，
-並協調下列項目：
-
-- APIRouter 路由載入
-- URL 路徑及命名
-- 靜態資源掛載
-- 資料庫連線設定
-- 使用者帳戶及登入系統
-- 管理員權限驗證
-
-目前的 unified_app.py 為本模組展示入口，
-不應直接作為其他模組的共用入口。
-
-正式整合時應將可重用路由與啟動程式分離。
-
-## 十四、使用限制
-
-目前為本機開發及展示版本。
-
-申請者使用固定測試帳戶。
-
-管理員端目前不需要帳號密碼，
-尚未實作正式管理員身分及權限驗證。
-
-本機網址限制與 CSRF Token 驗證
-不能取代正式的登入及授權機制。
-
-目前尚未完整實作教室及設備時段衝突檢查。
-
-本版本不可直接對外部署。
-
-## 十五、開發版本
-
-Version 1.2
-
-空間與物品預約借用管理模組
-
-軟體工程期末專案
-
-最後更新日期：2026/12/10
+- 第一階段：第一模組與第二模組本機共用資料庫驗證完成。全部 19 筆空間開放借用為本機測試設定，不代表學校正式借用資格；正式設定須經團隊確認。
+- 第二階段：週表、總表、教室時段衝突、領用歸還、暨南大學風格美編及本機管理員登入已實作。
+- 後續：一般申請者正式登入、共用身分與角色權限、全組共同 main.py 路由及靜態資源整合、正式資料庫設定及全系統驗收。
+- 尚未完整實作設備數量及時段衝突、逾期實際占用等功能。
+- `unified_app.py` 為第二模組獨立展示入口，尚不是全組正式入口。管理員登入目前使用單一帳號及本機工作階段，需與全組正式登入整合；本版本不可直接對外部署。

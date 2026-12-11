@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}管理員登入 | 國立暨南國際大學{% endblock %}
+{% block content %}
+<section class="form-card" style="max-width:440px;margin:36px auto;padding:32px;">
+    <div style="text-align:center;margin-bottom:26px;color:#477e83;">
+        <span style="display:inline-flex;width:50px;height:50px;align-items:center;justify-content:center;background:#eaf4f4;border-radius:50%;">{{ icon('shield') }}</span>
+        <h1 style="margin:14px 0 6px;">{{ bi('管理員登入', 'Administrator Login') }}</h1>
+        <p style="color:#666;">請輸入管理員帳號與密碼</p>
+    </div>
+    {% if error %}<p role="alert" style="padding:12px;background:#fff1f2;color:#a12626;border:1px solid #e9babc;border-radius:6px;">{{ error }}</p>{% endif %}
+    <form method="post" action="/admin/login">
+        <input type="hidden" name="login_nonce" value="{{ login_nonce }}">
+        <div class="form-field" style="margin-bottom:18px;">
+            <label for="username">{{ bi('管理員帳號', 'Username') }}</label>
+            <input id="username" name="username" autocomplete="username" required maxlength="80" autofocus placeholder="請輸入帳號">
+        </div>
+        <div class="form-field" style="margin-bottom:22px;">
+            <label for="password">{{ bi('管理員密碼', 'Password') }}</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="請輸入密碼">
+        </div>
+        <button class="primary-btn" type="submit" style="width:100%;justify-content:center;">{{ bi('登入', 'Login') }}</button>
+    </form>
+    <div style="text-align:center;margin-top:24px;"><a href="/reservations/" style="color:#477e83;">返回申請者網站</a></div>
+</section>
+{% endblock %}

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .dev_app import app
 from . import admin_app
+from .admin_auth import require_admin, router as auth_router
 
 
 def require_local_admin_host(request: Request):
@@ -17,7 +18,7 @@ def require_local_admin_host(request: Request):
 admin_router = APIRouter(
     prefix="/admin",
     tags=["管理員審核管理"],
-    dependencies=[Depends(require_local_admin_host)]
+    dependencies=[Depends(require_local_admin_host), Depends(require_admin)]
 )
 
 
@@ -49,4 +50,5 @@ admin_router.add_api_route(
 )
 
 
+app.include_router(auth_router)
 app.include_router(admin_router)
