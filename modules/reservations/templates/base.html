@@ -198,11 +198,17 @@
                 {% endif %}
                 {% else %}
                 <a class="ncnu-switch" href="/admin/">管理員入口</a>
+                {% if request.state.applicant_logout_csrf is defined %}
+                <form method="post" action="/reservations/logout" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ request.state.applicant_logout_csrf }}">
+                    <button class="ncnu-switch" type="submit" style="border:0;cursor:pointer;font:inherit;">登出</button>
+                </form>
+                {% endif %}
                 {% endif %}
             </div>
         </div>
     </header>
-    {% if request.url.path != '/admin/login' %}
+    {% if request.url.path not in ['/admin/login', '/reservations/login'] %}
     <div class="ncnu-nav-band">
         <nav class="ncnu-nav" aria-label="主要導覽">
             {% if is_admin_page %}

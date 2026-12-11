@@ -16,6 +16,13 @@ def get_user(user_id):
             return cur.fetchone()
 
 
+def get_login_user(email):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM public.users WHERE email = %s", (email,))
+            return cur.fetchone()
+
+
 def get_spaces():
     with get_connection() as conn:
         with conn.cursor() as cur:

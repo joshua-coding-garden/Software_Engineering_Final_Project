@@ -6,11 +6,13 @@ from fastapi.testclient import TestClient
 
 from modules.reservations.dev_app import app
 from modules.reservations import model
-from modules.reservations.controller import router, TAIPEI
+from modules.reservations.controller import router, TAIPEI, get_current_user_id
 
 
 @pytest.fixture
 def client(monkeypatch):
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_user_id, lambda: 1)
 
     user = {
         "id": 1,

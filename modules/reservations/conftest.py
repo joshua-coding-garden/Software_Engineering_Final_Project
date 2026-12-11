@@ -25,7 +25,9 @@ def admin_test_login(monkeypatch):
     clients = []
 
     def login(client):
-        client.cookies.clear()
+        for cookie in list(client.cookies.jar):
+            if cookie.name in (admin_auth.COOKIE, admin_auth.LOGIN_COOKIE):
+                client.cookies.jar.clear(cookie.domain, cookie.path, cookie.name)
         clients.append(client)
         page = client.get("/admin/login", follow_redirects=False)
         assert page.status_code == 200
@@ -74,3 +76,31 @@ def authenticate_legacy_admin_tests(request):
     login = request.getfixturevalue("admin_test_login")
     for client in clients:
         login(client)
+
+
+from . import user_auth
+
+
+@pytest.fixture
+def applicant_test_login(monkeypatch):
+    monkeypatch.setattr(user_auth, 'dotenv_values', lambda *a, **kw: {
+        key: _test_password_hash() for key in user_auth.ACCOUNTS.values()
+    })
+    monkeypatch.setattr(user_auth, '_sessions', {})
+    monkeypatch.setattr(user_auth, '_attempts', deque())
+
+    def login(client, email='student@example.com'):
+        # Revoke existing test session via actual logout before switching accounts.
+        page = client.get('/reservations/login', follow_redirects=False)
+        assert page.status_code == 200
+        nonce = page.cookies.get(user_auth.LOGIN_COOKIE)
+        assert nonce
+        response = client.post('/reservations/login', data={
+            'email': email, 'password': TEST_PASSWORD, 'login_nonce': nonce,
+        }, headers={'Origin': str(client.base_url).rstrip('/')}, follow_redirects=False)
+        assert response.status_code == 303
+        assert response.headers['location'] == '/reservations/'
+        assert client.cookies.get(user_auth.COOKIE)
+        return client
+
+    return login

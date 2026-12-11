@@ -2,7 +2,7 @@
 
 Campus Space & Equipment Reservation System — 國立暨南國際大學管理學院
 
-版本：1.3（本機開發與展示版）｜最後更新：2026/12/11
+版本：1.4（第二模組獨立展示版）｜最後更新：2026/12/11
 
 ## 一、專案介紹
 
@@ -17,7 +17,11 @@ Campus Space & Equipment Reservation System — 國立暨南國際大學管理�
 - 查詢、搜尋、篩選借用紀錄，查看審核意見、審核時間、實際借出與歸還時間。
 - 驗證日期、時間、人數、Email、欄位長度及空間借用資格。
 
-目前申請者使用固定測試帳戶，正式使用者登入尚未完成。
+- 申請者須登入才能存取借用頁面與 API；登入後使用資料庫中的帳戶 ID，自動帶入個人資料。
+- 申請者僅能查詢、編輯、送出或刪除自己的私人借用紀錄；共用週表僅展示空間借用狀況。
+- 提供申請者登出；登出後伺服器端撤銷該工作階段。
+
+目前使用三組預先建立的本機測試帳戶，尚未支援自行註冊及帳號審核。
 
 ## 三、管理員功能
 
@@ -64,13 +68,14 @@ Python 3.13、FastAPI、APIRouter、Jinja2、HTML/CSS/JavaScript、PostgreSQL、
 | controller.py / model.py / db.py | 申請者路由、資料驗證與資料庫操作 |
 | admin_app.py | 審核、借出歸還及批次刪除 |
 | admin_auth.py | 本機管理員帳密及工作階段驗證 |
+| user_auth.py | 本機申請者登入、登出及身分驗證 |
 | check_db.py | 資料庫檢查 |
 | templates/ | 申請者、管理員、登入及週表模板 |
 | static/ | CSS、JavaScript、校徽及 ncnu-theme.css |
 | sql/ | 建表、種子資料、升級檔 |
 | test_reservations.py / test_admin.py / test_unified.py | 原有功能測試 |
 | test_stage2.py | 第二階段本機整合測試 |
-| conftest.py / test_admin_auth.py | 測試登入配置及權限測試 |
+| conftest.py / test_admin_auth.py / test_user_auth.py | 測試登入配置及權限測試 |
 
 ## 六、資料庫
 
@@ -130,7 +135,7 @@ CREATE DATABASE campus_reservation_integration WITH TEMPLATE template0;
 - 若存在重疊預約或舊版實際儲存的「已借用」狀態，須先人工確認及處理；不可直接假定歷史紀錄已借出或已歸還。
 - `002_admin_review.sql` 僅供相應舊版審核結構升級；舊 `reservation_dev` 的 rooms 資料需另行規劃遷移，不可直接套用上述流程。
 
-### 設定連線及管理員
+### 設定連線及測試帳號
 
 若尚未建立第二模組的 `.env`：
 
@@ -147,6 +152,22 @@ python -m modules.reservations.admin_auth
 
 管理員帳號為 `admin`，依提示設定並確認自己的密碼（一般設定至少 12 字元）。密碼以 PBKDF2-SHA256 加鹽雜湊儲存於第二模組私人 `.env` 的 `RESERVATION_ADMIN_PASSWORD_HASH`，不儲存明文。`--demo` 僅供本機展示設定測試密碼，勿用於正式部署。工作階段存於伺服器記憶體，有效期兩小時，重新啟動後須再登入；登入具有失敗頻率限制、HttpOnly Cookie 及表單驗證。
 
+### 設定申請者密碼
+
+```powershell
+python -m modules.reservations.user_auth
+```
+
+依提示為三組帳戶分別設定密碼（12 至 256 字元）。本機展示也可使用 `python -m modules.reservations.user_auth --demo`，依提示設定三組帳戶的共用測試密碼。請勿將實際密碼寫入版本控制。
+
+| 身分 | 測試 Email |
+|---|---|
+| 學生 | student@example.com |
+| 教師 | teacher@example.com |
+| 行政人員 | staff@example.com |
+
+上述帳戶由 `sql/seed.sql` 建立，登入時從 `public.users` 取得實際 ID。密碼以加鹽 PBKDF2 雜湊存放於私人 `.env` 的 `RESERVATION_STUDENT_PASSWORD_HASH`、`RESERVATION_TEACHER_PASSWORD_HASH`、`RESERVATION_STAFF_PASSWORD_HASH`。申請者與管理員使用不同的本機工作階段及 Cookie，工作階段有效期兩小時，重啟後須重新登入。申請者表單具同源檢查，登出另有表單驗證。
+
 ### 啟動網站
 
 ```powershell
@@ -156,6 +177,7 @@ python -m uvicorn modules.reservations.unified_app:app --host 127.0.0.1 --port 8
 | 頁面 | 網址 |
 |---|---|
 | 系統入口 | http://127.0.0.1:8000/ |
+| 申請者登入 | http://127.0.0.1:8000/reservations/login |
 | 申請者首頁 | http://127.0.0.1:8000/reservations/ |
 | 新增申請 | http://127.0.0.1:8000/reservations/new |
 | 個別空間週表 | http://127.0.0.1:8000/reservations/schedule |
@@ -166,7 +188,7 @@ python -m uvicorn modules.reservations.unified_app:app --host 127.0.0.1 --port 8
 
 ## 八、自動化測試與操作驗證
 
-一般測試（預設略過 5 項需要真實資料庫的第二階段測試）：
+一般測試（預設略過 6 項需要真實資料庫的第二階段測試）：
 
 ```powershell
 python -m pytest modules/reservations/ -q --tb=short
@@ -185,20 +207,24 @@ Remove-Item Env:RESERVATION_INTEGRATION_TESTS
 | 分類 | 通過 |
 |---|---:|
 | 第一階段原有測試 | 48 |
-| 第二階段資料庫與路由整合測試 | 5 |
+| 第二階段資料庫與路由整合測試（含帳戶隔離） | 6 |
 | 管理員登入及權限測試 | 5 |
-| 合計 | 58 |
+| 申請者登入及權限測試 | 6 |
+| 合計 | 65 |
 
 ```text
-58 passed in 21.55s
+65 passed in 30.33s
 ```
 
-另已執行 9 項真實資料庫時段衝突驗證，全部通過；本機操作驗證包括 19 筆空間共用、新增預約、衝突提示、審核、借出歸還時間儲存及管理員登入登出。測試不等同完整瀏覽器自動化、安全稽核或正式部署驗收。整合測試回滾測試紀錄，但流水號可能跳號。
+另已執行 9 項真實資料庫時段衝突驗證，全部通過；本機操作驗證包括 19 筆空間共用、新增預約、衝突提示、審核、借出歸還時間儲存及管理員登入登出。最新測試另驗證申請者登入、登出、未登入阻擋、同源檢查、不同帳戶工作階段與真實資料庫的私人紀錄隔離。測試不等同完整瀏覽器自動化、安全稽核或正式部署驗收。整合測試回滾測試紀錄，但流水號可能跳號。
 
 ## 九、團隊整合及限制
 
 - 第一階段：第一模組與第二模組本機共用資料庫驗證完成。全部 19 筆空間開放借用為本機測試設定，不代表學校正式借用資格；正式設定須經團隊確認。
 - 第二階段：週表、總表、教室時段衝突、領用歸還、暨南大學風格美編及本機管理員登入已實作。
-- 後續：一般申請者正式登入、共用身分與角色權限、全組共同 main.py 路由及靜態資源整合、正式資料庫設定及全系統驗收。
+- 第二模組獨立展示版已加入一般申請者登入、登出及私人紀錄隔離，完整測試 65 項通過。
+- 全組共用功能待整合：帳號註冊、帳號審核、統一登入與登出、共用帳號資訊及角色權限。上述為老師要求的全組功能，並非已完成項目。
+- 整合時應協議 `public.users` 或統一帳號主檔、使用者 ID 與既有預約外鍵的對應、共用身分驗證及管理員權限。將 `user_auth.require_applicant` 與 `admin_auth.require_admin` 的本機驗證接到共用機制，並調整登入登出路由及頁面導覽；保留預約資料權限過濾，遷移後重新驗證資料隔離與完整借用流程。
+- 全組共同 main.py 路由、靜態資源、正式資料庫及全系統驗收尚待整合。
 - 尚未完整實作設備數量及時段衝突、逾期實際占用等功能。
-- `unified_app.py` 為第二模組獨立展示入口，尚不是全組正式入口。管理員登入目前使用單一帳號及本機工作階段，需與全組正式登入整合；本版本不可直接對外部署。
+- `unified_app.py` 為第二模組獨立展示入口，尚不是全組正式入口。管理員登入目前使用單一帳號，申請者登入限三組測試帳戶；兩者使用各自的本機工作階段，需與全組正式登入整合。本版本不可直接對外部署。整合前不可沿用展示密碼。

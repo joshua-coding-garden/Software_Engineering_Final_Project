@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.responses import RedirectResponse
 
 from . import model
+from .user_auth import require_applicant
 
 
 router = APIRouter(
@@ -101,12 +102,8 @@ def redirect_home(notice=""):
     )
 
 
-def get_current_user_id():
-
-    raise HTTPException(
-        status_code=401,
-        detail="尚未登入"
-    )
+def get_current_user_id(request: Request):
+    return require_applicant(request)
 
 
 def require_user(user_id):

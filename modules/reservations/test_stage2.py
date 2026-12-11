@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from fastapi.testclient import TestClient
 from psycopg.errors import ExclusionViolation
 from .db import get_connection
-from . import model, admin_app
+from . import model, admin_app, user_auth
 from .unified_app import app
 
 pytestmark = pytest.mark.skipif(
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-def setup(monkeypatch):
+def setup(monkeypatch, applicant_test_login):
     with get_connection() as conn:
         assert conn.info.dbname == "campus_reservation_integration"
         assert conn.info.host in ("localhost", "127.0.0.1", "::1")
@@ -68,6 +68,7 @@ def setup(monkeypatch):
             with TestClient(
                 app, base_url="http://127.0.0.1"
             ) as client:
+                applicant_test_login(client, "student@example.com")
                 yield conn, cur, client, space, day, add
 
 
@@ -164,3 +165,27 @@ def test_borrow_before_approval(setup):
         follow_redirects=False
     )
     assert response.status_code == 409
+
+
+def test_applicant_record_isolation(setup, applicant_test_login):
+    conn, cur, student, space, day, add = setup
+    rid = add('待申請')
+    with TestClient(app, base_url='http://127.0.0.1') as teacher:
+        applicant_test_login(teacher, 'teacher@example.com')
+        assert teacher.get('/reservations/api/options').json()['user']['email'] == 'teacher@example.com'
+        records = teacher.get('/reservations/api/list').json()['reservations']
+        assert all(r['id'] != rid for r in records)
+        assert teacher.get(f'/reservations/{rid}/detail').status_code == 404
+        assert teacher.get(f'/reservations/{rid}/edit').status_code == 404
+        headers = {'Origin': 'http://127.0.0.1'}
+        form = {'space_id':str(space), 'reserve_date':str(day), 'start_time':'10:17',
+                'end_time':'11:23', 'event_name':'Other account edit', 'event_host':'Tester',
+                'participants':'Students', 'participant_count':'1', 'action':'save'}
+        assert teacher.post(f'/reservations/{rid}/edit', data=form, headers=headers, follow_redirects=False).status_code == 404
+        r = teacher.post(f'/reservations/{rid}/submit', headers=headers, follow_redirects=False)
+        assert r.status_code == 303 and 'submit_failed' in r.headers['location']
+        r = teacher.post(f'/reservations/{rid}/delete', headers=headers, follow_redirects=False)
+        assert r.status_code == 303 and 'delete_failed' in r.headers['location']
+        cur.execute('SELECT status FROM public.reservations WHERE id = %s', (rid,))
+        assert cur.fetchone()['status'] == '待申請'
+        assert student.get(f'/reservations/{rid}/detail').status_code == 200
