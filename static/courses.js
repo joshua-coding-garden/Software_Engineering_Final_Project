@@ -3,6 +3,18 @@
 const ROLE_NAMES = { admin: '管理員', teacher: '老師', student: '學生' };
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
+// 學校節次表（表單與週曆共用）。要新增節次，只要在這裡加一行
+const PERIODS = [
+  { code: 'a', start: '08:10', end: '09:00' },
+  { code: 'b', start: '09:10', end: '10:00' },
+  { code: 'c', start: '10:10', end: '11:00' },
+  { code: 'd', start: '11:10', end: '12:00' },
+  { code: 'z', start: '12:10', end: '13:00' },
+  { code: 'e', start: '13:30', end: '14:20' },
+  { code: 'f', start: '14:30', end: '15:20' },
+  { code: 'g', start: '15:30', end: '16:20' },
+];
+
 const state = {
   userId: localStorage.getItem('courseUserId') || '', // 記住上次選的身分
   user: null,       // 目前使用者 { user_id, display_name, role }
