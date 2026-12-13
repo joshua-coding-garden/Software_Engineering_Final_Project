@@ -19,6 +19,9 @@ body {background:var(--background);font-family:"Noto Sans TC","Microsoft JhengHe
 .ncnu-user small {color:#e2e5eb;font-size:11px;}
 .ncnu-switch {background:var(--teal);color:var(--ink);border-radius:7px;padding:9px 16px;font-weight:650;}
 .ncnu-switch:hover {background:#a6e0df;}
+/* 切換到其他模組（空間查詢、課程排課）的文字連結 */
+.ncnu-link {color:#fff;text-decoration:none;font-size:14px;}
+.ncnu-link:hover {color:#a6e0df;}
 .ncnu-nav-band {background:white;border-bottom:1px solid var(--line);}
 .ncnu-nav {display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;}
 .ncnu-nav a {display:flex;align-items:center;gap:9px;padding:12px 18px;border-bottom:3px solid transparent;color:var(--ink);font-weight:600;}

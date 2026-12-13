@@ -187,6 +187,8 @@
                 <span>國立暨南國際大學<small>{{ '管理學院借用審核管理系統' if is_admin_page else '管理學院空間與物品預約借用系統' }}</small></span>
             </a>
             <div class="ncnu-account">
+                <a class="ncnu-link" href="/">空間查詢</a>
+                <a class="ncnu-link" href="/courses">課程排課</a>
                 <div class="ncnu-user"><strong>{{ user.name }}</strong><small>{{ user.department }} · {{ user.role }}</small></div>
                 {% if is_admin_page %}
                 <a class="ncnu-switch" href="/reservations/">返回申請者網站</a>
