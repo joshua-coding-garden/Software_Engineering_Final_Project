@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from courses import router as courses_router
+from auth import router as auth_router
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -26,6 +27,7 @@ security = HTTPBasic()
 app = FastAPI(title="管理學院空間查詢 API", version="1.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(courses_router)
+app.include_router(auth_router)
 
 class SpaceInput(BaseModel):
     room_code: str = Field(min_length=1, max_length=20)
