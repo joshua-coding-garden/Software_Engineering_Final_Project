@@ -22,57 +22,120 @@ INSERT INTO spaces (room_code, room_name, space_type, floor_code, capacity, mana
     ('5100', '教師研究室',                 '研究室',   '5F', NULL, '管理學院', FALSE, 'https://cm.ncnu.edu.tw/')
 ON CONFLICT (room_code) DO NOTHING;
 
-INSERT INTO users (username, password, name, role, department, email) VALUES
-    ('admin',    'admin123',   '系辦管理員', 'admin',   '管理學院系辦', 'admin@example.com'),
-    ('wang',     'teacher123', '王大明老師', 'teacher', '資訊管理學系', 'wang@example.com'),
-    ('lee',      'teacher123', '李小華老師', 'teacher', '資訊管理學系', 'lee@example.com'),
-    ('student1', 'student123', '陳同學',     'student', '資訊管理學系', 'student1@example.com')
-ON CONFLICT DO NOTHING;
+INSERT INTO users (username, password, name, role, department, email, phone, student_id, status, is_active) VALUES
+    ('admin',     'admin123',   '系辦管理員', 'admin',   '管理學院系辦', 'admin@example.com',            NULL,           NULL,        'approved', TRUE),
+    ('wang',      'teacher123', '王大明老師', 'teacher', '資訊管理學系', 'wang@example.com',             NULL,           NULL,        'approved', TRUE),
+    ('lee',       'teacher123', '李小華老師', 'teacher', '資訊管理學系', 'lee@example.com',              NULL,           NULL,        'approved', TRUE),
+    ('lin',       'teacher123', '林志明老師', 'teacher', '國際企業學系', 'lin@example.com',              '0900-000-005', NULL,        'approved', TRUE),
+    ('student1',  'student123', '陳同學',     'student', '資訊管理學系', 's111213001@mail1.ncnu.edu.tw', NULL,           '111213001', 'approved', TRUE),
+    ('111213002', 'student123', '張小明',     'student', '資訊管理學系', 's111213002@mail1.ncnu.edu.tw', NULL,           '111213002', 'pending',  TRUE),
+    ('111213003', 'student123', '黃小美',     'student', '財務金融學系', 's111213003@mail1.ncnu.edu.tw', NULL,           '111213003', 'rejected', TRUE),
+    ('110213005', 'student123', '吳大華',     'student', '國際企業學系', 's110213005@mail1.ncnu.edu.tw', NULL,           '110213005', 'approved', FALSE)
+ON CONFLICT (username) DO UPDATE
+SET student_id = EXCLUDED.student_id, email = EXCLUDED.email
+WHERE users.student_id IS NULL AND EXCLUDED.student_id IS NOT NULL;
 
-INSERT INTO items (item_name) VALUES
-    ('鑰匙'),
-    ('投影筆'),
-    ('筆電'),
-    ('HDMI線'),
-    ('折疊椅'),
-    ('簡報筆')
-ON CONFLICT (item_name) DO NOTHING;
-
-INSERT INTO courses (course_name, department, credits, teacher_id, weekday,
-                     start_time, end_time, space_id, notes)
-SELECT v.course_name,
-       v.department,
-       v.credits,
+INSERT INTO invite_codes (code, note, created_by, created_at, expires_at, used_by, used_at)
+SELECT v.code,
+       v.note,
+       a.id,
+       NOW() + v.created_offset,
+       NOW() + v.expires_offset,
        u.id,
-       v.weekday,
-       v.start_time::time,
-       v.end_time::time,
-       s.space_id,
-       v.notes
+       CASE WHEN u.id IS NOT NULL THEN NOW() + v.used_offset END
 FROM (VALUES
-    ('軟體工程',                 '資訊管理學系', 3, 'wang', 1,    '09:10', '12:00', '427', NULL),
-    ('會計學',                   '管理學院',     3, 'lee',  1,    '13:30', '15:20', '443', NULL),
-    ('管理資訊系統',             '資訊管理學系', 3, 'lee',  2,    '09:10', '12:00', '443', NULL),
-    ('資訊管理研討（碩）',       '資訊管理學系', 3, 'wang', 2,    '09:10', '12:00', '451', NULL),
-    ('財務管理',                 '財務金融學系', 3, 'lee',  2,    '13:30', '16:20', '217', NULL),
-    ('組織行為',                 '管理學院',     3, 'wang', 2,    '13:30', '16:20', '115', NULL),
-    ('行銷管理',                 '管理學院',     3, 'lee',  3,    '09:10', '12:00', '112', NULL),
-    ('資料庫系統',               '資訊管理學系', 3, 'wang', 3,    '13:30', '16:20', '427', NULL),
-    ('統計學',                   '管理學院',     3, 'lee',  3,    '14:30', '16:20', '427', '示範：與資料庫系統同教室衝堂'),
-    ('程式設計',                 '資訊管理學系', 3, 'wang', 4,    '10:10', '12:00', 'B15', NULL),
-    ('系統分析',                 '資訊管理學系', 3, 'wang', 4,    '11:10', '13:00', '443', '示範：與程式設計同老師衝堂'),
-    ('經濟學',                   '管理學院',     3, NULL,   4,    '13:30', '15:20', '228', '示範：尚未指派老師'),
-    ('國際企業研究方法（碩）',   '國際企業學系', 3, 'lee',  4,    '13:30', '16:20', '404', '示範：教室尚未確認可否借用'),
-    ('作業研究',                 '資訊管理學系', 2, 'lee',  5,    '09:10', '11:00', '228', NULL),
-    ('投資學',                   '財務金融學系', 2, 'wang', 5,    '13:30', '15:20', '217', NULL),
-    ('國際企業管理',             '國際企業學系', 2, 'lee',  5,    '13:30', '15:20', '371', '示範：學生不能和投資學同時選（同時段）'),
-    ('策略管理（在職專班）',     '管理學院',     3, 'lee',  6,    '09:10', '12:00', 'B24', '示範：星期六上課'),
-    ('創新創業講座（在職專班）', '管理學院',     2, 'wang', 7,    '13:30', '15:20', '260', '示範：星期日上課'),
-    ('專題（一）',               '資訊管理學系', 1, 'wang', NULL, NULL,    NULL,    NULL,  '示範：時間另訂')
-) AS v (course_name, department, credits, username, weekday, start_time, end_time, room_code, notes)
-LEFT JOIN users u ON u.username = v.username
-LEFT JOIN spaces s ON s.room_code = v.room_code
-WHERE NOT EXISTS (SELECT 1 FROM courses c WHERE c.course_name = v.course_name);
+    ('DEMO2026', '示範：還沒用過，可以拿來註冊老師帳號', INTERVAL '0 days',   INTERVAL '30 days',  NULL,  NULL),
+    ('LIN2026A', '示範：林志明老師已經用這組註冊',       INTERVAL '-10 days', INTERVAL '20 days',  'lin', INTERVAL '-9 days'),
+    ('OLD2025X', '示範：已經過期，不能再用',             INTERVAL '-40 days', INTERVAL '-10 days', NULL,  NULL)
+) AS v (code, note, created_offset, expires_offset, used_username, used_offset)
+JOIN users a ON a.username = 'admin'
+LEFT JOIN users u ON u.username = v.used_username
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO items (item_name, quantity, is_active) VALUES
+    ('鑰匙',           NULL, TRUE),
+    ('投影筆',         NULL, TRUE),
+    ('筆電',           4,    TRUE),
+    ('HDMI線',         5,    TRUE),
+    ('折疊椅',         60,   TRUE),
+    ('簡報筆',         3,    TRUE),
+    ('無線麥克風',     2,    TRUE),
+    ('舊型單槍投影機', 1,    FALSE)
+ON CONFLICT (item_name) DO UPDATE
+SET quantity = EXCLUDED.quantity
+WHERE items.quantity IS NULL AND EXCLUDED.quantity IS NOT NULL;
+
+CREATE TEMP TABLE demo_courses (
+    course_code VARCHAR(20),
+    course_name VARCHAR(120),
+    category VARCHAR(10),
+    department VARCHAR(60),
+    credits SMALLINT,
+    username VARCHAR(50),
+    weekday SMALLINT,
+    start_time TIME,
+    end_time TIME,
+    room_code VARCHAR(20),
+    status VARCHAR(10),
+    review_comment TEXT,
+    notes TEXT
+) ON COMMIT DROP;
+
+INSERT INTO demo_courses VALUES
+    ('IM3011', '軟體工程',                 '必修', '資訊管理學系', 3, 'wang', 1,    '09:10', '12:00', '427', 'approved', NULL, NULL),
+    ('MG1001', '會計學',                   '必修', '管理學院',     3, 'lee',  1,    '13:30', '15:20', '443', 'approved', NULL, NULL),
+    ('IM2021', '管理資訊系統',             '必修', '資訊管理學系', 3, 'lee',  2,    '09:10', '12:00', '443', 'approved', NULL, NULL),
+    ('IM5011', '資訊管理研討（碩）',       '必修', '資訊管理學系', 3, 'wang', 2,    '09:10', '12:00', '451', 'approved', NULL, NULL),
+    ('FN2011', '財務管理',                 '必修', '財務金融學系', 3, 'lee',  2,    '13:30', '16:20', '217', 'approved', NULL, NULL),
+    ('MG2031', '組織行為',                 '選修', '管理學院',     3, 'wang', 2,    '13:30', '16:20', '115', 'approved', NULL, NULL),
+    ('MG2021', '行銷管理',                 '選修', '管理學院',     3, 'lee',  3,    '09:10', '12:00', '112', 'approved', NULL, NULL),
+    ('IM2041', '資料庫系統',               '必修', '資訊管理學系', 3, 'wang', 3,    '13:30', '16:20', '427', 'approved', NULL, NULL),
+    ('MG1011', '統計學',                   '必修', '管理學院',     3, 'lee',  3,    '14:30', '16:20', '427', 'approved', NULL, '示範：與資料庫系統同教室衝堂'),
+    ('IM1011', '程式設計',                 '必修', '資訊管理學系', 3, 'wang', 4,    '10:10', '12:00', 'B15', 'approved', NULL, NULL),
+    ('IM3021', '系統分析',                 '必修', '資訊管理學系', 3, 'wang', 4,    '11:10', '13:00', '443', 'approved', NULL, '示範：與程式設計同老師衝堂'),
+    ('MG1021', '經濟學',                   '必修', '管理學院',     3, NULL,   4,    '13:30', '15:20', '228', 'approved', NULL, '示範：尚未指派老師'),
+    ('IB5021', '國際企業研究方法（碩）',   '必修', '國際企業學系', 3, 'lee',  4,    '13:30', '16:20', '404', 'approved', NULL, '示範：教室尚未確認可否借用'),
+    ('IM3031', '作業研究',                 '選修', '資訊管理學系', 2, 'lee',  5,    '09:10', '11:00', '228', 'approved', NULL, NULL),
+    ('FN3021', '投資學',                   '選修', '財務金融學系', 2, 'wang', 5,    '13:30', '15:20', '217', 'approved', NULL, NULL),
+    ('IB2011', '國際企業管理',             '必修', '國際企業學系', 2, 'lee',  5,    '13:30', '15:20', '371', 'approved', NULL, '示範：學生不能和投資學同時選（同時段）'),
+    ('MG7011', '策略管理（在職專班）',     '選修', '管理學院',     3, 'lee',  6,    '09:10', '12:00', 'B24', 'approved', NULL, '示範：星期六上課'),
+    ('MG7021', '創新創業講座（在職專班）', '選修', '管理學院',     2, 'wang', 7,    '13:30', '15:20', '260', 'approved', NULL, '示範：星期日上課'),
+    ('IM4011', '專題（一）',               '必修', '資訊管理學系', 1, 'wang', NULL, NULL,    NULL,    NULL,  'approved', NULL, '示範：時間另訂'),
+    ('GE1021', '通識：AI 與社會',          '通識', '通識教育中心', 2, 'lin',  4,    '08:10', '10:00', '268', 'approved', NULL, '示範：通識課'),
+    ('PE1011', '體育：羽球',               '體育', '體育室',       0, NULL,   3,    '08:10', '10:00', NULL,  'approved', NULL, '示範：體育課在體育館上課，不在管理學院，所以沒有教室'),
+    ('IB3031', '國際行銷',                 '選修', '國際企業學系', 3, 'lin',  3,    '13:30', '16:20', '371', 'pending',  NULL, '示範：老師申請開課，等待管理員審核'),
+    ('IM4031', '區塊鏈應用',               '選修', '資訊管理學系', 3, 'wang', 1,    '13:30', '16:20', '427', 'rejected',
+     '427 星期一下午保留給系上專題演講，請改排其他時段後再送審', '示範：管理員退回的開課申請');
+
+INSERT INTO courses (course_code, course_name, category, department, credits, teacher_id,
+                     weekday, start_time, end_time, space_id, status, review_comment,
+                     reviewed_at, notes)
+SELECT d.course_code,
+       d.course_name,
+       d.category,
+       d.department,
+       d.credits,
+       u.id,
+       d.weekday,
+       d.start_time,
+       d.end_time,
+       s.space_id,
+       d.status,
+       d.review_comment,
+       CASE WHEN d.status = 'rejected' THEN NOW() - INTERVAL '2 days' END,
+       d.notes
+FROM demo_courses d
+LEFT JOIN users u ON u.username = d.username
+LEFT JOIN spaces s ON s.room_code = d.room_code
+WHERE NOT EXISTS (SELECT 1 FROM courses c WHERE c.course_name = d.course_name)
+  AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.course_code = d.course_code);
+
+UPDATE courses c
+SET course_code = d.course_code, category = d.category, updated_at = NOW()
+FROM demo_courses d
+WHERE c.course_name = d.course_name
+  AND c.course_code IS NULL
+  AND NOT EXISTS (SELECT 1 FROM courses x WHERE x.course_code = d.course_code);
 
 INSERT INTO course_enrollments (user_id, course_id)
 SELECT u.id, c.course_id
@@ -81,7 +144,9 @@ FROM (VALUES
     ('student1', '管理資訊系統'),
     ('student1', '資料庫系統'),
     ('student1', '作業研究'),
-    ('student1', '專題（一）')
+    ('student1', '專題（一）'),
+    ('student1', '通識：AI 與社會'),
+    ('student1', '體育：羽球')
 ) AS v (username, course_name)
 JOIN users u ON u.username = v.username
 JOIN courses c ON c.course_name = v.course_name
@@ -148,26 +213,28 @@ JOIN users u ON u.username = v.username
 JOIN spaces s ON s.room_code = v.room_code
 WHERE NOT EXISTS (SELECT 1 FROM reservations r WHERE r.event_name = v.event_name);
 
-INSERT INTO reservation_items (reservation_id, item_id)
-SELECT r.id, i.id
+INSERT INTO reservation_items (reservation_id, item_id, quantity)
+SELECT r.id, i.id, v.quantity
 FROM (VALUES
-    ('資管系讀書會',            '投影筆'),
-    ('資管系讀書會',            'HDMI線'),
-    ('產業講座：AI 與數位轉型', '鑰匙'),
-    ('產業講座：AI 與數位轉型', '簡報筆'),
-    ('管理學院院務會議',        '筆電'),
-    ('管理學院院務會議',        'HDMI線'),
-    ('資料庫系統補課',          '投影筆'),
-    ('資管系課程委員會',        '筆電'),
-    ('程式設計期末專題排練',    '筆電'),
-    ('程式設計期末專題排練',    'HDMI線'),
-    ('資料庫系統期末複習',      '簡報筆'),
-    ('社團成果發表',            '折疊椅'),
-    ('管理學院招生說明會',      '鑰匙'),
-    ('管理學院招生說明會',      '折疊椅')
-) AS v (event_name, item_name)
+    ('資管系讀書會',            '投影筆',     1),
+    ('資管系讀書會',            'HDMI線',     1),
+    ('產業講座：AI 與數位轉型', '鑰匙',       1),
+    ('產業講座：AI 與數位轉型', '簡報筆',     1),
+    ('產業講座：AI 與數位轉型', '無線麥克風', 2),
+    ('管理學院院務會議',        '筆電',       1),
+    ('管理學院院務會議',        'HDMI線',     1),
+    ('資料庫系統補課',          '投影筆',     1),
+    ('資管系課程委員會',        '筆電',       1),
+    ('程式設計期末專題排練',    '筆電',       2),
+    ('程式設計期末專題排練',    'HDMI線',     1),
+    ('資料庫系統期末複習',      '簡報筆',     1),
+    ('社團成果發表',            '折疊椅',     40),
+    ('管理學院招生說明會',      '鑰匙',       1),
+    ('管理學院招生說明會',      '折疊椅',     50),
+    ('管理學院招生說明會',      '無線麥克風', 2)
+) AS v (event_name, item_name, quantity)
 JOIN reservations r ON r.event_name = v.event_name AND r.description LIKE '示範資料%'
 JOIN items i ON i.item_name = v.item_name
-ON CONFLICT DO NOTHING;
+ON CONFLICT (reservation_id, item_id) DO UPDATE SET quantity = EXCLUDED.quantity;
 
 COMMIT;
