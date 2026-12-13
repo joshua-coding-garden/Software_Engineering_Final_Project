@@ -189,6 +189,7 @@ function renderLayout() {
   $('editorCard').hidden = !canEdit;
   $('studentHint').hidden = canEdit;
   $('teacherField').hidden = user.role !== 'admin';
+  $('conflictCard').hidden = user.role !== 'admin';
   $('listTitle').textContent = user.role === 'teacher' ? '我的課程' : '所有課程';
 }
 
@@ -226,7 +227,33 @@ function renderCourses() {
 
 // 重新載入課程清單和週曆（新增、修改、刪除、切換身分後呼叫）
 async function refreshAll() {
-  await Promise.all([loadCourses(), loadWeek()]);
+  const tasks = [loadCourses(), loadWeek()];
+  if (state.user.role === 'admin') tasks.push(loadConflicts()); // 衝堂清單只有管理員有
+  await Promise.all(tasks);
+}
+
+// 衝堂清單表格裡的一堂課：課程名稱，下面一行是節次、老師、教室
+function conflictCourseText(c) {
+  return `
+    <strong>${esc(c.course_name)}</strong><br>
+    <span class="muted">${periodLabel(c)}・${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}・${c.room_code ? esc(c.room_code) : '未指定教室'}</span>`;
+}
+
+// 載入所有日期的衝堂組合（限管理員）
+async function loadConflicts() {
+  const conflicts = await api('/api/courses/conflicts');
+  $('conflictCount').textContent = `共 ${conflicts.length} 組`;
+  $('noConflictHint').hidden = conflicts.length > 0;
+  $('conflictRows').innerHTML = conflicts.map((x) => `
+    <tr>
+      <td>${formatDate(x.first.course_date)}</td>
+      <td>
+        ${x.same_room ? '<span class="conflict-tag">同教室</span>' : ''}
+        ${x.same_teacher ? '<span class="conflict-tag">同老師</span>' : ''}
+      </td>
+      <td>${conflictCourseText(x.first)}</td>
+      <td>${conflictCourseText(x.second)}</td>
+    </tr>`).join('');
 }
 
 // 載入這一週（星期一～星期日）的所有課程；老師也看得到別人的課
@@ -243,13 +270,32 @@ function changeWeek(days) {
   loadWeek().catch((error) => showMessage(error.message, true));
 }
 
-// 課程方塊：課程名稱、老師、教室
-function courseChip(c) {
+// 找出有衝堂的課程編號：同一天、時間重疊，而且同教室或同老師（規則和後端一樣）
+function findConflictIds(courses) {
+  const ids = new Set();
+  courses.forEach((a, i) => {
+    courses.slice(i + 1).forEach((b) => {
+      const overlap = a.course_date === b.course_date
+        && a.start_time < b.end_time && b.start_time < a.end_time;
+      const sameRoom = a.space_id !== null && a.space_id === b.space_id;
+      const sameTeacher = a.teacher_id !== null && a.teacher_id === b.teacher_id;
+      if (overlap && (sameRoom || sameTeacher)) {
+        ids.add(a.course_id);
+        ids.add(b.course_id);
+      }
+    });
+  });
+  return ids;
+}
+
+// 課程方塊：課程名稱、老師、教室；衝堂的課程顯示成紅色
+function courseChip(c, isConflict = false) {
   return `
-    <div class="chip">
+    <div class="chip${isConflict ? ' conflict' : ''}">
       <strong>${esc(c.course_name)}</strong>
       <span>${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}</span>
       <span>${c.room_code ? esc(c.room_code) : '未指定教室'}</span>
+      ${isConflict ? '<span>⚠ 衝堂</span>' : ''}
     </div>`;
 }
 
@@ -266,6 +312,8 @@ function filteredWeekCourses() {
 
 function renderCalendar() {
   const visible = filteredWeekCourses(); // 套用教室、老師篩選
+  // 用「這週全部課程」判斷衝堂，就算對方被篩選掉，這堂課還是會標示衝堂
+  const conflictIds = findConflictIds(state.weekCourses);
   const days = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(state.weekStart, offset));
   const today = toIsoDate(new Date());
   $('weekLabel').textContent = `${toIsoDate(days[0])} ～ ${toIsoDate(days[6])}`;
@@ -285,7 +333,7 @@ function renderCalendar() {
       ${days.map((d) => {
         const inCell = visible.filter((c) => c.course_date === toIsoDate(d)
           && hhmm(c.start_time) < p.end && p.start < hhmm(c.end_time));
-        return `<td>${inCell.map(courseChip).join('')}</td>`;
+        return `<td>${inCell.map((c) => courseChip(c, conflictIds.has(c.course_id))).join('')}</td>`;
       }).join('')}
     </tr>`).join('');
 }
