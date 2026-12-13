@@ -1,0 +1,90 @@
+/* 全站共用頁首：空間查詢、空間管理、課程排課、借用預約、登入頁都用這一份 */
+.site-header {
+  background: #3c425a;
+  color: #fff;
+  font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.site-header * { box-sizing: border-box; }
+.site-header-inner {
+  width: min(1380px, calc(100% - 40px));
+  min-height: 88px;
+  margin: 0 auto;
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+/* 左邊：校徽和系統名稱 */
+.site-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  text-decoration: none;
+  font-family: serif;
+  font-size: 23px;
+  font-weight: 750;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.site-brand img {
+  width: 54px;
+  height: 54px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #fff;
+  object-fit: contain;
+}
+.site-brand small {
+  display: block;
+  font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: .02em;
+}
+
+/* 右邊：系統切換連結，目前所在的系統加底線 */
+.site-nav { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.site-nav a {
+  padding: 6px 10px;
+  border-bottom: 2px solid transparent;
+  color: #fff;
+  text-decoration: none;
+}
+.site-nav a:hover { color: #a6e0df; }
+.site-nav a.current { border-bottom-color: #62b9bd; font-weight: 700; }
+
+/* 最右邊：帳號名稱和按鈕 */
+.site-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 16px;
+  border-left: 1px solid rgba(255, 255, 255, .3);
+}
+.site-account:empty { display: none; }
+.site-user { margin-right: 4px; font-weight: 600; white-space: nowrap; }
+.site-button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: #62b9bd;
+  color: #fff;
+  font: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.site-button:hover { background: #4aa9ad; }
+
+@media (max-width: 640px) {
+  .site-header-inner { width: calc(100% - 28px); }
+  .site-brand { font-size: 18px; }
+  .site-brand img { width: 44px; height: 44px; }
+  .site-nav { margin-left: 0; }
+  .site-account { padding-left: 0; border-left: 0; }
+}
