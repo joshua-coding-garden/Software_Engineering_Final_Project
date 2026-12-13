@@ -22,29 +22,7 @@ body {
 button, input { font: inherit; }
 
 
-/* 頁首：和課程排課頁相同 */
-.topbar { background: var(--navy); color: #fff; }
-.top-inner {
-  width: min(1200px, calc(100% - 40px));
-  min-height: 80px;
-  margin: auto;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.header-logo {
-  width: 50px;
-  height: 50px;
-  padding: 3px;
-  border-radius: 50%;
-  background: #fff;
-  object-fit: contain;
-}
-.brand { font-family: serif; font-weight: 750; font-size: 22px; letter-spacing: .04em; }
-.brand small { display: block; font-family: inherit; font-size: 12px; font-weight: 400; }
-.top-actions { margin-left: auto; display: flex; align-items: center; gap: 16px; }
-.top-actions a { color: #fff; text-decoration: none; font-size: 14px; }
-.top-actions a:hover { color: #a6e0df; }
+/* 頁首改用共用的 /static/site-header.css */
 
 
 /* 登入表單 */
