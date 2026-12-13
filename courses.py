@@ -1,3 +1,4 @@
+import logging
 import re
 from datetime import time
 from typing import Literal, Optional
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field
 from auth import db_connection, get_current_user, require_admin
 
 router = APIRouter(prefix="/api", tags=["課程排課"])
+logger = logging.getLogger(__name__)
 
 
 # 每門課是「每週固定時段」：weekday 1 = 星期一 … 7 = 星期日；
@@ -279,6 +281,9 @@ def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_a
     except psycopg.errors.UniqueViolation as error:
         raise unique_error(error) from error
 
+    logger.info("user_id=%s（%s）新增課程 course_id=%s code=%s name=%r status=%s",
+                user["id"], user["role"], created["course_id"], created["course_code"],
+                created["course_name"], status)
     return created
 
 
@@ -316,11 +321,14 @@ def update_course(course_id: int, course: CourseInput,
     except psycopg.errors.UniqueViolation as error:
         raise unique_error(error) from error
 
+    logger.info("user_id=%s（%s）修改課程 course_id=%s 欄位=%s 狀態 %s → %s",
+                user["id"], user["role"], course_id, ",".join(changed) or "沒有變更",
+                current["status"], updated["status"])
     return updated
 
 
 @router.post("/courses/{course_id}/review")
-def review_course(course_id: int, review: ReviewInput, _: dict = Depends(require_admin)):
+def review_course(course_id: int, review: ReviewInput, admin: dict = Depends(require_admin)):
     """審核開課申請（限管理員）：核准就開課，退回要寫原因。
     核准前會檢查有沒有和已開課的課衝堂（同時段而且同教室或同老師）。
     """
@@ -348,12 +356,14 @@ def review_course(course_id: int, review: ReviewInput, _: dict = Depends(require
         )
         reviewed = fetch_course(cursor, course_id)
 
+    logger.info("管理員 user_id=%s 審核課程 course_id=%s name=%r 結果=%s",
+                admin["id"], course_id, course["course_name"], review.decision)
     return reviewed
 
 
 @router.patch("/courses/{course_id}/schedule")
 def move_course(course_id: int, schedule: ScheduleInput,
-                _: dict = Depends(require_admin)):
+                admin: dict = Depends(require_admin)):
     """拖曳課程：只修改星期和時間（限管理員），不影響審核狀態。"""
     check_schedule(schedule.weekday, schedule.start_time, schedule.end_time)
     with db_connection() as connection, connection.cursor() as cursor:
@@ -364,14 +374,23 @@ def move_course(course_id: int, schedule: ScheduleInput,
                WHERE course_id = %s""",
             (schedule.weekday, schedule.start_time, schedule.end_time, course_id),
         )
-        return fetch_course(cursor, course_id)
+        moved = fetch_course(cursor, course_id)
+
+    logger.info("管理員 user_id=%s 拖曳課程 course_id=%s 到星期%s %s–%s",
+                admin["id"], course_id, schedule.weekday,
+                schedule.start_time.strftime("%H:%M"), schedule.end_time.strftime("%H:%M"))
+    return moved
 
 
 @router.delete("/courses/{course_id}", status_code=204)
 def delete_course(course_id: int, user: dict = Depends(require_teacher_or_admin)):
     with db_connection() as connection, connection.cursor() as cursor:
-        check_can_edit(fetch_course(cursor, course_id), user)
+        course = fetch_course(cursor, course_id)
+        check_can_edit(course, user)
         cursor.execute("DELETE FROM courses WHERE course_id = %s", (course_id,))
+
+    logger.info("user_id=%s（%s）刪除課程 course_id=%s name=%r",
+                user["id"], user["role"], course_id, course["course_name"])
 
 
 
@@ -427,7 +446,10 @@ def enroll_course(data: EnrollmentInput, user: dict = Depends(require_student)):
                ON CONFLICT DO NOTHING""",
             (user["id"], data.course_id),
         )
-        return course
+
+    logger.info("學生 user_id=%s 選課 course_id=%s name=%r",
+                user["id"], data.course_id, course["course_name"])
+    return course
 
 
 @router.delete("/enrollments/{course_id}", status_code=204)
@@ -440,3 +462,5 @@ def drop_course(course_id: int, user: dict = Depends(require_student)):
         )
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="你的課表裡沒有這門課")
+
+    logger.info("學生 user_id=%s 退選 course_id=%s", user["id"], course_id)
