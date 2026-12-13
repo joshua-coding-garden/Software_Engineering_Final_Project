@@ -5,20 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>課程排課｜暨南大學</title>
   <link rel="icon" href="/static/ncnu-seal.png">
+  <link rel="stylesheet" href="/static/site-header.css">
   <link rel="stylesheet" href="/static/courses.css">
 </head>
 <body>
-  <header class="topbar"><div class="top-inner">
-    <img class="header-logo" src="/static/ncnu-seal.png" alt="暨南國際大學校徽">
-    <div class="brand">國立暨南國際大學<small>管理學院課程排課系統</small></div>
-    <div class="top-actions">
-      <a href="/">空間查詢</a>
-      <a href="/reservations/">借用預約</a>
-      <a id="manageEntry" href="/admin" hidden>空間管理</a>
-      <span id="userName" class="user-name"></span>
-      <button id="logoutButton" type="button" class="logout">登出</button>
-    </div>
-  </div></header>
+  <header id="siteHeader" class="site-header"></header>
+  <script src="/static/site-header.js"></script>
 
   <main>
     <p id="message" class="message" role="status" hidden></p>

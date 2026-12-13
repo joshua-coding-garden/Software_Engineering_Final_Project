@@ -1,6 +1,5 @@
 
 
-const ROLE_NAMES = { admin: '管理員', teacher: '老師', student: '學生' };
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 // 學校節次表（表單與週曆共用）。要新增節次，只要在這裡加一行
@@ -127,11 +126,9 @@ function toIsoDate(date) {
 
 
 
-// 讀取目前登入的使用者，顯示在頁首
+// 讀取目前登入的使用者（頁首的帳號名稱由共用的 site-header.js 顯示）
 async function loadCurrentUser() {
   state.user = await api('/api/me'); // 沒登入時 api() 會轉到登入頁
-  $('userName').textContent = `${state.user.name}（${ROLE_NAMES[state.user.role]}）`;
-  $('manageEntry').hidden = state.user.role !== 'admin'; // 空間管理只有管理員看得到
 }
 
 
@@ -434,11 +431,6 @@ async function deleteCourse(course) {
   }
 }
 
-
-$('logoutButton').addEventListener('click', async () => {
-  await fetch('/api/logout', { method: 'POST' });
-  location.href = '/login';
-});
 
 $('courseForm').addEventListener('submit', saveCourse);
 $('prevWeek').addEventListener('click', () => changeWeek(-7));

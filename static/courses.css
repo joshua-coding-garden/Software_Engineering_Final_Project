@@ -23,40 +23,7 @@ body {
 }
 button, input, select { font: inherit; }
 
-
-.topbar { background: var(--navy); color: #fff; }
-.top-inner {
-  width: min(1200px, calc(100% - 40px));
-  min-height: 80px;
-  margin: auto;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.header-logo {
-  width: 50px;
-  height: 50px;
-  padding: 3px;
-  border-radius: 50%;
-  background: #fff;
-  object-fit: contain;
-}
-.brand { font-family: serif; font-weight: 750; font-size: 22px; letter-spacing: .04em; }
-.brand small { display: block; font-family: inherit; font-size: 12px; font-weight: 400; }
-.top-actions { margin-left: auto; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.top-actions a { color: #fff; text-decoration: none; font-size: 14px; }
-.top-actions a:hover { color: #a6e0df; }
-.user-name { font-size: 14px; font-weight: 600; }
-.logout {
-  padding: 6px 12px;
-  border: 1px solid rgba(255, 255, 255, .6);
-  border-radius: 7px;
-  background: transparent;
-  color: #fff;
-  font-size: 14px;
-  cursor: pointer;
-}
-.logout:hover { background: rgba(255, 255, 255, .12); }
+/* 頁首改用共用的 /static/site-header.css */
 
 
 main { width: min(1200px, calc(100% - 40px)); margin: 20px auto 40px; }
@@ -111,7 +78,6 @@ tr.editing td { background: #f2fbfb; }
 .row-actions button { padding: 5px 12px; font-size: 13px; }
 
 @media (max-width: 800px) {
-  .top-inner { flex-wrap: wrap; padding: 10px 0; }
   #courseForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
