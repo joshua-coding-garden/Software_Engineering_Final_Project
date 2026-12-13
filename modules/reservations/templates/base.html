@@ -190,20 +190,14 @@
                 <div class="ncnu-user"><strong>{{ user.name }}</strong><small>{{ user.department }} · {{ user.role }}</small></div>
                 {% if is_admin_page %}
                 <a class="ncnu-switch" href="/reservations/">返回申請者網站</a>
-                <button class="ncnu-switch" type="button" onclick="fetch('/api/logout',{method:'POST'}).then(()=>location.href='/login')" style="border:0;cursor:pointer;font:inherit;">登出</button>
-                {% else %}
+                {% elif user.role == '行政人員' %}
+                {# 只有管理員（系辦行政人員）看得到管理員入口 #}
                 <a class="ncnu-switch" href="/reservations/admin/">管理員入口</a>
-                {% if request.state.applicant_logout_csrf is defined %}
-                <form method="post" action="/reservations/logout" style="margin:0;">
-                    <input type="hidden" name="csrf_token" value="{{ request.state.applicant_logout_csrf }}">
-                    <button class="ncnu-switch" type="submit" style="border:0;cursor:pointer;font:inherit;">登出</button>
-                </form>
                 {% endif %}
-                {% endif %}
+                <button class="ncnu-switch" type="button" onclick="fetch('/api/logout',{method:'POST'}).then(()=>location.href='/login')" style="border:0;cursor:pointer;font:inherit;">登出</button>
             </div>
         </div>
     </header>
-    {% if request.url.path not in ['/admin/login', '/reservations/login'] %}
     <div class="ncnu-nav-band">
         <nav class="ncnu-nav" aria-label="主要導覽">
             {% if is_admin_page %}
@@ -217,7 +211,6 @@
             {% endif %}
         </nav>
     </div>
-    {% endif %}
     <main class="main">
         <div class="ncnu-crumb">{{ '管理員專區' if is_admin_page else '校園服務' }} <span aria-hidden="true">/</span> <span>{{ '借用審核管理' if is_admin_page else '空間與物品預約借用' }}</span></div>
         <section class="content">

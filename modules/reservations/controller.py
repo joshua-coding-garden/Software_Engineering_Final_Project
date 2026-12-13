@@ -14,8 +14,8 @@ from fastapi import (
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import RedirectResponse
 
+from auth import require_login_page
 from . import model
-from .user_auth import require_applicant
 
 
 router = APIRouter(
@@ -102,8 +102,9 @@ def redirect_home(notice=""):
     )
 
 
-def get_current_user_id(request: Request):
-    return require_applicant(request)
+def get_current_user_id(user: dict = Depends(require_login_page)):
+    """目前登入者的帳號編號（全組共用登入）；沒登入會轉到登入頁。"""
+    return user["id"]
 
 
 def require_user(user_id):
