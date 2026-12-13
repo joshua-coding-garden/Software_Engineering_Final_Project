@@ -16,25 +16,28 @@
     <p id="message" class="message" role="status" hidden></p>
 
         <div id="workspace" hidden>
-      <!-- 週曆：節次 × 星期，顯示這一週所有課程 -->
+      <!-- 週課表：節次 × 星期，每門課每週固定的上課時段 -->
       <section class="card">
         <div class="card-head">
-          <h2>週曆</h2>
-          <span id="weekLabel" class="muted"></span>
+          <h2>週課表</h2>
+          <span class="muted">每週固定時段，整學期每週相同</span>
         </div>
         <div class="calendar-toolbar">
-          <button type="button" class="secondary" id="prevWeek">← 上一週</button>
-          <button type="button" class="secondary" id="thisWeek">本週</button>
-          <button type="button" class="secondary" id="nextWeek">下一週 →</button>
           <label>教室<select id="filterSpace"><option value="">全部教室</option></select></label>
           <label>老師<select id="filterTeacher"><option value="">全部老師</option></select></label>
         </div>
-        <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改日期與節次（節數不變）。</p>
+        <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。</p>
         <div class="calendar-wrap">
           <table class="calendar">
             <thead id="calendarHead"></thead>
             <tbody id="calendarBody"></tbody>
           </table>
+        </div>
+        <!-- 時間另訂的課沒有固定時段，放在週課表下方 -->
+        <div class="tba">
+          <h3>時間未定</h3>
+          <div id="tbaList" class="tba-list"></div>
+          <p id="tbaEmpty" class="muted" hidden>目前沒有時間未定的課程</p>
         </div>
       </section>
 
@@ -47,7 +50,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>日期</th><th>原因</th><th>課程一</th><th>課程二</th></tr>
+              <tr><th>星期</th><th>原因</th><th>課程一</th><th>課程二</th></tr>
             </thead>
             <tbody id="conflictRows"></tbody>
           </table>
@@ -60,12 +63,15 @@
         <h2 id="formTitle">新增課程</h2>
         <form id="courseForm">
           <label class="wide">課程名稱<input id="courseName" required maxlength="120" placeholder="例如：軟體工程"></label>
-          <label>日期<input id="courseDate" type="date" required></label>
-          <label>希望教室<select id="space"></select></label>
+          <label>開課系所<input id="department" list="departmentOptions" required maxlength="60" placeholder="例如：資訊管理學系"></label>
+          <label>學分<input id="credits" type="number" min="0" max="12" step="1" value="3" required></label>
+          <label>星期<select id="weekday" required></select></label>
           <label>開始節次<select id="startPeriod" required></select></label>
           <label>結束節次<select id="endPeriod" required></select></label>
+          <label>希望教室<select id="space"></select></label>
           <label id="teacherField">授課老師<select id="teacher"></select></label>
           <label class="full">備註<input id="notes" maxlength="500" placeholder="選填"></label>
+          <datalist id="departmentOptions"></datalist>
           <div class="form-actions">
             <button id="submitButton" type="submit">新增課程</button>
             <button id="cancelButton" type="button" class="secondary" hidden>取消編輯</button>
@@ -84,8 +90,8 @@
           <table>
             <thead>
               <tr>
-                <th>日期</th><th>節次（時間）</th><th>課程名稱</th><th>授課老師</th>
-                <th>教室</th><th>備註</th><th id="actionsHead">操作</th>
+                <th>上課時間</th><th>課程名稱</th><th>開課系所</th><th>學分</th>
+                <th>授課老師</th><th>教室</th><th>備註</th><th id="actionsHead">操作</th>
               </tr>
             </thead>
             <tbody id="courseRows"></tbody>

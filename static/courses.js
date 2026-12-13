@@ -1,8 +1,8 @@
+// 每門課是「每週固定時段」：weekday 1 = 星期一 … 7 = 星期日（和暨大課表時間代碼的數字一樣）
+// 時間另訂的課，weekday、start_time、end_time 都是 null
+const WEEKDAY_NAMES = ['', '一', '二', '三', '四', '五', '六', '日'];
 
-
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
-
-// 學校節次表（表單與週曆共用）。要新增節次，只要在這裡加一行
+// 學校節次表（表單與週課表共用）。要新增節次，只要在這裡加一行
 const PERIODS = [
   { code: 'a', start: '08:10', end: '09:00' },
   { code: 'b', start: '09:10', end: '10:00' },
@@ -15,11 +15,10 @@ const PERIODS = [
 ];
 
 const state = {
-  user: null,       // 目前登入的使用者 { id, username, name, role, ... }
-  courses: [],      // 清單上的課程
+  user: null,       // 目前登入的使用者 { id, username, name, role, department, ... }
+  allCourses: [],   // 所有課程（週課表用；老師也看得到別人的課）
+  courses: [],      // 下方清單上的課程（老師只有自己教的課）
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
-  weekStart: null,  // 週曆目前顯示那一週的星期一
-  weekCourses: [],  // 週曆上這一週的所有課程
   dragInfo: null,   // 拖曳中的課程 { course, offset }；offset = 抓的是這堂課的第幾節
 };
 
@@ -72,56 +71,77 @@ function showMessage(text, isError = false) {
 }
 
 
-function formatDate(isoDate) {
-  const day = new Date(`${isoDate}T00:00:00`).getDay();
-  return `${isoDate}（${WEEKDAYS[day]}）`;
-}
 
+// "09:10:00" → "09:10"；時間另訂（null）→ ""
+const hhmm = (time) => (time ? time.slice(0, 5) : '');
 
-const hhmm = (time) => time.slice(0, 5);
-
+// 時間另訂的課沒有星期和時間
+const isTba = (course) => course.weekday === null;
 
 function findPeriod(time, key) {
   return PERIODS.findIndex((p) => p[key] === hhmm(time));
 }
 
-
-function periodLabel(course) {
-  const time = `${hhmm(course.start_time)}–${hhmm(course.end_time)}`;
+// 課程佔的節次範圍 { first, last }（PERIODS 的索引）；時間沒有對齊節次時回傳 null
+function periodRange(course) {
   const first = findPeriod(course.start_time, 'start');
   const last = findPeriod(course.end_time, 'end');
-  if (first < 0 || last < 0) return time;
-  const codes = first === last ? PERIODS[first].code : `${PERIODS[first].code}–${PERIODS[last].code}`;
-  return `${codes} 節（${time}）`;
+  return first < 0 || last < 0 ? null : { first, last };
+}
+
+// 節次代碼，例如 "b–d"；只有一節時是 "b"
+function codesText(first, last) {
+  return first === last ? PERIODS[first].code : `${PERIODS[first].code}–${PERIODS[last].code}`;
+}
+
+// 節次（時間），例如「b–d 節（09:10–12:00）」
+function periodLabel(course) {
+  const time = `${hhmm(course.start_time)}–${hhmm(course.end_time)}`;
+  const range = periodRange(course);
+  return range ? `${codesText(range.first, range.last)} 節（${time}）` : time;
+}
+
+// 上課時間，例如「星期一 b–d 節（09:10–12:00）」
+function scheduleLabel(course) {
+  return isTba(course) ? '時間另訂' : `星期${WEEKDAY_NAMES[course.weekday]} ${periodLabel(course)}`;
 }
 
 
-function fillPeriodOptions() {
-  const options = PERIODS.map((p, index) =>
+function fillScheduleOptions() {
+  const periods = PERIODS.map((p, index) =>
     `<option value="${index}">${p.code} 節（${p.start}–${p.end}）</option>`
   ).join('');
-  $('startPeriod').innerHTML = '<option value="">請選擇</option>' + options;
-  $('endPeriod').innerHTML = '<option value="">請選擇</option>' + options;
+  $('startPeriod').innerHTML = '<option value="">請選擇</option>' + periods;
+  $('endPeriod').innerHTML = '<option value="">請選擇</option>' + periods;
+
+  const weekdays = [1, 2, 3, 4, 5, 6, 7].map((w) =>
+    `<option value="${w}">星期${WEEKDAY_NAMES[w]}</option>`
+  ).join('');
+  $('weekday').innerHTML = '<option value="">請選擇</option>' + weekdays +
+    '<option value="tba">時間另訂</option>';
 }
 
-// 某一天所在那一週的星期一
-function mondayOf(date) {
-  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7)); // 星期一=0 … 星期日=6
-  return monday;
+// 選「時間另訂」時不用選節次
+function updatePeriodFields() {
+  const tba = $('weekday').value === 'tba';
+  ['startPeriod', 'endPeriod'].forEach((id) => {
+    $(id).disabled = tba;
+    $(id).required = !tba;
+    if (tba) $(id).value = '';
+  });
 }
 
-function addDays(date, days) {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
+// 開課系所的建議清單：已經有的系所，老師再加上自己的系所
+function fillDepartmentOptions() {
+  const names = new Set(state.allCourses.map((c) => c.department));
+  if (state.user.role === 'teacher' && state.user.department) names.add(state.user.department);
+  $('departmentOptions').innerHTML = [...names].sort()
+    .map((name) => `<option value="${esc(name)}"></option>`).join('');
 }
 
-// Date → "2026-12-07"（用本地時間；toISOString 會換成 UTC，可能差一天）
-function toIsoDate(date) {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+// 新增課程時預設的開課系所：老師是自己的系所，管理員留空
+function defaultDepartment() {
+  return state.user.role === 'teacher' ? (state.user.department || '') : '';
 }
 
 
@@ -139,7 +159,7 @@ async function loadSpaceOptions() {
     `${s.capacity ? `（${s.capacity} 人）` : ''}</option>`
   ).join('');
   $('space').innerHTML = '<option value="">（未指定）</option>' + options;
-  $('filterSpace').innerHTML = '<option value="">全部教室</option>' + options; // 週曆篩選
+  $('filterSpace').innerHTML = '<option value="">全部教室</option>' + options; // 週課表篩選
 }
 
 async function loadTeacherOptions() {
@@ -148,7 +168,7 @@ async function loadTeacherOptions() {
     `<option value="${t.id}">${esc(t.name)}</option>`
   ).join('');
   $('teacher').innerHTML = '<option value="">（尚未指派）</option>' + options;
-  // 週曆篩選：多一個「尚未指派」選項
+  // 週課表篩選：多一個「尚未指派」選項
   $('filterTeacher').innerHTML = '<option value="">全部老師</option>' + options +
     '<option value="none">（尚未指派）</option>';
 }
@@ -171,23 +191,29 @@ function renderLayout() {
 
 
 
+// 載入所有課程：週課表顯示全部，下方清單老師只列自己教的課
 async function loadCourses() {
-  const mine = state.user.role === 'teacher'; // 老師只看自己的課
-  state.courses = await api(`/api/courses?mine=${mine}`);
+  state.allCourses = await api('/api/courses');
+  state.courses = state.user.role === 'teacher'
+    ? state.allCourses.filter((c) => c.teacher_id === state.user.id)
+    : state.allCourses;
   renderCourses();
+  renderCalendar();
+  fillDepartmentOptions();
 }
 
 function renderCourses() {
   const canEdit = state.user.role !== 'student';
-  $('courseCount').textContent = `共 ${state.courses.length} 堂`;
+  $('courseCount').textContent = `共 ${state.courses.length} 門課`;
   $('emptyHint').hidden = state.courses.length > 0;
   $('actionsHead').hidden = !canEdit;
 
   $('courseRows').innerHTML = state.courses.map((c) => `
     <tr class="${c.course_id === state.editingId ? 'editing' : ''}">
-      <td>${formatDate(c.course_date)}</td>
-      <td>${periodLabel(c)}</td>
+      <td>${scheduleLabel(c)}</td>
       <td>${esc(c.course_name)}</td>
+      <td>${esc(c.department)}</td>
+      <td>${c.credits}</td>
       <td>${c.teacher_name ? esc(c.teacher_name) : '<span class="muted">尚未指派</span>'}</td>
       <td>${c.room_code ? esc(`${c.room_code} ${c.room_name}`) : '<span class="muted">未指定</span>'}</td>
       <td>${esc(c.notes)}</td>
@@ -201,9 +227,9 @@ function renderCourses() {
 
 
 
-// 重新載入課程清單和週曆（進入頁面、新增、修改、刪除、拖曳後呼叫）
+// 重新載入課程清單和週課表（進入頁面、新增、修改、刪除、拖曳後呼叫）
 async function refreshAll() {
-  const tasks = [loadCourses(), loadWeek()];
+  const tasks = [loadCourses()];
   if (state.user.role === 'admin') tasks.push(loadConflicts()); // 衝堂清單只有管理員有
   await Promise.all(tasks);
 }
@@ -215,14 +241,14 @@ function conflictCourseText(c) {
     <span class="muted">${periodLabel(c)}・${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}・${c.room_code ? esc(c.room_code) : '未指定教室'}</span>`;
 }
 
-// 載入所有日期的衝堂組合（限管理員）
+// 載入所有衝堂組合（限管理員）
 async function loadConflicts() {
   const conflicts = await api('/api/courses/conflicts');
   $('conflictCount').textContent = `共 ${conflicts.length} 組`;
   $('noConflictHint').hidden = conflicts.length > 0;
   $('conflictRows').innerHTML = conflicts.map((x) => `
     <tr>
-      <td>${formatDate(x.first.course_date)}</td>
+      <td>星期${WEEKDAY_NAMES[x.first.weekday]}</td>
       <td>
         ${x.same_room ? '<span class="conflict-tag">同教室</span>' : ''}
         ${x.same_teacher ? '<span class="conflict-tag">同老師</span>' : ''}
@@ -232,26 +258,13 @@ async function loadConflicts() {
     </tr>`).join('');
 }
 
-// 載入這一週（星期一～星期日）的所有課程；老師也看得到別人的課
-async function loadWeek() {
-  const start = toIsoDate(state.weekStart);
-  const end = toIsoDate(addDays(state.weekStart, 6));
-  state.weekCourses = await api(`/api/courses?start=${start}&end=${end}`);
-  renderCalendar();
-}
-
-// days = -7 上一週、7 下一週、0 回到本週
-function changeWeek(days) {
-  state.weekStart = days === 0 ? mondayOf(new Date()) : addDays(state.weekStart, days);
-  loadWeek().catch((error) => showMessage(error.message, true));
-}
-
-// 找出有衝堂的課程編號：同一天、時間重疊，而且同教室或同老師（規則和後端一樣）
+// 找出有衝堂的課程編號：同一個星期幾、時間重疊，而且同教室或同老師（規則和後端一樣）
+// 時間另訂的課不會衝堂
 function findConflictIds(courses) {
   const ids = new Set();
   courses.forEach((a, i) => {
     courses.slice(i + 1).forEach((b) => {
-      const overlap = a.course_date === b.course_date
+      const overlap = a.weekday !== null && a.weekday === b.weekday
         && a.start_time < b.end_time && b.start_time < a.end_time;
       const sameRoom = a.space_id !== null && a.space_id === b.space_id;
       const sameTeacher = a.teacher_id !== null && a.teacher_id === b.teacher_id;
@@ -278,94 +291,100 @@ function courseChip(c, isConflict = false, dragPeriod = null) {
     </div>`;
 }
 
-// 畫出週曆：每一列是一個節次，每一欄是一天；課程跨幾節就出現在幾格
-// 依週曆上方的教室、老師篩選條件，過濾這一週的課程
-function filteredWeekCourses() {
+// 依週課表上方的教室、老師篩選條件，過濾課程
+function filteredCourses() {
   const space = $('filterSpace').value;
   const teacher = $('filterTeacher').value;
-  return state.weekCourses.filter((c) =>
+  return state.allCourses.filter((c) =>
     (!space || String(c.space_id) === space) &&
     (!teacher || (teacher === 'none' ? c.teacher_id === null : String(c.teacher_id) === teacher))
   );
 }
 
+// 週課表的欄：星期一～五，有週末的課才加上星期六、日
+function calendarWeekdays() {
+  const hasWeekend = state.allCourses.some((c) => c.weekday >= 6);
+  return hasWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
+}
+
+// 畫出週課表：每一列是一個節次，每一欄是星期幾；課程跨幾節就出現在幾格
 function renderCalendar() {
-  const visible = filteredWeekCourses(); // 套用教室、老師篩選
-  // 用「這週全部課程」判斷衝堂，就算對方被篩選掉，這堂課還是會標示衝堂
-  const conflictIds = findConflictIds(state.weekCourses);
+  const visible = filteredCourses(); // 套用教室、老師篩選
+  // 用「全部課程」判斷衝堂，就算對方被篩選掉，這堂課還是會標示衝堂
+  const conflictIds = findConflictIds(state.allCourses);
   const canDrag = state.user.role === 'admin'; // 只有管理員可以拖曳
-  const days = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(state.weekStart, offset));
-  const today = toIsoDate(new Date());
-  $('weekLabel').textContent = `${toIsoDate(days[0])} ～ ${toIsoDate(days[6])}`;
+  const weekdays = calendarWeekdays();
+  const today = ((new Date().getDay() + 6) % 7) + 1; // 今天是星期幾（1～7），標示出來
 
   $('calendarHead').innerHTML = `
     <tr>
       <th class="period">節次＼星期</th>
-      ${days.map((d) => `
-        <th class="${toIsoDate(d) === today ? 'today' : ''}">
-          ${toIsoDate(d).slice(5)}（${WEEKDAYS[d.getDay()]}）
-        </th>`).join('')}
+      ${weekdays.map((w) => `<th class="${w === today ? 'today' : ''}">星期${WEEKDAY_NAMES[w]}</th>`).join('')}
     </tr>`;
 
   $('calendarBody').innerHTML = PERIODS.map((p, periodIndex) => `
     <tr>
       <th class="period">${p.code}<small>${p.start}–${p.end}</small></th>
-      ${days.map((d) => {
-        const inCell = visible.filter((c) => c.course_date === toIsoDate(d)
+      ${weekdays.map((w) => {
+        const inCell = visible.filter((c) => c.weekday === w
           && hhmm(c.start_time) < p.end && p.start < hhmm(c.end_time));
         const chips = inCell.map((c) =>
           courseChip(c, conflictIds.has(c.course_id), canDrag ? periodIndex : null)).join('');
-        // 每一格記住自己的日期和節次，放下課程時用來計算新的位置
-        return `<td data-date="${toIsoDate(d)}" data-period="${periodIndex}">${chips}</td>`;
+        // 每一格記住自己的星期和節次，放下課程時用來計算新的位置
+        return `<td data-weekday="${w}" data-period="${periodIndex}">${chips}</td>`;
       }).join('')}
     </tr>`).join('');
+
+  // 時間另訂的課沒有固定時段，放在週課表下方
+  const tbaCourses = visible.filter(isTba);
+  $('tbaList').innerHTML = tbaCourses.map((c) => courseChip(c)).join('');
+  $('tbaEmpty').hidden = tbaCourses.length > 0;
 }
 
 // ---------- 拖曳（管理員） ----------
 
-// 把課程移到 newDate 的 dropPeriod 那一格；節數不變
-async function moveCourse({ course, offset }, newDate, dropPeriod) {
-  const first = findPeriod(course.start_time, 'start');
-  const last = findPeriod(course.end_time, 'end');
-  if (first < 0 || last < 0) {
+// 把課程移到星期 newWeekday 的 dropPeriod 那一格；節數不變
+async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
+  const range = periodRange(course);
+  if (!range) {
     showMessage('這堂課的時間沒有對齊節次，請用「編輯」修改', true);
     return;
   }
   // 例如抓著 b～d 的第 2 節（offset = 1）放到 e，新的開始節次就是 d
   const newFirst = dropPeriod - offset;
-  const newLast = newFirst + (last - first);
+  const newLast = newFirst + (range.last - range.first);
   if (newFirst < 0 || newLast >= PERIODS.length) {
     showMessage(`超出可排課的節次範圍（${PERIODS[0].code}～${PERIODS[PERIODS.length - 1].code}）`, true);
     return;
   }
-  if (newDate === course.course_date && newFirst === first) return; // 放回原位，不用更新
+  if (newWeekday === course.weekday && newFirst === range.first) return; // 放回原位，不用更新
 
   try {
     await api(`/api/courses/${course.course_id}/schedule`, {
       method: 'PATCH',
       body: JSON.stringify({
-        course_date: newDate,
+        weekday: newWeekday,
         start_time: PERIODS[newFirst].start,
         end_time: PERIODS[newLast].end,
       }),
     });
     if (state.editingId === course.course_id) resetForm(); // 表單裡的舊資料已經過時
     await refreshAll();
-    const codes = newFirst === newLast
-      ? PERIODS[newFirst].code
-      : `${PERIODS[newFirst].code}–${PERIODS[newLast].code}`;
-    showMessage(`已將「${course.course_name}」移到 ${formatDate(newDate)} ${codes} 節`);
+    showMessage(`已將「${course.course_name}」移到星期${WEEKDAY_NAMES[newWeekday]} ${codesText(newFirst, newLast)} 節`);
   } catch (error) {
     showMessage(error.message, true);
   }
 }
 
 function readForm() {
+  const tba = $('weekday').value === 'tba';
   return {
     course_name: $('courseName').value.trim(),
-    course_date: $('courseDate').value,
-    start_time: PERIODS[$('startPeriod').value].start,
-    end_time: PERIODS[$('endPeriod').value].end,
+    department: $('department').value.trim(),
+    credits: Number($('credits').value),
+    weekday: tba ? null : Number($('weekday').value),
+    start_time: tba ? null : PERIODS[$('startPeriod').value].start,
+    end_time: tba ? null : PERIODS[$('endPeriod').value].end,
     space_id: $('space').value ? Number($('space').value) : null,
     teacher_id: $('teacher').value ? Number($('teacher').value) : null, // 老師身分時後端會忽略
     notes: $('notes').value.trim() || null,
@@ -375,12 +394,16 @@ function readForm() {
 function startEdit(course) {
   state.editingId = course.course_id;
   $('courseName').value = course.course_name;
-  $('courseDate').value = course.course_date;
-  const first = findPeriod(course.start_time, 'start');
-  const last = findPeriod(course.end_time, 'end');
-  $('startPeriod').value = first >= 0 ? String(first) : '';
-  $('endPeriod').value = last >= 0 ? String(last) : '';
-  if (first < 0 || last < 0) showMessage('這堂課的時間沒有對齊節次，請重新選擇開始與結束節次', true);
+  $('department').value = course.department;
+  $('credits').value = course.credits;
+  $('weekday').value = isTba(course) ? 'tba' : String(course.weekday);
+  updatePeriodFields();
+  if (!isTba(course)) {
+    const range = periodRange(course);
+    $('startPeriod').value = range ? String(range.first) : '';
+    $('endPeriod').value = range ? String(range.last) : '';
+    if (!range) showMessage('這堂課的時間沒有對齊節次，請重新選擇開始與結束節次', true);
+  }
   $('space').value = course.space_id ?? '';
   $('teacher').value = course.teacher_id ?? '';
   $('notes').value = course.notes ?? '';
@@ -394,6 +417,8 @@ function startEdit(course) {
 function resetForm() {
   state.editingId = null;
   $('courseForm').reset();
+  $('department').value = defaultDepartment();
+  updatePeriodFields();
   $('formTitle').textContent = '新增課程';
   $('submitButton').textContent = '新增課程';
   $('cancelButton').hidden = true;
@@ -401,7 +426,8 @@ function resetForm() {
 
 async function saveCourse(event) {
   event.preventDefault();
-  if (Number($('endPeriod').value) < Number($('startPeriod').value)) {
+  const tba = $('weekday').value === 'tba';
+  if (!tba && Number($('endPeriod').value) < Number($('startPeriod').value)) {
     showMessage('結束節次不能早於開始節次', true);
     return;
   }
@@ -433,17 +459,15 @@ async function deleteCourse(course) {
 
 
 $('courseForm').addEventListener('submit', saveCourse);
-$('prevWeek').addEventListener('click', () => changeWeek(-7));
-$('thisWeek').addEventListener('click', () => changeWeek(0));
-$('nextWeek').addEventListener('click', () => changeWeek(7));
+$('weekday').addEventListener('change', updatePeriodFields);
 $('filterSpace').addEventListener('change', renderCalendar);
 $('filterTeacher').addEventListener('change', renderCalendar);
 
-// 週曆拖曳：事件綁在 calendarBody 上，週曆重畫後也不用重新綁定
+// 週課表拖曳：事件綁在 calendarBody 上，週課表重畫後也不用重新綁定
 $('calendarBody').addEventListener('dragstart', (event) => {
   const chip = event.target.closest('.chip.draggable');
   if (!chip) return;
-  const course = state.weekCourses.find((c) => c.course_id === Number(chip.dataset.courseId));
+  const course = state.allCourses.find((c) => c.course_id === Number(chip.dataset.courseId));
   if (!course) return;
   // offset：抓的這一格是這堂課的第幾節（從 0 開始）
   state.dragInfo = { course, offset: Number(chip.dataset.period) - findPeriod(course.start_time, 'start') };
@@ -470,7 +494,7 @@ $('calendarBody').addEventListener('drop', (event) => {
   const info = state.dragInfo;
   state.dragInfo = null;
   cell.classList.remove('drop-target');
-  moveCourse(info, cell.dataset.date, Number(cell.dataset.period));
+  moveCourse(info, Number(cell.dataset.weekday), Number(cell.dataset.period));
 });
 
 $('calendarBody').addEventListener('dragend', () => {
@@ -499,12 +523,12 @@ $('courseRows').addEventListener('click', (event) => {
 
 
 (async function init() {
-  fillPeriodOptions();
-  state.weekStart = mondayOf(new Date());
+  fillScheduleOptions();
   try {
     await loadCurrentUser();
     renderLayout();
-    // 管理員的表單和所有人的週曆篩選都需要教室、老師名單
+    resetForm(); // 老師的開課系所預設帶入自己的系所
+    // 管理員的表單和所有人的週課表篩選都需要教室、老師名單
     await Promise.all([loadSpaceOptions(), loadTeacherOptions()]);
     await refreshAll();
   } catch (error) {

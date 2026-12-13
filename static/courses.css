@@ -72,7 +72,8 @@ button.danger:hover { background: #b03f48; }
 table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 10px 8px; border-bottom: 1px solid #eee; text-align: left; vertical-align: middle; }
 th { background: #fcfbfb; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
-td:nth-child(1), td:nth-child(2) { white-space: nowrap; } /* 日期、時間不換行 */
+td:nth-child(1) { white-space: nowrap; } /* 上課時間不換行 */
+#courseRows td:nth-child(3), #courseRows td:nth-child(5) { white-space: nowrap; } /* 開課系所、授課老師不換行 */
 tr.editing td { background: #f2fbfb; }
 .row-actions { white-space: nowrap; }
 .row-actions button { padding: 5px 12px; font-size: 13px; }
@@ -98,6 +99,12 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .chip:last-child { margin-bottom: 0; }
 .chip strong, .chip span { display: block; }
 .chip span { opacity: .85; }
+
+/* 時間未定：時間另訂的課排成一列方塊 */
+.tba { margin-top: 16px; }
+.tba h3 { margin: 0 0 8px; color: var(--ink); font-size: 15px; font-weight: 600; }
+.tba-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.tba-list .chip { width: 160px; margin-bottom: 0; }
 
 /* ---------- 衝堂 ---------- */
 .chip.conflict { background: var(--danger); box-shadow: 0 0 0 2px #f6c1c6; }
