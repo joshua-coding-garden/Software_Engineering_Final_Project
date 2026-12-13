@@ -121,13 +121,29 @@ def list_teachers(_: dict = Depends(get_current_user)):
 
 
 @router.get("/courses")
-def list_courses(mine: bool = False, user: dict = Depends(get_current_user)):
-    """列出課程。mine=true 時只列出自己的課程（老師的「我的課程」清單）。"""
-    sql = COURSE_SELECT
+def list_courses(mine: bool = False,
+                 start: Optional[date] = None,
+                 end: Optional[date] = None,
+                 user: dict = Depends(get_current_user)):
+    """列出課程。
+    mine=true：只列出自己的課程（老師的「我的課程」清單）
+    start、end：只列出這段日期內的課程（週曆用）
+    """
+    conditions = []
     params = []
     if mine:
-        sql += " WHERE c.teacher_id = %s"
+        conditions.append("c.teacher_id = %s")
         params.append(user["user_id"])
+    if start:
+        conditions.append("c.course_date >= %s")
+        params.append(start)
+    if end:
+        conditions.append("c.course_date <= %s")
+        params.append(end)
+
+    sql = COURSE_SELECT
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
     sql += " ORDER BY c.course_date, c.start_time"
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(sql, params)
