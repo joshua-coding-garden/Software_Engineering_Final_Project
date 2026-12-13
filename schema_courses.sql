@@ -1,7 +1,8 @@
 -- 課程排課：每門課是「每週固定時段」（星期幾＋開始、結束時間），整學期每週重複。
 -- 時間另訂的課（例如專題），星期、開始、結束時間三個欄位都是 NULL。
 --
--- 這個檔案可以重複執行。從舊版（一筆課程是「某一天」的 course_date）升級時，
+-- 這個檔案可以重複執行；舊資料庫再執行一次，會補上課號、領域類別、開課審核欄位。
+-- 從舊版（一筆課程是「某一天」的 course_date）升級時，
 -- 要先在 pgAdmin 執行：DROP TABLE IF EXISTS course_enrollments, courses;
 -- 再執行這個檔案。
 -- 示範課程和學生選課放在專案根目錄的 seed_demo.sql（和借用紀錄共用同一份示範資料）。
@@ -27,6 +28,25 @@ CREATE TABLE IF NOT EXISTS courses (
     )
 );
 
+-- 課號、領域類別、開課審核（舊資料庫升級也適用）：
+--   course_code：課程編號，可以不填；有填就不能重複
+--   category：領域類別，必修／選修／通識／體育
+--   status：pending = 老師申請開課、等待管理員審核，approved = 已核准，rejected = 退回
+--   已經有的課程一律是 approved；只有 approved 的課會占用教室、讓學生選
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS course_code VARCHAR(20);
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS category VARCHAR(10) NOT NULL DEFAULT '選修';
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS status VARCHAR(10) NOT NULL DEFAULT 'approved';
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS review_comment TEXT;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+ALTER TABLE courses DROP CONSTRAINT IF EXISTS courses_category_check;
+ALTER TABLE courses ADD CONSTRAINT courses_category_check
+    CHECK (category IN ('必修', '選修', '通識', '體育'));
+ALTER TABLE courses DROP CONSTRAINT IF EXISTS courses_status_check;
+ALTER TABLE courses ADD CONSTRAINT courses_status_check
+    CHECK (status IN ('pending', 'approved', 'rejected'));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_courses_code ON courses (course_code);
+CREATE INDEX IF NOT EXISTS idx_courses_status ON courses (status);
+
 CREATE INDEX IF NOT EXISTS idx_courses_weekday_time ON courses (weekday, start_time);
 CREATE INDEX IF NOT EXISTS idx_courses_teacher ON courses (teacher_id);
 CREATE INDEX IF NOT EXISTS idx_courses_space ON courses (space_id);
@@ -38,6 +58,10 @@ COMMENT ON COLUMN courses.credits IS '學分數';
 COMMENT ON COLUMN courses.teacher_id IS '授課老師；NULL 表示尚未指派';
 COMMENT ON COLUMN courses.weekday IS '每週星期幾上課：1 = 星期一 … 7 = 星期日；NULL 表示時間另訂';
 COMMENT ON COLUMN courses.space_id IS '希望使用的教室，關聯 spaces 表';
+COMMENT ON COLUMN courses.course_code IS '課程編號（課號），例如 IM3021；可以不填，有填就不能重複';
+COMMENT ON COLUMN courses.category IS '領域類別：必修、選修、通識、體育';
+COMMENT ON COLUMN courses.status IS '開課審核：pending=審核中，approved=已核准，rejected=退回';
+COMMENT ON COLUMN courses.review_comment IS '管理員的審核意見';
 
 
 -- 學生的選課紀錄（我的課表）：學生或課程被刪除時，紀錄會一起刪除
