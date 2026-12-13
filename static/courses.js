@@ -180,7 +180,7 @@ function renderCourses() {
   $('courseRows').innerHTML = state.courses.map((c) => `
     <tr class="${c.course_id === state.editingId ? 'editing' : ''}">
       <td>${formatDate(c.course_date)}</td>
-      <td>${hhmm(c.start_time)}–${hhmm(c.end_time)}</td>
+      <td>${periodLabel(c)}</td>
       <td>${esc(c.course_name)}</td>
       <td>${c.teacher_name ? esc(c.teacher_name) : '<span class="muted">尚未指派</span>'}</td>
       <td>${c.room_code ? esc(`${c.room_code} ${c.room_name}`) : '<span class="muted">未指定</span>'}</td>
