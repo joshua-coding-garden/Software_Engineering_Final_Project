@@ -33,8 +33,8 @@
           <label class="wide">課程名稱<input id="courseName" required maxlength="120" placeholder="例如：軟體工程"></label>
           <label>日期<input id="courseDate" type="date" required></label>
           <label>希望教室<select id="space"></select></label>
-          <label>開始時間<input id="startTime" type="time" step="600" required></label>
-          <label>結束時間<input id="endTime" type="time" step="600" required></label>
+          <label>開始節次<select id="startPeriod" required></select></label>
+          <label>結束節次<select id="endPeriod" required></select></label>
           <label id="teacherField">授課老師<select id="teacher"></select></label>
           <label class="full">備註<input id="notes" maxlength="500" placeholder="選填"></label>
           <div class="form-actions">
@@ -55,7 +55,7 @@
           <table>
             <thead>
               <tr>
-                <th>日期</th><th>時間</th><th>課程名稱</th><th>授課老師</th>
+                <th>日期</th><th>節次（時間）</th><th>課程名稱</th><th>授課老師</th>
                 <th>教室</th><th>備註</th><th id="actionsHead">操作</th>
               </tr>
             </thead>

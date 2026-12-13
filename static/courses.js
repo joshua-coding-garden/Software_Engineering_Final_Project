@@ -199,8 +199,8 @@ function readForm() {
   return {
     course_name: $('courseName').value.trim(),
     course_date: $('courseDate').value,
-    start_time: $('startTime').value,
-    end_time: $('endTime').value,
+    start_time: PERIODS[$('startPeriod').value].start,
+    end_time: PERIODS[$('endPeriod').value].end,
     space_id: $('space').value ? Number($('space').value) : null,
     teacher_id: $('teacher').value ? Number($('teacher').value) : null, // 老師身分時後端會忽略
     notes: $('notes').value.trim() || null,
@@ -211,8 +211,11 @@ function startEdit(course) {
   state.editingId = course.course_id;
   $('courseName').value = course.course_name;
   $('courseDate').value = course.course_date;
-  $('startTime').value = hhmm(course.start_time);
-  $('endTime').value = hhmm(course.end_time);
+    const first = findPeriod(course.start_time, 'start');
+  const last = findPeriod(course.end_time, 'end');
+  $('startPeriod').value = first >= 0 ? String(first) : '';
+  $('endPeriod').value = last >= 0 ? String(last) : '';
+  if (first < 0 || last < 0) showMessage('這堂課的時間沒有對齊節次，請重新選擇開始與結束節次', true);
   $('space').value = course.space_id ?? '';
   $('teacher').value = course.teacher_id ?? '';
   $('notes').value = course.notes ?? '';
@@ -233,6 +236,10 @@ function resetForm() {
 
 async function saveCourse(event) {
   event.preventDefault();
+  if (Number($('endPeriod').value) < Number($('startPeriod').value)) {
+    showMessage('結束節次不能早於開始節次', true);
+    return;
+  }
   const editingId = state.editingId;
   try {
     await api(editingId ? `/api/courses/${editingId}` : '/api/courses', {
@@ -286,6 +293,7 @@ $('courseRows').addEventListener('click', (event) => {
 
 
 (async function init() {
+  fillPeriodOptions();
   try {
     await Promise.all([loadUserOptions(), loadSpaceOptions()]);
     await switchUser(state.userId);
