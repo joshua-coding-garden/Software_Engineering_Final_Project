@@ -7,21 +7,8 @@
 }
 body {background:var(--background);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.55;color:var(--ink);}
 :focus-visible {outline-color:var(--teal);}
-.ncnu-topbar {background:var(--navy);color:white;}
-.ncnu-top-inner,.ncnu-nav,.ncnu-crumb,.content {width:min(1380px,calc(100% - 40px));margin-inline:auto;}
-.ncnu-top-inner {min-height:88px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;}
-.ncnu-brand {display:flex;align-items:center;gap:16px;color:white;font-family:serif;font-weight:750;letter-spacing:.04em;font-size:23px;line-height:1.45;}
-.ncnu-brand img {width:54px;height:54px;object-fit:contain;border-radius:50%;background:white;padding:3px;flex-shrink:0;}
-.ncnu-brand small {display:block;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;font-size:12px;font-weight:400;letter-spacing:.02em;}
-.ncnu-account {display:flex;align-items:center;gap:16px;flex-shrink:0;}
-.ncnu-user {text-align:right;line-height:1.5;}
-.ncnu-user strong,.ncnu-user small {display:block;}
-.ncnu-user small {color:#e2e5eb;font-size:11px;}
-.ncnu-switch {background:var(--teal);color:var(--ink);border-radius:7px;padding:9px 16px;font-weight:650;}
-.ncnu-switch:hover {background:#a6e0df;}
-/* 切換到其他模組（空間查詢、課程排課）的文字連結 */
-.ncnu-link {color:#fff;text-decoration:none;font-size:14px;}
-.ncnu-link:hover {color:#a6e0df;}
+/* 最上面的頁首改用全站共用的 /static/site-header.css */
+.ncnu-nav,.ncnu-crumb,.content {width:min(1380px,calc(100% - 40px));margin-inline:auto;}
 .ncnu-nav-band {background:white;border-bottom:1px solid var(--line);}
 .ncnu-nav {display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;}
 .ncnu-nav a {display:flex;align-items:center;gap:9px;padding:12px 18px;border-bottom:3px solid transparent;color:var(--ink);font-weight:600;}
@@ -95,5 +82,5 @@ th,td {border-color:var(--line);}
 .admin-review .ar-start {background:var(--primary);}
 .admin-review .ar-actions .ar-start small,.admin-review .ar-actions .ar-approve small {color:white;}
 .week-scroll,.table-wrapper {max-width:100%;overflow-x:auto;}
-@media(max-width:900px){.ncnu-top-inner{flex-wrap:wrap;gap:10px}.ncnu-account{margin-left:auto}.ncnu-nav a{padding:10px 12px}.content{padding:0 0 20px}}
-@media(max-width:640px){.ncnu-top-inner,.ncnu-nav,.ncnu-crumb,.content{width:calc(100% - 28px)}.ncnu-brand{font-size:18px;gap:10px;white-space:normal}.ncnu-brand img{width:44px;height:44px}.ncnu-brand small{font-size:11px}.ncnu-account{flex-wrap:wrap;gap:10px;flex-shrink:1}.ncnu-switch{font-size:13px;padding:7px 12px}.ncnu-nav a{padding:9px 10px;font-size:12px}.ncnu-nav a small{font-size:9px}.page-heading{padding:5px 0 15px}.page-heading h1{font-size:22px}.ncnu-user{text-align:left}.panel-heading{padding:14px}.form-card{padding:14px}}
+@media(max-width:900px){.ncnu-nav a{padding:10px 12px}.content{padding:0 0 20px}}
+@media(max-width:640px){.ncnu-nav,.ncnu-crumb,.content{width:calc(100% - 28px)}.ncnu-nav a{padding:9px 10px;font-size:12px}.ncnu-nav a small{font-size:9px}.page-heading{padding:5px 0 15px}.page-heading h1{font-size:22px}.panel-heading{padding:14px}.form-card{padding:14px}}

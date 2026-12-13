@@ -173,6 +173,9 @@
 
     <link rel="stylesheet" href="{{ request.url_for('reservations_static', path='css/ncnu-theme.css') }}">
 
+    {# 全站共用頁首的樣式（和空間查詢、課程排課同一份） #}
+    <link rel="stylesheet" href="/static/site-header.css">
+
     <script defer
             src="{{ request.url_for('reservations_static', path='js/app.js') }}">
     </script>
@@ -180,30 +183,9 @@
 
 <body>
 
-    <header class="ncnu-topbar">
-        <div class="ncnu-top-inner">
-            <a class="ncnu-brand" href="{{ '/reservations/admin/' if is_admin_page else '/reservations/' }}">
-                <img src="{{ request.url_for('reservations_static', path='ncnu-seal.png') }}" alt="國立暨南國際大學校徽">
-                <span>國立暨南國際大學<small>{{ '管理學院借用審核管理系統' if is_admin_page else '管理學院空間與物品預約借用系統' }}</small></span>
-            </a>
-            <div class="ncnu-account">
-                <a class="ncnu-link" href="/">空間查詢</a>
-                <a class="ncnu-link" href="/courses">課程排課</a>
-                {% if is_admin_page or user.role == '行政人員' %}
-                {# 空間管理只有管理員看得到（審核頁的使用者一定是管理員） #}
-                <a class="ncnu-link" href="/admin">空間管理</a>
-                {% endif %}
-                <div class="ncnu-user"><strong>{{ user.name }}</strong><small>{{ user.department }} · {{ user.role }}</small></div>
-                {% if is_admin_page %}
-                <a class="ncnu-switch" href="/reservations/">返回申請者網站</a>
-                {% elif user.role == '行政人員' %}
-                {# 只有管理員（系辦行政人員）看得到管理員入口 #}
-                <a class="ncnu-switch" href="/reservations/admin/">管理員入口</a>
-                {% endif %}
-                <button class="ncnu-switch" type="button" onclick="fetch('/api/logout',{method:'POST'}).then(()=>location.href='/login')" style="border:0;cursor:pointer;font:inherit;">登出</button>
-            </div>
-        </div>
-    </header>
+    {# 全站共用頁首：連結、帳號名稱、切換帳號和登出都由 /static/site-header.js 產生 #}
+    <header id="siteHeader" class="site-header"></header>
+    <script src="/static/site-header.js"></script>
     <div class="ncnu-nav-band">
         <nav class="ncnu-nav" aria-label="主要導覽">
             {% if is_admin_page %}

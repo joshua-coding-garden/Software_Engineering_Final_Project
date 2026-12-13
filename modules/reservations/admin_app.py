@@ -34,11 +34,6 @@ templates = Jinja2Templates(
 
 CSRF_TOKEN = secrets.token_urlsafe(32)
 
-
-def display_user(user):
-    """頁首顯示目前登入的管理員（角色顯示為中文）。"""
-    return {**user, "role": "管理員"}
-
 CLEANUP_DATE_FIELDS = {
     "booking": "r.reserve_date",
     "created": "r.created_at::date",
@@ -194,7 +189,7 @@ def admin_dashboard(
         request=request,
         name="admin_review.html",
         context={
-            "user": display_user(user),
+            "user": user,
             "records": records,
             "counts": counts,
             "page_title": "管理員審核",
@@ -466,7 +461,7 @@ def cleanup_page(
         request=request,
         name="admin_cleanup.html",
         context={
-            "user": display_user(user),
+            "user": user,
             "records": records,
             "date_type": date_type,
             "start_date": start_date,
