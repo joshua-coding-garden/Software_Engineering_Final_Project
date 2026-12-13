@@ -143,3 +143,9 @@ table.calendar { min-width: 900px; table-layout: fixed; }
   color: #a8323d;
   font-size: 12px;
 }
+
+/* ---------- 拖曳（管理員） ---------- */
+.drag-hint { margin: -4px 0 10px; font-size: 13px; }
+.chip.draggable { cursor: grab; }
+.chip.dragging { opacity: .4; }
+.calendar td.drop-target { background: #e8f6f6; outline: 2px dashed var(--teal); outline-offset: -2px; }
