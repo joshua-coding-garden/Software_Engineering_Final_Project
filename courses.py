@@ -30,6 +30,13 @@ class CourseInput(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=500)
 
 
+class ScheduleInput(BaseModel):
+    """拖曳課程時只會改日期和時間"""
+    course_date: date
+    start_time: time
+    end_time: time
+
+
 
 def db_connection():
     database_url = os.getenv("DATABASE_URL")
@@ -223,6 +230,23 @@ def update_course(course_id: int, course: CourseInput,
                WHERE course_id = %s""",
             (course.course_name, teacher_id, course.course_date, course.start_time,
              course.end_time, course.space_id, course.notes, course_id),
+        )
+        return fetch_course(cursor, course_id)
+
+
+@router.patch("/courses/{course_id}/schedule")
+def move_course(course_id: int, schedule: ScheduleInput,
+                _: dict = Depends(require_admin_user)):
+    """拖曳課程：只修改日期和時間（限管理員）。"""
+    if schedule.end_time <= schedule.start_time:
+        raise HTTPException(status_code=422, detail="結束時間必須晚於開始時間")
+    with db_connection() as connection, connection.cursor() as cursor:
+        fetch_course(cursor, course_id)  # 確認課程存在，不存在會回 404
+        cursor.execute(
+            """UPDATE courses SET course_date = %s, start_time = %s, end_time = %s,
+                      updated_at = NOW()
+               WHERE course_id = %s""",
+            (schedule.course_date, schedule.start_time, schedule.end_time, course_id),
         )
         return fetch_course(cursor, course_id)
 
