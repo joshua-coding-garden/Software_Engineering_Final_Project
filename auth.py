@@ -1,4 +1,5 @@
 """全組共用登入：三個模組都用這裡的登入、登出與權限檢查。"""
+import logging
 import os
 import secrets
 from datetime import timedelta
@@ -11,6 +12,7 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api", tags=["共用登入"])
+logger = logging.getLogger(__name__)
 
 SESSION_COOKIE = "session_token"
 SESSION_HOURS = 8  # 登入後 8 小時內有效
@@ -20,7 +22,7 @@ USER_COLUMNS = "u.id, u.username, u.name, u.role, u.department, u.email, u.phone
 
 
 class LoginInput(BaseModel):
-    username: str = Field(min_length=1, max_length=50)
+    username: str = Field(min_length=1, max_length=150)  # 帳號或註冊信箱
     password: str = Field(min_length=1, max_length=100)
 
 
@@ -44,7 +46,8 @@ def find_session_user(request: Request) -> Optional[dict]:
             f"""SELECT {USER_COLUMNS}
                 FROM user_sessions s
                 JOIN users u ON u.id = s.user_id
-                WHERE s.token = %s AND s.expires_at > NOW() AND u.is_active""",
+                WHERE s.token = %s AND s.expires_at > NOW()
+                  AND u.is_active AND u.status = 'approved'""",
             (token,),
         )
         return cursor.fetchone()
@@ -90,20 +93,40 @@ def read_me(user: dict = Depends(get_current_user)):
     return user
 
 
+LOGIN_BLOCKED = {
+    "pending": "帳號還在審核中，管理員核准後才能登入",
+    "rejected": "註冊申請沒有通過，請洽系辦",
+}
+
+
 @router.post("/login")
 def login(data: LoginInput, response: Response):
+    account = data.username.strip()
     with db_connection() as connection, connection.cursor() as cursor:
+        # 帳號欄可以填帳號，也可以填註冊用的信箱（學生的帳號是學號）
         cursor.execute(
-            f"SELECT {USER_COLUMNS}, u.password FROM users u "
-            "WHERE u.username = %s AND u.is_active",
-            (data.username,),
+            f"SELECT {USER_COLUMNS}, u.password, u.status, u.is_active FROM users u "
+            "WHERE u.username = %s OR LOWER(u.email) = LOWER(%s) "
+            "ORDER BY u.username = %s DESC LIMIT 1",
+            (account, account, account),
         )
         user = cursor.fetchone()
         # 密碼依會議決議以明碼儲存；用 compare_digest 比對，避免從回應時間猜出密碼
         if user is None or not secrets.compare_digest(
             user.pop("password").encode("utf-8"), data.password.encode("utf-8")
         ):
+            logger.warning("登入失敗：帳號或密碼錯誤 account=%r", account)
             raise HTTPException(status_code=401, detail="帳號或密碼錯誤")
+
+        # 密碼正確才告訴對方帳號狀態，避免別人用來試探帳號
+        status = user.pop("status")
+        is_active = user.pop("is_active")
+        if not is_active:
+            logger.warning("登入失敗：帳號已停用 user_id=%s", user["id"])
+            raise HTTPException(status_code=403, detail="帳號已停用，請洽系辦")
+        if status in LOGIN_BLOCKED:
+            logger.warning("登入失敗：帳號狀態 %s user_id=%s", status, user["id"])
+            raise HTTPException(status_code=403, detail=LOGIN_BLOCKED[status])
 
         token = secrets.token_urlsafe(32)
         cursor.execute(
@@ -113,6 +136,7 @@ def login(data: LoginInput, response: Response):
         )
         cursor.execute("DELETE FROM user_sessions WHERE expires_at <= NOW()")  # 順便清掉過期的
 
+    logger.info("登入成功 user_id=%s username=%s role=%s", user["id"], user["username"], user["role"])
     # httponly：JavaScript 讀不到 token；samesite=lax：其他網站送來的表單不會帶上 cookie
     response.set_cookie(
         SESSION_COOKIE, token,
@@ -126,5 +150,8 @@ def logout(request: Request, response: Response):
     token = request.cookies.get(SESSION_COOKIE)
     if token:
         with db_connection() as connection, connection.cursor() as cursor:
-            cursor.execute("DELETE FROM user_sessions WHERE token = %s", (token,))
+            cursor.execute("DELETE FROM user_sessions WHERE token = %s RETURNING user_id", (token,))
+            row = cursor.fetchone()
+        if row is not None:
+            logger.info("登出 user_id=%s", row["user_id"])
     response.delete_cookie(SESSION_COOKIE, path="/")

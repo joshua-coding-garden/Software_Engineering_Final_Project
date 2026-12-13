@@ -1,6 +1,6 @@
 // 全站共用頁首（樣式在 /static/site-header.css）
 // 用法：頁面放 <header id="siteHeader" class="site-header"></header>，後面接著載入這個檔案。
-// 會自己呼叫 /api/me，依登入身分顯示連結；管理員多看到「空間管理」「借用審核」。
+// 會自己呼叫 /api/me，依登入身分顯示連結；管理員多看到「空間管理」「借用審核」「帳號管理」。
 (() => {
   const ROLE_NAMES = { admin: '管理員', teacher: '老師', student: '學生' };
   const LINKS = [
@@ -9,6 +9,7 @@
     { key: 'courses', href: '/courses', text: '課程排課', subtitle: '管理學院課程排課系統' },
     { key: 'spaceAdmin', href: '/admin', text: '空間管理', subtitle: '管理學院空間管理系統', adminOnly: true },
     { key: 'review', href: '/reservations/admin/', text: '借用審核', subtitle: '管理學院借用審核管理系統', adminOnly: true },
+    { key: 'users', href: '/admin/users', text: '帳號管理', subtitle: '管理學院帳號管理系統', adminOnly: true },
   ];
   const DEFAULT_SUBTITLE = '管理學院空間與課程管理系統';
 
@@ -22,6 +23,7 @@
     if (path.startsWith('/reservations/admin')) return 'review';
     if (path.startsWith('/reservations')) return 'reservations';
     if (path.startsWith('/courses')) return 'courses';
+    if (path.startsWith('/admin/users')) return 'users';
     if (path.startsWith('/admin')) return 'spaceAdmin';
     if (path === '/') return 'spaces';
     return null;

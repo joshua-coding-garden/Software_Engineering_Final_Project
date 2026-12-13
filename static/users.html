@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>帳號管理｜暨南大學管理學院</title>
+  <link rel="icon" href="/static/ncnu-seal.png">
+  <link rel="stylesheet" href="/static/site-header.css">
+  <link rel="stylesheet" href="/static/users.css">
+</head>
+<body>
+  <header id="siteHeader" class="site-header"></header>
+  <script src="/static/site-header.js"></script>
+
+  <main>
+    <p id="message" class="message" role="status" hidden></p>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>等待審核的註冊</h2>
+        <span id="pendingCount" class="muted"></span>
+      </div>
+      <div id="pendingList"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>所有帳號</h2>
+        <span id="userCount" class="muted"></span>
+      </div>
+      <div class="filter-bar">
+        <label>關鍵字<input id="qUser" type="search" maxlength="60" placeholder="帳號、姓名、信箱或學號"></label>
+        <label>身分
+          <select id="qRole">
+            <option value="">全部身分</option>
+            <option value="admin">管理員</option>
+            <option value="teacher">老師</option>
+            <option value="student">學生</option>
+          </select>
+        </label>
+        <label>狀態
+          <select id="qStatus">
+            <option value="">全部狀態</option>
+            <option value="pending">審核中</option>
+            <option value="approved">已核准</option>
+            <option value="rejected">未通過</option>
+            <option value="disabled">已停用</option>
+          </select>
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>帳號</th><th>姓名</th><th>身分</th><th>系所</th><th>電子郵件</th><th>學號</th><th>狀態</th><th></th></tr>
+          </thead>
+          <tbody id="userRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>老師邀請碼</h2>
+        <span class="muted">老師註冊時輸入，每組只能用一次</span>
+      </div>
+      <form id="inviteForm" class="filter-bar invite-form">
+        <label>備註<input id="inviteNote" maxlength="100" placeholder="例如：給新進的張老師"></label>
+        <label>有效天數<input id="inviteDays" type="number" min="1" max="90" step="1" value="14" required></label>
+        <button type="submit">產生邀請碼</button>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>邀請碼</th><th>備註</th><th>狀態</th><th>到期時間</th><th>使用者</th><th>產生時間</th><th></th></tr>
+          </thead>
+          <tbody id="inviteRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>系統日誌</h2>
+        <button type="button" class="secondary" id="reloadLogs">重新整理</button>
+      </div>
+      <p class="muted log-hint">最近 200 筆，最新的在最上面：登入、註冊、帳號修改、空間管理等操作都會記錄（不記錄密碼）。完整檔案在專案的 logs/app.log。</p>
+      <pre id="logBox" class="log-box"></pre>
+    </section>
+  </main>
+
+  <dialog id="editDialog" class="edit-dialog" aria-labelledby="editTitle">
+    <form id="editForm" novalidate>
+      <h2 id="editTitle">編輯帳號 <span id="editUsername"></span></h2>
+      <div class="edit-grid">
+        <label>姓名<input id="editName" maxlength="100"></label>
+        <label>身分
+          <select id="editRole">
+            <option value="student">學生</option>
+            <option value="teacher">老師</option>
+            <option value="admin">管理員</option>
+          </select>
+        </label>
+        <label>系所<input id="editDepartment" maxlength="100"></label>
+        <label>學號<input id="editStudentId" maxlength="20" placeholder="學生才需要"></label>
+        <label>電子郵件<input id="editEmail" maxlength="150"></label>
+        <label>聯絡電話<input id="editPhone" maxlength="30"></label>
+        <label>審核狀態
+          <select id="editStatus">
+            <option value="pending">審核中</option>
+            <option value="approved">已核准</option>
+            <option value="rejected">未通過</option>
+          </select>
+        </label>
+        <label>帳號
+          <select id="editActive">
+            <option value="true">啟用</option>
+            <option value="false">停用（不能登入）</option>
+          </select>
+        </label>
+        <label class="full">重設密碼<input id="editPassword" maxlength="100" autocomplete="off" placeholder="留空表示不修改"></label>
+      </div>
+      <p id="editSelfNote" class="muted" hidden>這是你自己的帳號：不能變更自己的身分、審核狀態，也不能停用自己。</p>
+      <p id="editError" class="message error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" id="editCancel">取消</button>
+        <button type="submit" id="editSave">儲存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/users.js"></script>
+</body>
+</html>

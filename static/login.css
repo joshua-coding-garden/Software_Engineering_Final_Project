@@ -55,3 +55,43 @@ main { width: min(1200px, calc(100% - 40px)); margin: 48px auto; }
 .muted { margin: 0; color: var(--muted); font-size: 14px; }
 .message { margin: 0; padding: 10px 14px; border-radius: 6px; }
 .message.error { background: #fdecee; color: #a8323d; }
+.switch-link { text-align: center; }
+.switch-link a { color: var(--teal-dark); font-weight: 600; }
+
+
+/* 註冊頁 */
+.register-card { max-width: 520px; }
+.role-switch { display: flex; gap: 18px; margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; }
+.role-switch legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+.role-switch label { display: flex; align-items: center; gap: 6px; font-size: 15px; cursor: pointer; }
+.hint { color: var(--muted); font-size: 12px; }
+.hint.ok { color: #1f7a4d; font-weight: 600; }
+.button-link {
+  display: block;
+  padding: 10px;
+  border-radius: 7px;
+  background: var(--teal-dark);
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* 註冊的二次確認視窗 */
+.confirm-dialog {
+  width: min(440px, calc(100% - 32px));
+  padding: 24px 26px;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 18px 50px rgba(39, 50, 71, .25);
+  color: var(--ink);
+}
+.confirm-dialog::backdrop { background: rgba(39, 50, 71, .45); }
+.confirm-dialog h2 { margin: 0 0 6px; color: var(--teal-dark); font-size: 20px; }
+.confirm-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 16px 0 20px; }
+.confirm-list dt { color: var(--muted); }
+.confirm-list dd { margin: 0; font-weight: 600; word-break: break-all; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.dialog-actions button { padding: 9px 18px; border: 0; border-radius: 7px; background: var(--teal-dark); color: #fff; font-weight: 600; cursor: pointer; }
+.dialog-actions button.secondary { background: #eef0f3; color: var(--ink); }
+.dialog-actions button:disabled { opacity: .6; cursor: wait; }

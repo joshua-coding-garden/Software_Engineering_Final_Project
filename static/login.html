@@ -17,13 +17,14 @@
       <h1>登入</h1>
       <p class="muted">空間查詢、借用預約、課程排課共用同一組帳號。</p>
       <p id="message" class="message error" role="alert" hidden></p>
-      <label>帳號
-        <input id="username" autocomplete="username" maxlength="50" required autofocus>
+      <label>帳號（學生是學號，也可以填註冊的信箱）
+        <input id="username" autocomplete="username" maxlength="150" required autofocus>
       </label>
       <label>密碼
         <input id="password" type="password" autocomplete="current-password" maxlength="100" required>
       </label>
       <button id="loginButton" type="submit">登入</button>
+      <p class="muted switch-link">還沒有帳號？<a href="/register">註冊</a></p>
     </form>
   </main>
 

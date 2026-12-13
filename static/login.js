@@ -13,6 +13,13 @@ function showError(text) {
   $('message').hidden = false;
 }
 
+// 從註冊完成頁過來時（?username=），先幫忙填好帳號
+const presetUsername = new URLSearchParams(location.search).get('username');
+if (presetUsername) {
+  $('username').value = presetUsername;
+  $('password').focus();
+}
+
 
 $('loginForm').addEventListener('submit', async (event) => {
   event.preventDefault();

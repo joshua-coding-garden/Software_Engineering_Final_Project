@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 from typing import Optional
@@ -9,8 +10,10 @@ from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
+from logging_config import setup_logging
+from accounts import router as accounts_router
 from courses import router as courses_router
-from auth import require_admin, router as auth_router
+from auth import require_admin, require_admin_page, router as auth_router
 from modules.reservations.admin_app import router as reservations_admin_router
 from modules.reservations.controller import router as reservations_router
 
@@ -18,6 +21,8 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 RESERVATIONS_DIR = BASE_DIR / "modules" / "reservations"
 load_dotenv(BASE_DIR / ".env")
+setup_logging()
+logger = logging.getLogger(__name__)
 DATABASE_URL = os.getenv("DATABASE_URL")
 SPACE_TYPES = {"研討室", "會議室", "會議廳", "一般教室", "階梯教室", "研究室", "辦公室", "系辦"}
 FLOORS = {"B1", "1F", "2F", "3F", "4F", "5F"}
@@ -29,6 +34,7 @@ app.mount("/reservations/static", StaticFiles(directory=RESERVATIONS_DIR / "stat
           name="reservations_static")
 app.include_router(courses_router)
 app.include_router(auth_router)
+app.include_router(accounts_router)
 app.include_router(reservations_admin_router)  # /reservations/admin/...（要放在申請者路由前面）
 app.include_router(reservations_router)        # /reservations/...
 
@@ -84,6 +90,17 @@ def courses_page():
 @app.get("/login")
 def login_page():
     return FileResponse(STATIC_DIR / "login.html")
+
+
+@app.get("/register")
+def register_page():
+    return FileResponse(STATIC_DIR / "register.html")
+
+
+@app.get("/admin/users")
+def users_page(_: dict = Depends(require_admin_page)):
+    return FileResponse(STATIC_DIR / "users.html")
+
 
 @app.get("/api/spaces")
 def list_spaces(
@@ -153,20 +170,22 @@ def get_space(space_id: int):
 
 
 @app.post("/api/admin/spaces", status_code=201)
-def create_space(space: SpaceInput, _: dict = Depends(require_admin)):
+def create_space(space: SpaceInput, user: dict = Depends(require_admin)):
     validate_space(space)
     try:
         with db_connection() as connection, connection.cursor() as cursor:
             cursor.execute("""INSERT INTO spaces (room_code, room_name, space_type, floor_code,
                 capacity, management_unit, is_bookable, notes) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
                 RETURNING space_id""", tuple(space.model_dump().values()))
-            return {"space_id": cursor.fetchone()["space_id"]}
+            space_id = cursor.fetchone()["space_id"]
     except psycopg.errors.UniqueViolation as error:
         raise HTTPException(status_code=409, detail="空間編號已存在") from error
+    logger.info("管理員 user_id=%s 新增空間 space_id=%s room_code=%r", user["id"], space_id, space.room_code)
+    return {"space_id": space_id}
 
 
 @app.put("/api/admin/spaces/{space_id}")
-def update_space(space_id: int, space: SpaceInput, _: dict = Depends(require_admin)):
+def update_space(space_id: int, space: SpaceInput, user: dict = Depends(require_admin)):
     validate_space(space)
     try:
         with db_connection() as connection, connection.cursor() as cursor:
@@ -176,14 +195,16 @@ def update_space(space_id: int, space: SpaceInput, _: dict = Depends(require_adm
                 (*space.model_dump().values(), space_id))
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail="找不到這個空間")
-            return {"space_id": space_id}
     except psycopg.errors.UniqueViolation as error:
         raise HTTPException(status_code=409, detail="空間編號已存在") from error
+    logger.info("管理員 user_id=%s 修改空間 space_id=%s room_code=%r", user["id"], space_id, space.room_code)
+    return {"space_id": space_id}
 
 
 @app.delete("/api/admin/spaces/{space_id}", status_code=204)
-def delete_space(space_id: int, _: dict = Depends(require_admin)):
+def delete_space(space_id: int, user: dict = Depends(require_admin)):
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute("DELETE FROM spaces WHERE space_id=%s", (space_id,))
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="找不到這個空間")
+    logger.info("管理員 user_id=%s 刪除空間 space_id=%s", user["id"], space_id)

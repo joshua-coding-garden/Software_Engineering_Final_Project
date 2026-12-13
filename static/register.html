@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>註冊｜暨南大學管理學院</title>
+  <link rel="icon" href="/static/ncnu-seal.png">
+  <link rel="stylesheet" href="/static/site-header.css">
+  <link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+  <header id="siteHeader" class="site-header"></header>
+  <script src="/static/site-header.js"></script>
+
+  <main>
+    <form id="registerForm" class="login-card register-card" novalidate>
+      <h1>註冊帳號</h1>
+      <p class="muted">學生用學校信箱註冊，送出後等系辦核准；老師請輸入系辦給的邀請碼，註冊後就能登入。</p>
+      <p id="message" class="message error" role="alert" hidden></p>
+
+      <fieldset class="role-switch">
+        <legend>身分</legend>
+        <label><input type="radio" name="role" value="student" checked> 學生</label>
+        <label><input type="radio" name="role" value="teacher"> 老師</label>
+      </fieldset>
+
+      <label data-role="teacher" hidden>邀請碼
+        <input id="inviteCode" maxlength="20" autocomplete="off" placeholder="系辦提供的 8 碼邀請碼">
+      </label>
+      <label data-role="teacher" hidden>帳號
+        <input id="username" maxlength="50" autocomplete="username" placeholder="3～50 個英文字母、數字或 _ . -">
+      </label>
+      <label>電子郵件
+        <input id="email" type="email" maxlength="150" autocomplete="email">
+        <small id="emailHint" class="hint"></small>
+      </label>
+      <label>姓名
+        <input id="name" maxlength="100" autocomplete="name">
+        <small class="hint" data-role="student">請填中文全名</small>
+      </label>
+      <label>系所
+        <input id="department" maxlength="100" list="departmentOptions" placeholder="例如：資訊管理學系">
+      </label>
+      <datalist id="departmentOptions">
+        <option value="資訊管理學系">
+        <option value="財務金融學系">
+        <option value="國際企業學系">
+        <option value="經濟學系">
+        <option value="觀光休閒與餐旅管理學系">
+        <option value="管理學院">
+      </datalist>
+      <label>聯絡電話（選填）
+        <input id="phone" maxlength="30" autocomplete="tel">
+      </label>
+      <label>密碼
+        <input id="password" type="password" maxlength="100" autocomplete="new-password" placeholder="至少 6 個字元">
+      </label>
+      <label>再輸入一次密碼
+        <input id="password2" type="password" maxlength="100" autocomplete="new-password">
+      </label>
+      <button id="nextButton" type="submit">下一步：確認資料</button>
+      <p class="muted switch-link">已經有帳號了？<a href="/login">登入</a></p>
+    </form>
+
+    <section id="doneCard" class="login-card register-card" hidden>
+      <h1>註冊完成</h1>
+      <p id="doneText"></p>
+      <a id="loginLink" class="button-link" href="/login">前往登入</a>
+    </section>
+  </main>
+
+  <!-- 二次確認：學號、姓名送出後要請系辦才能更正 -->
+  <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">請再確認一次</h2>
+    <p class="muted">學號和姓名送出後不能自己修改，有錯要請系辦更正。</p>
+    <dl id="confirmList" class="confirm-list"></dl>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" id="backButton">返回修改</button>
+      <button type="button" id="confirmButton">確認送出</button>
+    </div>
+  </dialog>
+
+  <script src="/static/register.js"></script>
+</body>
+</html>
