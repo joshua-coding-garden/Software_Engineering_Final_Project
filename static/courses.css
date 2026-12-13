@@ -86,8 +86,9 @@ tr.editing td { background: #f2fbfb; }
 
 
 /* ---------- 查詢列 ---------- */
-.search-bar { display: grid; grid-template-columns: 2fr repeat(4, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
-.search-bar label { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: #6b7280; font-size: 13px; }
+.search-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.search-bar label { flex: 1 1 130px; display: flex; flex-direction: column; gap: 4px; min-width: 0; color: #6b7280; font-size: 13px; }
+.search-bar label.keyword { flex: 2 1 220px; }
 .search-bar input, .search-bar select {
   width: 100%;
   min-width: 0;
@@ -99,9 +100,6 @@ tr.editing td { background: #f2fbfb; }
   color: var(--ink);
 }
 .search-bar button { height: 38px; white-space: nowrap; }
-@media (max-width: 800px) {
-  .search-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 /* ---------- 週曆 ---------- */
 .calendar-wrap { overflow-x: auto; }

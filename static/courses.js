@@ -153,9 +153,11 @@ function fillScheduleOptions() {
     '<option value="tba">時間另訂</option>';
 }
 
-// 領域類別的選項
+// 領域類別的選項（表單、查詢列）
 function fillCategoryOptions() {
-  $('category').innerHTML = CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('');
+  const categories = CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('');
+  $('category').innerHTML = categories;
+  $('qCategory').innerHTML = '<option value="">全部類別</option>' + categories;
 }
 
 // 選「時間另訂」時不用選節次
@@ -243,11 +245,15 @@ function renderLayout() {
 // 這門課是否符合查詢列的條件
 function matchesQuery(c) {
   const keyword = $('qKeyword').value.trim().toLowerCase();
+  const category = $('qCategory').value;
   const department = $('qDepartment').value;
   const weekday = $('qWeekday').value;
   const teacher = $('filterTeacher').value;
   const space = $('filterSpace').value;
-  return (!keyword || c.course_name.toLowerCase().includes(keyword))
+  // 關鍵字比對課程名稱和課號（不分大小寫）
+  return (!keyword || c.course_name.toLowerCase().includes(keyword)
+      || (c.course_code ?? '').toLowerCase().includes(keyword))
+    && (!category || c.category === category)
     && (!department || c.department === department)
     && (!weekday || (weekday === 'tba' ? isTba(c) : c.weekday === Number(weekday)))
     && (!teacher || (teacher === 'none' ? c.teacher_id === null : String(c.teacher_id) === teacher))
@@ -264,7 +270,7 @@ function renderAll() {
 }
 
 function clearSearch() {
-  ['qKeyword', 'qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace'].forEach((id) => {
+  ['qKeyword', 'qCategory', 'qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace'].forEach((id) => {
     $(id).value = '';
   });
   renderAll();
@@ -664,7 +670,7 @@ $('weekday').addEventListener('change', updatePeriodFields);
 
 // 查詢列：一邊輸入一邊篩選
 $('qKeyword').addEventListener('input', renderAll);
-['qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace'].forEach((id) => {
+['qCategory', 'qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace'].forEach((id) => {
   $(id).addEventListener('change', renderAll);
 });
 $('clearSearch').addEventListener('click', clearSearch);
