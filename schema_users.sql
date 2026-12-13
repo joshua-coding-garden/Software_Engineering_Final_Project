@@ -16,6 +16,18 @@ COMMENT ON COLUMN users.role IS 'admin=系辦行政人員（管理員），teach
 COMMENT ON COLUMN users.password IS '依會議決議以明碼儲存';
 
 
+CREATE TABLE IF NOT EXISTS user_sessions (
+    token VARCHAR(64) PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions (user_id);
+
+COMMENT ON TABLE user_sessions IS '登入狀態：瀏覽器 cookie 存 token，對應到登入的使用者';
+
+
 INSERT INTO users (username, password, name, role, department, email) VALUES
     ('admin',    'admin123',   '系辦管理員', 'admin',   '管理學院系辦', 'admin@example.com'),
     ('wang',     'teacher123', '王大明老師', 'teacher', '資訊管理學系', 'wang@example.com'),
