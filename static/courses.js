@@ -22,6 +22,7 @@ const state = {
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
   weekStart: null,  // 週曆目前顯示那一週的星期一
   weekCourses: [],  // 週曆上這一週的所有課程
+  dragInfo: null,   // 拖曳中的課程 { course, offset }；offset = 抓的是這堂課的第幾節
 };
 
 const $ = (id) => document.getElementById(id);
@@ -190,6 +191,7 @@ function renderLayout() {
   $('studentHint').hidden = canEdit;
   $('teacherField').hidden = user.role !== 'admin';
   $('conflictCard').hidden = user.role !== 'admin';
+  $('dragHint').hidden = user.role !== 'admin';
   $('listTitle').textContent = user.role === 'teacher' ? '我的課程' : '所有課程';
 }
 
@@ -289,9 +291,12 @@ function findConflictIds(courses) {
 }
 
 // 課程方塊：課程名稱、老師、教室；衝堂的課程顯示成紅色
-function courseChip(c, isConflict = false) {
+// dragPeriod 不是 null 時（管理員），方塊可以拖曳，並記住它在第幾節那一格
+function courseChip(c, isConflict = false, dragPeriod = null) {
+  const draggable = dragPeriod !== null;
   return `
-    <div class="chip${isConflict ? ' conflict' : ''}">
+    <div class="chip${isConflict ? ' conflict' : ''}${draggable ? ' draggable' : ''}"
+      ${draggable ? `draggable="true" data-course-id="${c.course_id}" data-period="${dragPeriod}"` : ''}>
       <strong>${esc(c.course_name)}</strong>
       <span>${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}</span>
       <span>${c.room_code ? esc(c.room_code) : '未指定教室'}</span>
@@ -314,6 +319,7 @@ function renderCalendar() {
   const visible = filteredWeekCourses(); // 套用教室、老師篩選
   // 用「這週全部課程」判斷衝堂，就算對方被篩選掉，這堂課還是會標示衝堂
   const conflictIds = findConflictIds(state.weekCourses);
+  const canDrag = state.user.role === 'admin'; // 只有管理員可以拖曳
   const days = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(state.weekStart, offset));
   const today = toIsoDate(new Date());
   $('weekLabel').textContent = `${toIsoDate(days[0])} ～ ${toIsoDate(days[6])}`;
@@ -327,15 +333,57 @@ function renderCalendar() {
         </th>`).join('')}
     </tr>`;
 
-  $('calendarBody').innerHTML = PERIODS.map((p) => `
+  $('calendarBody').innerHTML = PERIODS.map((p, periodIndex) => `
     <tr>
       <th class="period">${p.code}<small>${p.start}–${p.end}</small></th>
       ${days.map((d) => {
         const inCell = visible.filter((c) => c.course_date === toIsoDate(d)
           && hhmm(c.start_time) < p.end && p.start < hhmm(c.end_time));
-        return `<td>${inCell.map((c) => courseChip(c, conflictIds.has(c.course_id))).join('')}</td>`;
+        const chips = inCell.map((c) =>
+          courseChip(c, conflictIds.has(c.course_id), canDrag ? periodIndex : null)).join('');
+        // 每一格記住自己的日期和節次，放下課程時用來計算新的位置
+        return `<td data-date="${toIsoDate(d)}" data-period="${periodIndex}">${chips}</td>`;
       }).join('')}
     </tr>`).join('');
+}
+
+// ---------- 拖曳（管理員） ----------
+
+// 把課程移到 newDate 的 dropPeriod 那一格；節數不變
+async function moveCourse({ course, offset }, newDate, dropPeriod) {
+  const first = findPeriod(course.start_time, 'start');
+  const last = findPeriod(course.end_time, 'end');
+  if (first < 0 || last < 0) {
+    showMessage('這堂課的時間沒有對齊節次，請用「編輯」修改', true);
+    return;
+  }
+  // 例如抓著 b～d 的第 2 節（offset = 1）放到 e，新的開始節次就是 d
+  const newFirst = dropPeriod - offset;
+  const newLast = newFirst + (last - first);
+  if (newFirst < 0 || newLast >= PERIODS.length) {
+    showMessage(`超出可排課的節次範圍（${PERIODS[0].code}～${PERIODS[PERIODS.length - 1].code}）`, true);
+    return;
+  }
+  if (newDate === course.course_date && newFirst === first) return; // 放回原位，不用更新
+
+  try {
+    await api(`/api/courses/${course.course_id}/schedule`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        course_date: newDate,
+        start_time: PERIODS[newFirst].start,
+        end_time: PERIODS[newLast].end,
+      }),
+    });
+    if (state.editingId === course.course_id) resetForm(); // 表單裡的舊資料已經過時
+    await refreshAll();
+    const codes = newFirst === newLast
+      ? PERIODS[newFirst].code
+      : `${PERIODS[newFirst].code}–${PERIODS[newLast].code}`;
+    showMessage(`已將「${course.course_name}」移到 ${formatDate(newDate)} ${codes} 節`);
+  } catch (error) {
+    showMessage(error.message, true);
+  }
 }
 
 function readForm() {
@@ -421,6 +469,47 @@ $('thisWeek').addEventListener('click', () => changeWeek(0));
 $('nextWeek').addEventListener('click', () => changeWeek(7));
 $('filterSpace').addEventListener('change', renderCalendar);
 $('filterTeacher').addEventListener('change', renderCalendar);
+
+// 週曆拖曳：事件綁在 calendarBody 上，週曆重畫後也不用重新綁定
+$('calendarBody').addEventListener('dragstart', (event) => {
+  const chip = event.target.closest('.chip.draggable');
+  if (!chip) return;
+  const course = state.weekCourses.find((c) => c.course_id === Number(chip.dataset.courseId));
+  if (!course) return;
+  // offset：抓的這一格是這堂課的第幾節（從 0 開始）
+  state.dragInfo = { course, offset: Number(chip.dataset.period) - findPeriod(course.start_time, 'start') };
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', String(course.course_id));
+  chip.classList.add('dragging');
+});
+
+$('calendarBody').addEventListener('dragover', (event) => {
+  const cell = event.target.closest('td');
+  if (!state.dragInfo || !cell) return;
+  event.preventDefault(); // 允許放下
+  event.dataTransfer.dropEffect = 'move';
+  document.querySelectorAll('.drop-target').forEach((el) => {
+    if (el !== cell) el.classList.remove('drop-target');
+  });
+  cell.classList.add('drop-target');
+});
+
+$('calendarBody').addEventListener('drop', (event) => {
+  const cell = event.target.closest('td');
+  if (!state.dragInfo || !cell) return;
+  event.preventDefault();
+  const info = state.dragInfo;
+  state.dragInfo = null;
+  cell.classList.remove('drop-target');
+  moveCourse(info, cell.dataset.date, Number(cell.dataset.period));
+});
+
+$('calendarBody').addEventListener('dragend', () => {
+  state.dragInfo = null;
+  document.querySelectorAll('.dragging, .drop-target').forEach((el) => {
+    el.classList.remove('dragging', 'drop-target');
+  });
+});
 
 $('cancelButton').addEventListener('click', () => {
   resetForm();
