@@ -113,3 +113,21 @@ tr.editing td { background: #f2fbfb; }
   .top-inner { flex-wrap: wrap; padding: 10px 0; }
   #courseForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* ---------- 週曆 ---------- */
+.calendar-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.calendar-toolbar label { display: flex; align-items: center; gap: 6px; color: #6b7280; font-size: 13px; }
+.calendar-toolbar select { height: 36px; padding: 0 8px; border: 1px solid #d8d1d3; border-radius: 5px; background: #fff; color: var(--ink); }
+.calendar-wrap { overflow-x: auto; }
+table.calendar { min-width: 900px; table-layout: fixed; }
+.calendar th, .calendar td { border: 1px solid #eee; vertical-align: top; }
+.calendar thead th { text-align: center; }
+.calendar thead th.today { background: #e8f6f6; color: var(--teal-dark); }
+.calendar th.period { width: 92px; text-align: center; vertical-align: middle; color: var(--ink); }
+.calendar th.period small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.calendar td { height: 56px; padding: 4px; white-space: normal; }
+.chip { margin-bottom: 4px; padding: 4px 6px; border-radius: 5px; background: var(--navy); color: #fff; font-size: 12px; line-height: 1.35; }
+.chip:last-child { margin-bottom: 0; }
+.chip strong, .chip span { display: block; }
+.chip span { opacity: .85; }
