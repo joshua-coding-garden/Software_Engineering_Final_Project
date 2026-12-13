@@ -456,7 +456,7 @@
 
         </div>
 
-        <a href="/admin/cleanup"
+        <a href="/reservations/admin/cleanup"
            class="ar-cleanup-btn">
 
             {{ icon('trash') }}
@@ -795,7 +795,7 @@
                         {% if record.status == '已申請' %}
 
                         <form
-                            action="/admin/{{ record.id }}/review"
+                            action="/reservations/admin/{{ record.id }}/review"
                             method="POST">
 
                             <input
@@ -830,7 +830,7 @@
                         {% elif record.status == '審核中' %}
 
                         <form
-                            action="/admin/{{ record.id }}/review"
+                            action="/reservations/admin/{{ record.id }}/review"
                             method="POST">
 
                             <input
@@ -927,7 +927,7 @@
                         </div>
 
                         {% if record.status != '已歸還' %}
-                        <form action="/admin/{{ record.id }}/review" method="POST"
+                        <form action="/reservations/admin/{{ record.id }}/review" method="POST"
                               data-confirm="{{ 'borrow' if record.status == '審核通過' else 'return' }}">
     <input type="hidden" name="action"
            value="{{ 'borrow' if record.status == '審核通過' else 'return' }}">

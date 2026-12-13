@@ -157,7 +157,7 @@
 {% endmacro %}
 
 
-{% set is_admin_page = request.url.path.startswith('/admin/') or request.url.path == '/admin' %}
+{% set is_admin_page = request.url.path.startswith('/reservations/admin') %}
 
 <!DOCTYPE html>
 <html lang="zh-Hant">
@@ -182,7 +182,7 @@
 
     <header class="ncnu-topbar">
         <div class="ncnu-top-inner">
-            <a class="ncnu-brand" href="{{ '/admin/' if is_admin_page else '/reservations/' }}">
+            <a class="ncnu-brand" href="{{ '/reservations/admin/' if is_admin_page else '/reservations/' }}">
                 <img src="{{ request.url_for('reservations_static', path='ncnu-seal.png') }}" alt="國立暨南國際大學校徽">
                 <span>國立暨南國際大學<small>{{ '管理學院借用審核管理系統' if is_admin_page else '管理學院空間與物品預約借用系統' }}</small></span>
             </a>
@@ -190,14 +190,9 @@
                 <div class="ncnu-user"><strong>{{ user.name }}</strong><small>{{ user.department }} · {{ user.role }}</small></div>
                 {% if is_admin_page %}
                 <a class="ncnu-switch" href="/reservations/">返回申請者網站</a>
-                {% if request.url.path != '/admin/login' and csrf_token is defined %}
-                <form method="post" action="/admin/logout" style="margin:0;">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="ncnu-switch" type="submit" style="border:0;cursor:pointer;font:inherit;">登出</button>
-                </form>
-                {% endif %}
+                <button class="ncnu-switch" type="button" onclick="fetch('/api/logout',{method:'POST'}).then(()=>location.href='/login')" style="border:0;cursor:pointer;font:inherit;">登出</button>
                 {% else %}
-                <a class="ncnu-switch" href="/admin/">管理員入口</a>
+                <a class="ncnu-switch" href="/reservations/admin/">管理員入口</a>
                 {% if request.state.applicant_logout_csrf is defined %}
                 <form method="post" action="/reservations/logout" style="margin:0;">
                     <input type="hidden" name="csrf_token" value="{{ request.state.applicant_logout_csrf }}">
@@ -212,8 +207,8 @@
     <div class="ncnu-nav-band">
         <nav class="ncnu-nav" aria-label="主要導覽">
             {% if is_admin_page %}
-            <a href="/admin/" class="{{ 'active' if request.url.path in ['/admin/', '/admin'] else '' }}">{{ icon('dashboard') }}{{ bi('借用審核管理', 'Review Management') }}</a>
-            <a href="/admin/cleanup" class="{{ 'active' if request.url.path == '/admin/cleanup' else '' }}">{{ icon('trash') }}{{ bi('批次刪除紀錄', 'Batch Delete') }}</a>
+            <a href="/reservations/admin/" class="{{ 'active' if request.url.path == '/reservations/admin/' else '' }}">{{ icon('dashboard') }}{{ bi('借用審核管理', 'Review Management') }}</a>
+            <a href="/reservations/admin/cleanup" class="{{ 'active' if request.url.path == '/reservations/admin/cleanup' else '' }}">{{ icon('trash') }}{{ bi('批次刪除紀錄', 'Batch Delete') }}</a>
             {% else %}
             <a href="/reservations/" class="{{ 'active' if request.url.path == '/reservations/' else '' }}">{{ icon('dashboard') }}{{ bi('帳戶借用管理', 'Dashboard') }}</a>
             <a href="/reservations/new" class="{{ 'active' if request.url.path == '/reservations/new' else '' }}">{{ icon('plus') }}{{ bi('新增借用申請', 'New Reservation') }}</a>

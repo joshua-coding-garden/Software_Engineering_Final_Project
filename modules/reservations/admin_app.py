@@ -4,42 +4,28 @@ from pathlib import Path
 from datetime import date
 
 from fastapi import (
-    FastAPI,
+    APIRouter,
+    Depends,
     Request,
     HTTPException,
     Form
 )
 
 from fastapi.responses import RedirectResponse
-from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from auth import require_admin_page
 from .db import get_connection
-from fastapi import Depends
-from .admin_auth import require_admin, router as auth_router
 
 
 BASE_DIR = Path(__file__).resolve().parent
 
-app = FastAPI(
-    title="校園借用管理員系統",
-    docs_url=None,
-    redoc_url=None,
-    openapi_url=None
-)
-
-app.add_middleware(
-    TrustedHostMiddleware,
-    allowed_hosts=["127.0.0.1", "localhost"]
-)
-
-app.mount(
-    "/reservations/static",
-    StaticFiles(
-        directory=str(BASE_DIR / "static")
-    ),
-    name="reservations_static"
+# 借用審核管理（限管理員）：由 main.py 掛載，網址為 /reservations/admin/...
+# 登入改用全組共用登入（auth.py），不再有模組自己的管理員帳密
+router = APIRouter(
+    prefix="/reservations/admin",
+    tags=["借用審核管理"],
+    dependencies=[Depends(require_admin_page)]
 )
 
 templates = Jinja2Templates(
@@ -48,13 +34,10 @@ templates = Jinja2Templates(
 
 CSRF_TOKEN = secrets.token_urlsafe(32)
 
-ADMIN_USER = {
-    "name": "系統管理員",
-    "role": "管理員",
-    "department": "借用審核管理",
-    "email": "",
-    "phone": ""
-}
+
+def display_user(user):
+    """頁首顯示目前登入的管理員（角色顯示為中文）。"""
+    return {**user, "role": "管理員"}
 
 CLEANUP_DATE_FIELDS = {
     "booking": "r.reserve_date",
@@ -173,19 +156,11 @@ def get_review_records():
             return cur.fetchall()
 
 
-@app.get("/")
-def home():
-
-    return RedirectResponse(
-        url="/admin/",
-        status_code=303
-    )
-
-
-@app.get("/admin/", dependencies=[Depends(require_admin)])
+@router.get("/")
 def admin_dashboard(
     request: Request,
-    notice: str = ""
+    notice: str = "",
+    user: dict = Depends(require_admin_page)
 ):
 
     records = get_review_records()
@@ -219,7 +194,7 @@ def admin_dashboard(
         request=request,
         name="admin_review.html",
         context={
-            "user": ADMIN_USER,
+            "user": display_user(user),
             "records": records,
             "counts": counts,
             "page_title": "管理員審核",
@@ -234,7 +209,7 @@ def admin_dashboard(
     return response
 
 
-@app.post("/admin/{reservation_id}/review", dependencies=[Depends(require_admin)])
+@router.post("/{reservation_id}/review")
 def review_reservation(
     reservation_id: int,
     action: str = Form(...),
@@ -362,7 +337,7 @@ def review_reservation(
 
 
     return RedirectResponse(
-        url=f"/admin/?notice={notice}",
+        url=f"/reservations/admin/?notice={notice}",
         status_code=303
     )
 
@@ -460,7 +435,7 @@ def get_cleanup_records(
             return cur.fetchall()
 
 
-@app.get("/admin/cleanup", dependencies=[Depends(require_admin)])
+@router.get("/cleanup")
 def cleanup_page(
     request: Request,
     date_type: str = "booking",
@@ -468,7 +443,8 @@ def cleanup_page(
     end_date: date | None = None,
     status: str = "退件",
     deleted: int | None = None,
-    requested: int | None = None
+    requested: int | None = None,
+    user: dict = Depends(require_admin_page)
 ):
 
     records = []
@@ -490,7 +466,7 @@ def cleanup_page(
         request=request,
         name="admin_cleanup.html",
         context={
-            "user": ADMIN_USER,
+            "user": display_user(user),
             "records": records,
             "date_type": date_type,
             "start_date": start_date,
@@ -510,7 +486,7 @@ def cleanup_page(
     return response
 
 
-@app.post("/admin/cleanup", dependencies=[Depends(require_admin)])
+@router.post("/cleanup")
 def cleanup_delete(
     date_type: str = Form(...),
     start_date: date = Form(...),
@@ -578,21 +554,8 @@ def cleanup_delete(
 
     return RedirectResponse(
         url=(
-            f"/admin/cleanup?deleted={deleted_count}"
+            f"/reservations/admin/cleanup?deleted={deleted_count}"
             f"&requested={len(ids)}"
         ),
         status_code=303
     )
-
-
-@app.get("/reservations/")
-@app.get("/reservations/{path:path}")
-def back_to_user_site(request: Request):
-
-    return RedirectResponse(
-        url="http://127.0.0.1:8000"
-            + request.url.path,
-        status_code=303
-    )
-
-app.include_router(auth_router)
