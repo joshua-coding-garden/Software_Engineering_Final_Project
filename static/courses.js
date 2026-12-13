@@ -14,6 +14,8 @@ const PERIODS = [
   { code: 'g', start: '15:30', end: '16:20' },
 ];
 
+const CATEGORIES = ['必修', '選修', '通識', '體育'];
+
 const state = {
   user: null,       // 目前登入的使用者 { id, username, name, role, department, ... }
   allCourses: [],   // 所有課程（查詢、週課表、找課都從這裡篩選）
@@ -149,6 +151,11 @@ function fillScheduleOptions() {
     '<option value="tba">時間另訂</option>';
   $('qWeekday').innerHTML = '<option value="">全部星期</option>' + weekdays +
     '<option value="tba">時間另訂</option>';
+}
+
+// 領域類別的選項
+function fillCategoryOptions() {
+  $('category').innerHTML = CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('');
 }
 
 // 選「時間另訂」時不用選節次
@@ -296,6 +303,7 @@ function renderCourses() {
       <td>${scheduleLabel(c)}</td>
       <td>${codeText(c)}</td>
       <td>${esc(c.course_name)}</td>
+      <td>${esc(c.category)}</td>
       <td>${esc(c.department)}</td>
       <td>${c.credits}</td>
       <td>${c.teacher_name ? esc(c.teacher_name) : '<span class="muted">尚未指派</span>'}</td>
@@ -470,7 +478,7 @@ function renderPicker() {
     return `
       <div class="pick-item" data-course-id="${c.course_id}">
         <div class="pick-info">
-          <strong>${esc(c.course_name)}</strong>
+          <strong>${esc(c.course_name)} <span class="category-tag">${esc(c.category)}</span></strong>
           <span class="muted">${shortSchedule(c)}・${c.credits} 學分</span>
           <span class="muted">${c.course_code ? `${esc(c.course_code)}・` : ''}${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}・${esc(c.department)}</span>
         </div>
@@ -566,6 +574,7 @@ function readForm() {
   return {
     course_code: $('courseCode').value.trim() || null, // 後端會轉成大寫
     course_name: $('courseName').value.trim(),
+    category: $('category').value,
     department: $('department').value.trim(),
     credits: Number($('credits').value),
     weekday: tba ? null : Number($('weekday').value),
@@ -581,6 +590,7 @@ function startEdit(course) {
   state.editingId = course.course_id;
   $('courseName').value = course.course_name;
   $('courseCode').value = course.course_code ?? '';
+  $('category').value = course.category;
   $('department').value = course.department;
   $('credits').value = course.credits;
   $('weekday').value = isTba(course) ? 'tba' : String(course.weekday);
@@ -604,6 +614,7 @@ function startEdit(course) {
 function resetForm() {
   state.editingId = null;
   $('courseForm').reset();
+  $('category').value = '選修';
   $('department').value = defaultDepartment();
   updatePeriodFields();
   $('formTitle').textContent = '新增課程';
@@ -740,6 +751,7 @@ $('courseRows').addEventListener('click', (event) => {
 
 (async function init() {
   fillScheduleOptions();
+  fillCategoryOptions();
   try {
     await loadCurrentUser();
     renderLayout();

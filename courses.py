@@ -1,6 +1,6 @@
 import re
 from datetime import time
-from typing import Optional
+from typing import Literal, Optional
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api", tags=["課程排課"])
 # 每門課是「每週固定時段」：weekday 1 = 星期一 … 7 = 星期日；
 # 時間另訂的課 weekday、start_time、end_time 都是 None
 COURSE_SELECT = """
-    SELECT c.course_id, c.course_code, c.course_name, c.department, c.credits,
+    SELECT c.course_id, c.course_code, c.course_name, c.category, c.department, c.credits,
            c.weekday, c.start_time, c.end_time,
            c.teacher_id, u.name AS teacher_name,
            c.space_id, s.room_code, s.room_name, c.notes
@@ -32,6 +32,7 @@ COURSE_CODE = re.compile(r"[A-Z0-9-]{2,20}")
 class CourseInput(BaseModel):
     course_code: Optional[str] = Field(default=None, max_length=20)  # 選填；有填就不能和別門課重複
     course_name: str = Field(min_length=1, max_length=120)
+    category: Literal["必修", "選修", "通識", "體育"] = "選修"
     department: str = Field(min_length=1, max_length=60)
     credits: int = Field(ge=0, le=12)
     weekday: Optional[int] = Field(default=None, ge=1, le=7)  # None = 時間另訂
@@ -106,6 +107,7 @@ def prepare_course(cursor, course: CourseInput, user: dict) -> dict:
     return {
         "course_code": normalize_code(course.course_code),
         "course_name": course.course_name,
+        "category": course.category,
         "department": course.department,
         "credits": course.credits,
         "teacher_id": teacher_id,
@@ -213,10 +215,10 @@ def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_a
         with db_connection() as connection, connection.cursor() as cursor:
             values = prepare_course(cursor, course, user)
             cursor.execute(
-                """INSERT INTO courses (course_code, course_name, department, credits,
+                """INSERT INTO courses (course_code, course_name, category, department, credits,
                                         teacher_id, weekday, start_time, end_time, space_id,
                                         notes)
-                   VALUES (%(course_code)s, %(course_name)s, %(department)s,
+                   VALUES (%(course_code)s, %(course_name)s, %(category)s, %(department)s,
                            %(credits)s, %(teacher_id)s, %(weekday)s, %(start_time)s,
                            %(end_time)s, %(space_id)s, %(notes)s)
                    RETURNING course_id""",
@@ -239,7 +241,7 @@ def update_course(course_id: int, course: CourseInput,
             cursor.execute(
                 """UPDATE courses
                    SET course_code = %(course_code)s, course_name = %(course_name)s,
-                       department = %(department)s,
+                       category = %(category)s, department = %(department)s,
                        credits = %(credits)s, teacher_id = %(teacher_id)s,
                        weekday = %(weekday)s, start_time = %(start_time)s,
                        end_time = %(end_time)s, space_id = %(space_id)s, notes = %(notes)s,

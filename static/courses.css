@@ -73,7 +73,9 @@ table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14p
 th, td { padding: 10px 8px; border-bottom: 1px solid #eee; text-align: left; vertical-align: middle; }
 th { background: #fcfbfb; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 td:nth-child(1) { white-space: nowrap; } /* 上課時間不換行 */
-#courseRows td:nth-child(2), #courseRows td:nth-child(4), #courseRows td:nth-child(6) { white-space: nowrap; } /* 課號、開課系所、授課老師不換行 */
+/* 課號、類別、開課系所、授課老師不換行 */
+#courseRows td:nth-child(2), #courseRows td:nth-child(4),
+#courseRows td:nth-child(5), #courseRows td:nth-child(7) { white-space: nowrap; }
 tr.editing td { background: #f2fbfb; }
 .row-actions { white-space: nowrap; }
 .row-actions button { padding: 5px 12px; font-size: 13px; }
@@ -181,3 +183,6 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .chip.draggable { cursor: grab; }
 .chip.dragging { opacity: .4; }
 .calendar td.drop-target { background: #e8f6f6; outline: 2px dashed var(--teal); outline-offset: -2px; }
+
+/* ---------- 領域類別 ---------- */
+.category-tag { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: #e8f6f6; color: var(--teal-dark); font-size: 11px; font-weight: 600; vertical-align: 1px; }
