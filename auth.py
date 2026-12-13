@@ -66,10 +66,11 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def require_login_page(request: Request) -> dict:
-    """網頁用的權限檢查：沒登入時，瀏覽網頁會轉到登入頁（登入後回到原頁面），送出表單則回 401。"""
+    """網頁用的權限檢查：沒登入時，瀏覽網頁會轉到登入頁（登入後回到原頁面）；
+    送出表單或呼叫網址含 /api/ 的資料介面則回 401。"""
     user = find_session_user(request)
     if user is None:
-        if request.method in ("GET", "HEAD"):
+        if request.method in ("GET", "HEAD") and "/api/" not in request.url.path:
             target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
             raise HTTPException(status_code=303, headers={"Location": f"/login?next={quote(target)}"})
         raise HTTPException(status_code=401, detail="請先登入")
