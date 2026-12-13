@@ -862,6 +862,36 @@ def test_detail_applicant_information(
     assert "0912345678" in response.text
 
 
+def test_detail_item_quantity(
+    client, reservation_record, monkeypatch
+):
+
+    monkeypatch.setattr(
+        model,
+        "get_reservations",
+        lambda user_id: [reservation_record]
+    )
+
+    monkeypatch.setattr(
+        model,
+        "get_reservation_items",
+        lambda reservation_id, user_id: [
+            {"id": 1, "item_name": "鑰匙", "total_quantity": None, "quantity": 1},
+            {"id": 2, "item_name": "筆電", "total_quantity": 4, "quantity": 3}
+        ]
+    )
+
+    response = client.get(
+        "/reservations/100/detail"
+    )
+
+    assert response.status_code == 200
+
+    assert response.text.count('class="item-amount"') == 1
+
+    assert "× 3" in response.text
+
+
 def test_legacy_applicant_information(
     client, reservation_record, monkeypatch
 ):

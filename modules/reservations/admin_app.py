@@ -99,7 +99,12 @@ def get_review_records():
 
                     (
                         SELECT STRING_AGG(
-                            i.item_name,
+                            i.item_name || CASE
+                                WHEN i.quantity IS NULL
+                                    AND ri.quantity = 1
+                                    THEN ''
+                                ELSE ' ×' || ri.quantity
+                            END,
                             '、' ORDER BY i.id
                         )
 

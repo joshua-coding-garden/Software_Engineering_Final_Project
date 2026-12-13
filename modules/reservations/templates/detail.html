@@ -246,6 +246,12 @@
 
             {{ equipment(item.item_name) }}
 
+            {% if item.total_quantity is not none or item.quantity > 1 %}
+
+            <strong class="item-amount">× {{ item.quantity }}</strong>
+
+            {% endif %}
+
         </div>
 
         {% endfor %}
