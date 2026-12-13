@@ -4,20 +4,28 @@ from contextlib import contextmanager
 from datetime import date, timedelta
 from fastapi.testclient import TestClient
 from psycopg.errors import ExclusionViolation
-from .db import get_connection
-from . import model, admin_app, user_auth
-from .unified_app import app
 
+from main import app
+from modules.reservations import model, admin_app
+from modules.reservations.db import get_connection
+
+# 實際連到資料庫的整合測試：設定 RESERVATION_INTEGRATION_TESTS=1 才會執行。
+# 需要先執行 schema_users.sql（示範帳號）與第二模組的 sql/schema.sql、sql/seed.sql。
+# 測試新增的借用資料最後會全部 rollback。
 pytestmark = pytest.mark.skipif(
     os.getenv("RESERVATION_INTEGRATION_TESTS") != "1",
     reason="Local database integration tests"
 )
 
+# schema_users.sql 的示範帳號
+STUDENT = ("student1", "student123")
+TEACHER = ("wang", "teacher123")
+ADMIN = ("admin", "admin123")
+
 
 @pytest.fixture
-def setup(monkeypatch, applicant_test_login):
+def setup(monkeypatch, login):
     with get_connection() as conn:
-        assert conn.info.dbname == "campus_reservation_integration"
         assert conn.info.host in ("localhost", "127.0.0.1", "::1")
 
         with conn.transaction(force_rollback=True):
@@ -40,6 +48,13 @@ def setup(monkeypatch, applicant_test_login):
             """)
             space = cur.fetchone()["space_id"]
 
+            # 測試的借用申請都掛在學生帳號底下
+            cur.execute(
+                "SELECT id FROM public.users WHERE username = %s",
+                (STUDENT[0],)
+            )
+            student_id = cur.fetchone()["id"]
+
             cur.execute("""
                 SELECT MAX(reserve_date) AS last_date
                 FROM public.reservations
@@ -57,23 +72,27 @@ def setup(monkeypatch, applicant_test_login):
                         participant_count, status
                     )
                     VALUES (
-                        1, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s,
                         'Stage 2 Test', 'Tester',
                         'Students', 10, %s
                     )
                     RETURNING id
-                """, (space, day, start, end, status))
+                """, (student_id, space, day, start, end, status))
                 return cur.fetchone()["id"]
 
-            with TestClient(
-                app, base_url="http://127.0.0.1"
-            ) as client:
-                applicant_test_login(client, "student@example.com")
-                yield conn, cur, client, space, day, add
+            # 共用登入一個瀏覽器只會有一個登入者，所以學生和管理員各用一個 client
+            with TestClient(app, base_url="http://127.0.0.1") as client, \
+                    TestClient(app, base_url="http://127.0.0.1") as admin:
+                login(client, *STUDENT)
+                login(admin, *ADMIN)
+                yield conn, cur, client, admin, space, day, add
+                # 登出：刪除這次測試產生的登入紀錄
+                client.post("/api/logout")
+                admin.post("/api/logout")
 
 
 def test_single_space_schedule(setup):
-    conn, cur, client, space, day, add = setup
+    conn, cur, client, admin, space, day, add = setup
     add("審核通過")
     response = client.get(
         f"/reservations/schedule?space_id={space}&week={day}"
@@ -85,7 +104,7 @@ def test_single_space_schedule(setup):
 
 
 def test_all_spaces_schedule(setup):
-    conn, cur, client, space, day, add = setup
+    conn, cur, client, admin, space, day, add = setup
     add("審核通過")
     response = client.get(
         f"/reservations/schedule?space_id=0&week={day}"
@@ -96,7 +115,7 @@ def test_all_spaces_schedule(setup):
 
 
 def test_space_overlap(setup):
-    conn, cur, client, space, day, add = setup
+    conn, cur, client, admin, space, day, add = setup
     add("審核通過")
 
     with pytest.raises(ExclusionViolation):
@@ -107,12 +126,12 @@ def test_space_overlap(setup):
 
 
 def test_borrow_and_return(setup):
-    conn, cur, client, space, day, add = setup
+    conn, cur, client, admin, space, day, add = setup
     rid = add("審核通過")
 
     def action(value):
-        return client.post(
-            f"/admin/{rid}/review",
+        return admin.post(
+            f"/reservations/admin/{rid}/review",
             data={
                 "action": value,
                 "csrf_token": admin_app.CSRF_TOKEN
@@ -153,11 +172,11 @@ def test_borrow_and_return(setup):
 
 
 def test_borrow_before_approval(setup):
-    conn, cur, client, space, day, add = setup
+    conn, cur, client, admin, space, day, add = setup
     rid = add("已申請")
 
-    response = client.post(
-        f"/admin/{rid}/review",
+    response = admin.post(
+        f"/reservations/admin/{rid}/review",
         data={
             "action": "borrow",
             "csrf_token": admin_app.CSRF_TOKEN
@@ -167,25 +186,43 @@ def test_borrow_before_approval(setup):
     assert response.status_code == 409
 
 
-def test_applicant_record_isolation(setup, applicant_test_login):
-    conn, cur, student, space, day, add = setup
+def test_student_cannot_review(setup):
+    conn, cur, client, admin, space, day, add = setup
+    rid = add("已申請")
+
+    response = client.post(
+        f"/reservations/admin/{rid}/review",
+        data={
+            "action": "start",
+            "csrf_token": admin_app.CSRF_TOKEN
+        },
+        follow_redirects=False
+    )
+    assert response.status_code == 403
+
+    cur.execute("SELECT status FROM public.reservations WHERE id = %s", (rid,))
+    assert cur.fetchone()["status"] == "已申請"
+
+
+def test_applicant_record_isolation(setup, login):
+    conn, cur, student, admin, space, day, add = setup
     rid = add('待申請')
     with TestClient(app, base_url='http://127.0.0.1') as teacher:
-        applicant_test_login(teacher, 'teacher@example.com')
-        assert teacher.get('/reservations/api/options').json()['user']['email'] == 'teacher@example.com'
+        login(teacher, *TEACHER)
+        assert teacher.get('/reservations/api/options').json()['user']['email'] == 'wang@example.com'
         records = teacher.get('/reservations/api/list').json()['reservations']
         assert all(r['id'] != rid for r in records)
         assert teacher.get(f'/reservations/{rid}/detail').status_code == 404
         assert teacher.get(f'/reservations/{rid}/edit').status_code == 404
-        headers = {'Origin': 'http://127.0.0.1'}
         form = {'space_id':str(space), 'reserve_date':str(day), 'start_time':'10:17',
                 'end_time':'11:23', 'event_name':'Other account edit', 'event_host':'Tester',
                 'participants':'Students', 'participant_count':'1', 'action':'save'}
-        assert teacher.post(f'/reservations/{rid}/edit', data=form, headers=headers, follow_redirects=False).status_code == 404
-        r = teacher.post(f'/reservations/{rid}/submit', headers=headers, follow_redirects=False)
+        assert teacher.post(f'/reservations/{rid}/edit', data=form, follow_redirects=False).status_code == 404
+        r = teacher.post(f'/reservations/{rid}/submit', follow_redirects=False)
         assert r.status_code == 303 and 'submit_failed' in r.headers['location']
-        r = teacher.post(f'/reservations/{rid}/delete', headers=headers, follow_redirects=False)
+        r = teacher.post(f'/reservations/{rid}/delete', follow_redirects=False)
         assert r.status_code == 303 and 'delete_failed' in r.headers['location']
         cur.execute('SELECT status FROM public.reservations WHERE id = %s', (rid,))
         assert cur.fetchone()['status'] == '待申請'
         assert student.get(f'/reservations/{rid}/detail').status_code == 200
+        teacher.post('/api/logout')

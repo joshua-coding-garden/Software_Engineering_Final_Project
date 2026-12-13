@@ -5,11 +5,35 @@ import pytest
 
 from fastapi.testclient import TestClient
 
-from . import admin_app
+from auth import require_admin_page
+from main import app
+from modules.reservations import admin_app
+
+
+# 這個檔案的測試都以管理員身分執行：直接指定登入者，不需要連資料庫登入
+ADMIN = {
+    "id": 1,
+    "username": "admin",
+    "name": "系辦管理員",
+    "role": "admin",
+    "department": "管理學院系辦",
+    "email": "admin@example.com",
+    "phone": None
+}
+
+
+@pytest.fixture(autouse=True)
+def login_as_admin(monkeypatch):
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        require_admin_page,
+        lambda: ADMIN
+    )
 
 
 client = TestClient(
-    admin_app.app,
+    app,
     base_url="http://127.0.0.1"
 )
 
@@ -57,7 +81,7 @@ def test_admin_dashboard(monkeypatch):
         lambda: []
     )
 
-    response = client.get("/admin/")
+    response = client.get("/reservations/admin/")
 
     assert response.status_code == 200
     assert "借用審核管理" in response.text
@@ -67,7 +91,7 @@ def test_admin_dashboard(monkeypatch):
 def test_start_review(fake_db):
 
     response = client.post(
-        "/admin/100/review",
+        "/reservations/admin/100/review",
         data={
             "action": "start",
             "csrf_token": admin_app.CSRF_TOKEN
@@ -78,7 +102,7 @@ def test_start_review(fake_db):
     assert response.status_code == 303
 
     assert response.headers["location"] == (
-        "/admin/?notice=started"
+        "/reservations/admin/?notice=started"
     )
 
     assert fake_db.execute.call_args.args[1] == (
@@ -91,7 +115,7 @@ def test_start_review(fake_db):
 def test_approve_review(fake_db):
 
     response = client.post(
-        "/admin/100/review",
+        "/reservations/admin/100/review",
         data={
             "action": "approve",
             "review_comment": "同意借用",
@@ -103,7 +127,7 @@ def test_approve_review(fake_db):
     assert response.status_code == 303
 
     assert response.headers["location"] == (
-        "/admin/?notice=approved"
+        "/reservations/admin/?notice=approved"
     )
 
     assert fake_db.execute.call_args.args[1] == (
@@ -117,7 +141,7 @@ def test_approve_review(fake_db):
 def test_reject_review(fake_db):
 
     response = client.post(
-        "/admin/100/review",
+        "/reservations/admin/100/review",
         data={
             "action": "reject",
             "review_comment": "時間滿了",
@@ -129,7 +153,7 @@ def test_reject_review(fake_db):
     assert response.status_code == 303
 
     assert response.headers["location"] == (
-        "/admin/?notice=rejected"
+        "/reservations/admin/?notice=rejected"
     )
 
     assert fake_db.execute.call_args.args[1] == (
@@ -143,7 +167,7 @@ def test_reject_review(fake_db):
 def test_empty_review_comment(fake_db):
 
     response = client.post(
-        "/admin/100/review",
+        "/reservations/admin/100/review",
         data={
             "action": "approve",
             "review_comment": "",
@@ -165,7 +189,7 @@ def test_empty_review_comment(fake_db):
 def test_invalid_action(fake_db):
 
     response = client.post(
-        "/admin/100/review",
+        "/reservations/admin/100/review",
         data={
             "action": "invalid",
             "csrf_token": admin_app.CSRF_TOKEN
@@ -180,7 +204,7 @@ def test_invalid_action(fake_db):
 def test_invalid_csrf_token(fake_db):
 
     response = client.post(
-        "/admin/100/review",
+        "/reservations/admin/100/review",
         data={
             "action": "approve",
             "csrf_token": "invalid-token"
@@ -195,7 +219,7 @@ def test_invalid_csrf_token(fake_db):
 def test_review_comment_too_long(fake_db):
 
     response = client.post(
-        "/admin/100/review",
+        "/reservations/admin/100/review",
         data={
             "action": "approve",
             "review_comment": "測" * 1001,
@@ -213,7 +237,7 @@ def test_review_conflict(fake_db):
     fake_db.rowcount = 0
 
     response = client.post(
-        "/admin/100/review",
+        "/reservations/admin/100/review",
         data={
             "action": "approve",
             "review_comment": "同意借用",
@@ -226,7 +250,7 @@ def test_review_conflict(fake_db):
 
 def test_cleanup_page(fake_db):
 
-    response = client.get("/admin/cleanup")
+    response = client.get("/reservations/admin/cleanup")
 
     assert response.status_code == 200
     assert "批次刪除紀錄" in response.text
@@ -249,7 +273,7 @@ def test_cleanup_preview(fake_db):
     ]
 
     response = client.get(
-        "/admin/cleanup",
+        "/reservations/admin/cleanup",
         params={
             "date_type": "booking",
             "start_date": "2026-12-01",
@@ -284,7 +308,7 @@ def test_cleanup_delete(fake_db, cleanup_data):
     ]
 
     response = client.post(
-        "/admin/cleanup",
+        "/reservations/admin/cleanup",
         data=cleanup_data,
         follow_redirects=False
     )
@@ -292,7 +316,7 @@ def test_cleanup_delete(fake_db, cleanup_data):
     assert response.status_code == 303
 
     assert response.headers["location"] == (
-        "/admin/cleanup?deleted=2&requested=2"
+        "/reservations/admin/cleanup?deleted=2&requested=2"
     )
 
     sql, params = fake_db.execute.call_args.args
@@ -321,7 +345,7 @@ def test_cleanup_partial_delete(
     ]
 
     response = client.post(
-        "/admin/cleanup",
+        "/reservations/admin/cleanup",
         data=cleanup_data,
         follow_redirects=False
     )
@@ -329,7 +353,7 @@ def test_cleanup_partial_delete(
     assert response.status_code == 303
 
     assert response.headers["location"] == (
-        "/admin/cleanup?deleted=1&requested=2"
+        "/reservations/admin/cleanup?deleted=1&requested=2"
     )
 
 
@@ -341,7 +365,7 @@ def test_cleanup_without_confirm(
     cleanup_data["confirm"] = ""
 
     response = client.post(
-        "/admin/cleanup",
+        "/reservations/admin/cleanup",
         data=cleanup_data
     )
 
@@ -358,7 +382,7 @@ def test_cleanup_invalid_csrf(
     cleanup_data["csrf_token"] = "invalid-token"
 
     response = client.post(
-        "/admin/cleanup",
+        "/reservations/admin/cleanup",
         data=cleanup_data
     )
 
@@ -385,7 +409,7 @@ def test_cleanup_invalid_conditions(
     cleanup_data[field] = value
 
     response = client.post(
-        "/admin/cleanup",
+        "/reservations/admin/cleanup",
         data=cleanup_data
     )
 

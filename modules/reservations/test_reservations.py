@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.reservations.dev_app import app
+from main import app
 from modules.reservations import model
 from modules.reservations.controller import router, TAIPEI, get_current_user_id
 
