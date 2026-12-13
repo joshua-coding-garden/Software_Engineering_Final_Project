@@ -106,6 +106,15 @@ document.addEventListener("DOMContentLoaded", function () {
                 count++;
             }
 
+            // 沒勾選的物品，數量欄位停用：不會送出，也不會擋住表單驗證
+            const quantity = checkbox
+                .closest(".item-option")
+                .querySelector('input[type="number"]');
+
+            if (quantity) {
+                quantity.disabled = !checkbox.checked;
+            }
+
         });
 
         if (selectedCount) {

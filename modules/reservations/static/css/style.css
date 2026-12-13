@@ -1163,7 +1163,7 @@ td {
 
 /* 鑰匙：金黃色 */
 
-.item-option:has(input[value="1"]),
+.item-option:has(input[name="item_ids"][value="1"]),
 .item-readonly:nth-child(1) {
     --item-color: #b45309;
     --item-light: #fef3c7;
@@ -1171,7 +1171,7 @@ td {
 
 /* 投影筆：紫色 */
 
-.item-option:has(input[value="2"]),
+.item-option:has(input[name="item_ids"][value="2"]),
 .item-readonly:nth-child(2) {
     --item-color: #7c3aed;
     --item-light: #ede9fe;
@@ -1179,7 +1179,7 @@ td {
 
 /* 筆電：藍色 */
 
-.item-option:has(input[value="3"]),
+.item-option:has(input[name="item_ids"][value="3"]),
 .item-readonly:nth-child(3) {
     --item-color: #2563eb;
     --item-light: #dbeafe;
@@ -1187,7 +1187,7 @@ td {
 
 /* HDMI線：青色 */
 
-.item-option:has(input[value="4"]),
+.item-option:has(input[name="item_ids"][value="4"]),
 .item-readonly:nth-child(4) {
     --item-color: #0e7490;
     --item-light: #cffafe;
@@ -1195,7 +1195,7 @@ td {
 
 /* 折疊椅：綠色 */
 
-.item-option:has(input[value="5"]),
+.item-option:has(input[name="item_ids"][value="5"]),
 .item-readonly:nth-child(5) {
     --item-color: #047857;
     --item-light: #d1fae5;
@@ -1203,7 +1203,7 @@ td {
 
 /* 簡報筆：粉紅色 */
 
-.item-option:has(input[value="6"]),
+.item-option:has(input[name="item_ids"][value="6"]),
 .item-readonly:nth-child(6) {
     --item-color: #be185d;
     --item-light: #fce7f3;
@@ -1323,6 +1323,43 @@ td {
     top: 12px;
     right: 12px;
     color: var(--item-color);
+}
+
+/* 借用數量：有數量的物品才有；沒勾選時數量欄位會停用 */
+
+.item-qty {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.item-qty input {
+    width: 64px;
+    padding: 5px 7px;
+
+    background: white;
+    border: 1px solid var(--item-color);
+    border-radius: 8px;
+
+    color: var(--item-color);
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.item-qty input:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.item-qty small,
+.item-note {
+    color: var(--item-color);
+    font-size: 12px;
+}
+
+.item-note {
+    font-weight: 700;
 }
 
 

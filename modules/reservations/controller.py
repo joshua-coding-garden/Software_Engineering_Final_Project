@@ -92,6 +92,7 @@ ERROR_MESSAGES = {
     "space_unavailable": "此空間目前未開放借用，請重新選擇。",
     "time_conflict": "此教室在該時段已有其他預約，請選擇其他時間。",
     "course_conflict": "此教室在該時段有課程，請修改借用時間後再送出。",
+    "item_unavailable": "草稿裡有已停用的物品，或這個時段物品數量不夠，請編輯草稿調整借用物品。",
     "db_failed": "資料庫操作失敗，請稍後再試。"
 }
 
@@ -210,18 +211,32 @@ def dashboard(
     )
 
 
+def is_borrowable(item):
+    """物品可以出借：使用中，而且總數量不是 0（NULL 代表不計數量）"""
+    return item["is_active"] and item["quantity"] != 0
+
+
 def render_form(
     request,
     user,
     values=None,
     selected_items=None,
     error=None,
-    reservation_id=None
+    reservation_id=None,
+    selected_quantities=None
 ):
 
     is_edit = reservation_id is not None
 
     values = dict(values or {})
+
+    selected_items = selected_items or []
+
+    # 表單只列出可以借的物品；編輯時原本選的物品如果已停用，也列出來讓使用者取消勾選
+    items = [
+        item for item in model.get_items()
+        if is_borrowable(item) or str(item["id"]) in selected_items
+    ]
 
     values.update(
         get_applicant_values(user, values)
@@ -238,10 +253,11 @@ def render_form(
         context={
             "user": user,
             "spaces": model.get_spaces(),
-            "items": model.get_items(),
+            "items": items,
             "values": values,
             "applicant_roles": APPLICANT_ROLES,
-            "selected_items": selected_items or [],
+            "selected_items": selected_items,
+            "selected_quantities": selected_quantities or {},
             "error": error,
             "is_edit": is_edit,
             "form_action": form_action,
@@ -255,7 +271,8 @@ def render_form(
     )
 
 
-def read_form(
+async def read_form(
+    request: Request,
     space_id: str = Form(...),
     reserve_date: str = Form(...),
     start_time: str = Form(...),
@@ -278,6 +295,15 @@ def read_form(
     action: str = Form("submit")
 ):
 
+    # 有數量的物品，數量欄位叫 item_qty_<物品編號>；欄位名稱不固定，所以直接讀整份表單
+    form = await request.form()
+
+    item_quantities = {
+        key.removeprefix("item_qty_"): value
+        for key, value in form.items()
+        if key.startswith("item_qty_") and isinstance(value, str)
+    }
+
     return {
         "space_id": space_id,
         "reserve_date": reserve_date,
@@ -289,6 +315,7 @@ def read_form(
         "participant_count": participant_count,
         "description": description,
         "item_ids": item_ids,
+        "item_quantities": item_quantities,
 
         "applicant_role": applicant_role,
         "applicant_name": applicant_name,
@@ -380,6 +407,45 @@ def validate_applicant(data):
     return applicant
 
 
+def validate_item_quantities(item_ids, raw_quantities, items):
+    """回傳 {物品編號: 借用數量}。
+
+    不計數量的物品（總數量 NULL）借 1 個；有數量的物品要借 1 個到總數量之間。
+    這裡只檢查總數量，這個時段還剩幾個由 model 在存檔時檢查。
+    """
+
+    quantities = {}
+
+    for item_id in dict.fromkeys(item_ids):
+
+        item = items[item_id]
+        name = item["item_name"]
+
+        if not item["is_active"]:
+            raise ValueError(f"「{name}」已停用，請取消勾選")
+
+        if item["quantity"] is None:
+            quantities[item_id] = 1
+            continue
+
+        raw = (raw_quantities.get(str(item_id)) or "1").strip()
+
+        try:
+            quantity = int(raw)
+        except ValueError:
+            raise ValueError(f"「{name}」的借用數量請填整數")
+
+        if quantity < 1:
+            raise ValueError(f"「{name}」至少要借 1 個")
+
+        if quantity > item["quantity"]:
+            raise ValueError(f"「{name}」總共只有 {item['quantity']} 個")
+
+        quantities[item_id] = quantity
+
+    return quantities
+
+
 def validate_form(data):
 
     try:
@@ -440,13 +506,22 @@ def validate_form(data):
             "此空間尚未開放借用或借用資格尚未確認"
         )
 
-    if not set(item_ids).issubset(
-        {i["id"] for i in model.get_items()}
-    ):
+    items = {
+        item["id"]: item
+        for item in model.get_items()
+    }
+
+    if not set(item_ids).issubset(items):
 
         raise ValueError(
             "包含無效的借用物品"
         )
+
+    item_quantities = validate_item_quantities(
+        item_ids,
+        data.get("item_quantities") or {},
+        items
+    )
 
     validate_booking_time(
         booking_date,
@@ -511,6 +586,7 @@ def validate_form(data):
         "participant_count": count,
         "description": data["description"].strip(),
         "item_ids": item_ids,
+        "item_quantities": item_quantities,
 
         **validate_applicant(data)
     }
@@ -607,7 +683,8 @@ def submit_reservation(
         user,
         values=data,
         selected_items=data["item_ids"],
-        error=error
+        error=error,
+        selected_quantities=data["item_quantities"]
     )
 
 
@@ -678,7 +755,11 @@ def edit_reservation(
             str(item["id"])
             for item in selected_items
         ],
-        reservation_id=reservation_id
+        reservation_id=reservation_id,
+        selected_quantities={
+            str(item["id"]): item["quantity"]
+            for item in selected_items
+        }
     )
 
 
@@ -750,7 +831,8 @@ def save_edit(
         values=data,
         selected_items=data["item_ids"],
         error=error,
-        reservation_id=reservation_id
+        reservation_id=reservation_id,
+        selected_quantities=data["item_quantities"]
     )
 
 
@@ -861,6 +943,10 @@ def submit_draft(
         return redirect_home(
             "space_unavailable"
         )
+
+    except model.ItemUnavailableError:
+
+        return redirect_home("item_unavailable")
 
     except psycopg.errors.ExclusionViolation:
 

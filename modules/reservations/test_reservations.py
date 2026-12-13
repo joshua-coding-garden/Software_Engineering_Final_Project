@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, time
+import re
 
 import pytest
 from fastapi import FastAPI
@@ -36,9 +37,10 @@ def client(monkeypatch):
         }
     ]
 
+    # 鑰匙不計數量；筆電總共 4 台
     items = [
-        {"id": 1, "item_name": "鑰匙"},
-        {"id": 2, "item_name": "筆電"}
+        {"id": 1, "item_name": "鑰匙", "quantity": None, "is_active": True},
+        {"id": 2, "item_name": "筆電", "quantity": 4, "is_active": True}
     ]
 
     monkeypatch.setattr(
@@ -59,6 +61,11 @@ def client(monkeypatch):
     monkeypatch.setattr(
         model, "get_reservations",
         lambda user_id: []
+    )
+
+    monkeypatch.setattr(
+        model, "get_course_conflict",
+        lambda *args: None
     )
 
     with TestClient(app) as test_client:
@@ -164,6 +171,29 @@ def test_new_page(client):
 
     assert 'name="applicant_phone"' in response.text
 
+    assert 'name="item_qty_2"' in response.text
+
+    assert 'name="item_qty_1"' not in response.text
+
+
+def test_new_page_hides_inactive_item(client, monkeypatch):
+
+    monkeypatch.setattr(
+        model, "get_items",
+        lambda: [
+            {"id": 1, "item_name": "鑰匙", "quantity": None, "is_active": True},
+            {"id": 2, "item_name": "筆電", "quantity": 4, "is_active": False}
+        ]
+    )
+
+    response = client.get("/reservations/new")
+
+    assert response.status_code == 200
+
+    assert 'name="item_qty_2"' not in response.text
+
+    assert "已停用，請取消勾選" not in response.text
+
 
 def test_options(client):
 
@@ -216,6 +246,8 @@ def test_create(client, form_data, monkeypatch):
 
     assert saved["item_ids"] == [1, 2]
 
+    assert saved["item_quantities"] == {1: 1, 2: 1}
+
     assert saved["applicant_role"] == "學生"
 
     assert saved["applicant_name"] == "王小明"
@@ -256,6 +288,118 @@ def test_save_draft(
     assert saved["status"] == "待申請"
 
     assert saved["applicant_name"] == "王小明"
+
+
+def test_item_quantity(client, form_data, monkeypatch):
+
+    saved = {}
+
+    def fake_create(**kwargs):
+        saved.update(kwargs)
+        return 102
+
+    monkeypatch.setattr(
+        model,
+        "create_reservation",
+        fake_create
+    )
+
+    form_data["item_qty_2"] = "3"
+
+    response = client.post(
+        "/reservations/new",
+        data=form_data,
+        follow_redirects=False
+    )
+
+    assert response.status_code == 303
+
+    assert saved["item_quantities"] == {1: 1, 2: 3}
+
+
+@pytest.mark.parametrize(
+    "quantity,message",
+    [
+        ("5", "「筆電」總共只有 4 個"),
+        ("0", "「筆電」至少要借 1 個"),
+        ("abc", "「筆電」的借用數量請填整數")
+    ]
+)
+def test_invalid_item_quantity(
+    client, form_data, monkeypatch, quantity, message
+):
+
+    def forbidden_create(**kwargs):
+        pytest.fail("Invalid quantity must not be reserved")
+
+    monkeypatch.setattr(
+        model, "create_reservation", forbidden_create
+    )
+
+    form_data["item_qty_2"] = quantity
+
+    response = client.post(
+        "/reservations/new",
+        data=form_data
+    )
+
+    assert response.status_code == 400
+
+    assert message in response.text
+
+
+def test_inactive_item(client, form_data, monkeypatch):
+
+    monkeypatch.setattr(
+        model, "get_items",
+        lambda: [
+            {"id": 1, "item_name": "鑰匙", "quantity": None, "is_active": True},
+            {"id": 2, "item_name": "筆電", "quantity": 4, "is_active": False}
+        ]
+    )
+
+    def forbidden_create(**kwargs):
+        pytest.fail("Inactive item must not be reserved")
+
+    monkeypatch.setattr(
+        model, "create_reservation", forbidden_create
+    )
+
+    response = client.post(
+        "/reservations/new",
+        data=form_data
+    )
+
+    assert response.status_code == 400
+
+    assert "「筆電」已停用，請取消勾選" in response.text
+
+
+def test_item_not_enough(client, form_data, monkeypatch):
+
+    def fake_create(**kwargs):
+        raise model.ItemUnavailableError(
+            "「筆電」這個時段只剩 1 個可借，請調整數量"
+        )
+
+    monkeypatch.setattr(
+        model, "create_reservation", fake_create
+    )
+
+    form_data["item_qty_2"] = "3"
+
+    response = client.post(
+        "/reservations/new",
+        data=form_data
+    )
+
+    assert response.status_code == 400
+
+    assert "「筆電」這個時段只剩 1 個可借，請調整數量" in response.text
+
+    assert re.search(
+        r'name="item_qty_2"[^>]*value="3"', response.text
+    )
 
 
 def test_invalid_time(client, form_data):
@@ -399,6 +543,7 @@ def test_submit_draft(client, monkeypatch):
         "get_reservation",
         lambda reservation_id, user_id: {
             "id": reservation_id,
+            "space_id": 1,
             "status": "待申請",
             "reserve_date": tomorrow,
             "start_time": time(9, 0),
@@ -420,6 +565,43 @@ def test_submit_draft(client, monkeypatch):
     assert response.status_code == 303
 
     assert "notice=submitted" in response.headers["location"]
+
+
+def test_submit_draft_item_unavailable(client, monkeypatch):
+
+    tomorrow = (
+        datetime.now(TAIPEI).date()
+        + timedelta(days=1)
+    )
+
+    monkeypatch.setattr(
+        model,
+        "get_reservation",
+        lambda reservation_id, user_id: {
+            "id": reservation_id,
+            "space_id": 1,
+            "status": "待申請",
+            "reserve_date": tomorrow,
+            "start_time": time(9, 0),
+            "end_time": time(12, 0)
+        }
+    )
+
+    def fake_submit(reservation_id, user_id):
+        raise model.ItemUnavailableError("「筆電」這個時段只剩 0 個可借")
+
+    monkeypatch.setattr(
+        model, "submit_draft", fake_submit
+    )
+
+    response = client.post(
+        "/reservations/100/submit",
+        follow_redirects=False
+    )
+
+    assert response.status_code == 303
+
+    assert "notice=item_unavailable" in response.headers["location"]
 
 
 def test_detail_not_found(client):
@@ -525,7 +707,7 @@ def test_edit_applicant_information(
         model,
         "get_reservation_items",
         lambda reservation_id, user_id: [
-            {"id": 1, "item_name": "鑰匙"}
+            {"id": 1, "item_name": "鑰匙", "total_quantity": None, "quantity": 1}
         ]
     )
 
@@ -556,7 +738,7 @@ def test_detail_applicant_information(
         model,
         "get_reservation_items",
         lambda reservation_id, user_id: [
-            {"id": 1, "item_name": "鑰匙"}
+            {"id": 1, "item_name": "鑰匙", "total_quantity": None, "quantity": 1}
         ]
     )
 

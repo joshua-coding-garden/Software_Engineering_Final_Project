@@ -7,6 +7,16 @@ class SpaceUnavailableError(ValueError):
     pass
 
 
+class ItemUnavailableError(ValueError):
+    """借用物品已停用，或這個時段剩下的數量不夠"""
+    pass
+
+
+# 這些狀態的申請會占用物品數量（先申請先得，和教室的規則一樣）；
+# 草稿還沒送出、已歸還的物品已經回來，都不算
+ITEM_HOLD_STATUSES = ("已申請", "審核中", "審核通過", "已借出")
+
+
 def get_user(user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -106,6 +116,102 @@ def get_items():
             return cur.fetchall()
 
 
+def check_item_availability(
+    cur,
+    item_quantities,
+    reserve_date,
+    start_time,
+    end_time,
+    exclude_reservation_id=None
+):
+    """檢查物品可以借：沒有停用，而且這個時段剩下的數量夠。
+
+    item_quantities：{物品編號: 借用數量}。
+    剩下的數量 = 總數量 − 同一天、時間重疊的其他申請已經占用的數量；
+    總數量是 NULL 的物品不計數量，只檢查有沒有停用。
+    會鎖住這些物品，兩個人同時申請時不會都以為還有剩。
+    """
+
+    if not item_quantities:
+        return
+
+    cur.execute("""
+        SELECT id, item_name, quantity, is_active
+        FROM public.items
+        WHERE id = ANY(%s)
+        ORDER BY id
+        FOR UPDATE
+    """, (list(item_quantities),))
+
+    items = cur.fetchall()
+
+    for item in items:
+        if not item["is_active"]:
+            raise ItemUnavailableError(
+                f"「{item['item_name']}」已停用，請取消勾選"
+            )
+
+    counted = [item for item in items if item["quantity"] is not None]
+
+    if not counted:
+        return
+
+    cur.execute("""
+        SELECT ri.item_id, SUM(ri.quantity) AS held
+        FROM public.reservation_items AS ri
+        JOIN public.reservations AS r
+            ON r.id = ri.reservation_id
+        WHERE ri.item_id = ANY(%s)
+            AND r.status = ANY(%s)
+            AND r.reserve_date = %s
+            AND r.start_time < %s
+            AND %s < r.end_time
+            AND r.id IS DISTINCT FROM %s
+        GROUP BY ri.item_id
+    """, (
+        [item["id"] for item in counted],
+        list(ITEM_HOLD_STATUSES),
+        reserve_date,
+        end_time,
+        start_time,
+        exclude_reservation_id
+    ))
+
+    held = {row["item_id"]: row["held"] for row in cur.fetchall()}
+
+    for item in counted:
+        left = max(item["quantity"] - held.get(item["id"], 0), 0)
+
+        if item_quantities[item["id"]] > left:
+            raise ItemUnavailableError(
+                f"「{item['item_name']}」這個時段只剩 {left} 個可借，請調整數量"
+            )
+
+
+def save_reservation_items(cur, reservation_id, item_quantities):
+
+    for item_id, quantity in item_quantities.items():
+        cur.execute("""
+            INSERT INTO public.reservation_items (
+                reservation_id,
+                item_id,
+                quantity
+            )
+            VALUES (%s, %s, %s)
+        """, (reservation_id, item_id, quantity))
+
+
+def item_quantity_map(item_ids, item_quantities):
+    """{物品編號: 借用數量}；沒有指定數量的物品借 1 個"""
+
+    item_quantities = item_quantities or {}
+
+    return {
+        item_id: item_quantities.get(item_id, 1)
+        for item_id in dict.fromkeys(item_ids)
+    }
+
+
 def get_reservations(user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -143,7 +249,9 @@ def get_reservation_items(reservation_id, user_id):
             cur.execute("""
                 SELECT
                     i.id,
-                    i.item_name
+                    i.item_name,
+                    i.quantity AS total_quantity,
+                    ri.quantity
 
                 FROM public.reservation_items AS ri
 
@@ -205,6 +313,7 @@ def create_reservation(
     item_ids,
     status="待申請",
     *,
+    item_quantities=None,
     applicant_role=None,
     applicant_name=None,
     applicant_department=None,
@@ -214,10 +323,18 @@ def create_reservation(
     if status not in ("待申請", "已申請"):
         raise ValueError("無效的申請狀態")
 
+    quantities = item_quantity_map(item_ids, item_quantities)
+
     with get_connection() as conn:
         with conn.cursor() as cur:
 
             validate_bookable_space(cur, space_id)
+
+            # 草稿不占用物品，送出時才檢查
+            if status == "已申請":
+                check_item_availability(
+                    cur, quantities, reserve_date, start_time, end_time
+                )
 
             cur.execute("""
                 INSERT INTO public.reservations (
@@ -266,14 +383,7 @@ def create_reservation(
 
             reservation_id = cur.fetchone()["id"]
 
-            for item_id in set(item_ids):
-                cur.execute("""
-                    INSERT INTO public.reservation_items (
-                        reservation_id,
-                        item_id
-                    )
-                    VALUES (%s, %s)
-                """, (reservation_id, item_id))
+            save_reservation_items(cur, reservation_id, quantities)
 
             return reservation_id
 
@@ -292,16 +402,40 @@ def update_reservation(
     description,
     item_ids,
     *,
+    item_quantities=None,
     applicant_role=None,
     applicant_name=None,
     applicant_department=None,
     applicant_email=None,
     applicant_phone=None
 ):
+    quantities = item_quantity_map(item_ids, item_quantities)
+
     with get_connection() as conn:
         with conn.cursor() as cur:
 
             validate_bookable_space(cur, space_id)
+
+            cur.execute("""
+                SELECT status
+                FROM public.reservations
+                WHERE id = %s
+                    AND user_id = %s
+                    AND status IN ('待申請', '已申請')
+                FOR UPDATE
+            """, (reservation_id, user_id))
+
+            current = cur.fetchone()
+
+            if current is None:
+                return False
+
+            # 已送出的申請改了時間或數量，要扣掉自己原本占用的再檢查一次
+            if current["status"] == "已申請":
+                check_item_availability(
+                    cur, quantities, reserve_date, start_time, end_time,
+                    exclude_reservation_id=reservation_id
+                )
 
             cur.execute("""
                 UPDATE public.reservations
@@ -367,14 +501,7 @@ def update_reservation(
                 WHERE reservation_id = %s
             """, (reservation_id,))
 
-            for item_id in set(item_ids):
-                cur.execute("""
-                    INSERT INTO public.reservation_items (
-                        reservation_id,
-                        item_id
-                    )
-                    VALUES (%s, %s)
-                """, (reservation_id, item_id))
+            save_reservation_items(cur, reservation_id, quantities)
 
             return True
 
@@ -400,11 +527,12 @@ def submit_draft(reservation_id, user_id):
         with conn.cursor() as cur:
 
             cur.execute("""
-                SELECT space_id
+                SELECT space_id, reserve_date, start_time, end_time
                 FROM public.reservations
                 WHERE id = %s
                     AND user_id = %s
                     AND status = '待申請'
+                FOR UPDATE
             """, (reservation_id, user_id))
 
             reservation = cur.fetchone()
@@ -415,6 +543,22 @@ def submit_draft(reservation_id, user_id):
             validate_bookable_space(
                 cur,
                 reservation["space_id"]
+            )
+
+            # 草稿不占用物品：送出時才檢查物品有沒有停用、數量夠不夠
+            cur.execute("""
+                SELECT item_id, quantity
+                FROM public.reservation_items
+                WHERE reservation_id = %s
+            """, (reservation_id,))
+
+            check_item_availability(
+                cur,
+                {row["item_id"]: row["quantity"] for row in cur.fetchall()},
+                reservation["reserve_date"],
+                reservation["start_time"],
+                reservation["end_time"],
+                exclude_reservation_id=reservation_id
             )
 
             cur.execute("""
