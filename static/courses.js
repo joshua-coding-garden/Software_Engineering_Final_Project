@@ -128,17 +128,23 @@ async function loadUserOptions() {
 
 async function loadSpaceOptions() {
   const spaces = await api('/api/spaces');
-  $('space').innerHTML = '<option value="">（未指定）</option>' + spaces.map((s) =>
+  const options = spaces.map((s) =>
     `<option value="${s.space_id}">${esc(s.room_code)} ${esc(s.room_name)}` +
     `${s.capacity ? `（${s.capacity} 人）` : ''}</option>`
   ).join('');
+  $('space').innerHTML = '<option value="">（未指定）</option>' + options;
+  $('filterSpace').innerHTML = '<option value="">全部教室</option>' + options; // 週曆篩選
 }
 
 async function loadTeacherOptions() {
   const teachers = await api('/api/teachers');
-  $('teacher').innerHTML = '<option value="">（尚未指派）</option>' + teachers.map((t) =>
+  const options = teachers.map((t) =>
     `<option value="${t.user_id}">${esc(t.display_name)}</option>`
   ).join('');
+  $('teacher').innerHTML = '<option value="">（尚未指派）</option>' + options;
+  // 週曆篩選：多一個「尚未指派」選項
+  $('filterTeacher').innerHTML = '<option value="">全部老師</option>' + options +
+    '<option value="none">（尚未指派）</option>';
 }
 
 
@@ -162,7 +168,7 @@ async function switchUser(userId) {
   }
   renderLayout();
   if (!state.user) return;
-  if (state.user.role === 'admin') await loadTeacherOptions();
+  await loadTeacherOptions(); // 管理員的表單和所有人的週曆篩選都需要老師名單
   await refreshAll();
 }
 
@@ -248,7 +254,18 @@ function courseChip(c) {
 }
 
 // 畫出週曆：每一列是一個節次，每一欄是一天；課程跨幾節就出現在幾格
+// 依週曆上方的教室、老師篩選條件，過濾這一週的課程
+function filteredWeekCourses() {
+  const space = $('filterSpace').value;
+  const teacher = $('filterTeacher').value;
+  return state.weekCourses.filter((c) =>
+    (!space || String(c.space_id) === space) &&
+    (!teacher || (teacher === 'none' ? c.teacher_id === null : String(c.teacher_id) === teacher))
+  );
+}
+
 function renderCalendar() {
+  const visible = filteredWeekCourses(); // 套用教室、老師篩選
   const days = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(state.weekStart, offset));
   const today = toIsoDate(new Date());
   $('weekLabel').textContent = `${toIsoDate(days[0])} ～ ${toIsoDate(days[6])}`;
@@ -266,7 +283,7 @@ function renderCalendar() {
     <tr>
       <th class="period">${p.code}<small>${p.start}–${p.end}</small></th>
       ${days.map((d) => {
-        const inCell = state.weekCourses.filter((c) => c.course_date === toIsoDate(d)
+        const inCell = visible.filter((c) => c.course_date === toIsoDate(d)
           && hhmm(c.start_time) < p.end && p.start < hhmm(c.end_time));
         return `<td>${inCell.map(courseChip).join('')}</td>`;
       }).join('')}
@@ -354,6 +371,8 @@ $('courseForm').addEventListener('submit', saveCourse);
 $('prevWeek').addEventListener('click', () => changeWeek(-7));
 $('thisWeek').addEventListener('click', () => changeWeek(0));
 $('nextWeek').addEventListener('click', () => changeWeek(7));
+$('filterSpace').addEventListener('change', renderCalendar);
+$('filterTeacher').addEventListener('change', renderCalendar);
 
 $('cancelButton').addEventListener('click', () => {
   resetForm();
