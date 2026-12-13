@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import time
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,31 +9,42 @@ from auth import db_connection, get_current_user, require_admin
 router = APIRouter(prefix="/api", tags=["課程排課"])
 
 
+# 每門課是「每週固定時段」：weekday 1 = 星期一 … 7 = 星期日；
+# 時間另訂的課 weekday、start_time、end_time 都是 None
 COURSE_SELECT = """
-    SELECT c.course_id, c.course_name, c.course_date, c.start_time, c.end_time,
+    SELECT c.course_id, c.course_name, c.department, c.credits,
+           c.weekday, c.start_time, c.end_time,
            c.teacher_id, u.name AS teacher_name,
            c.space_id, s.room_code, s.room_name, c.notes
     FROM courses c
     LEFT JOIN users u ON u.id = c.teacher_id
     LEFT JOIN spaces s ON s.space_id = c.space_id
 """
+# 依星期、時間排序，時間另訂的課排在最後
+COURSE_ORDER = " ORDER BY c.weekday NULLS LAST, c.start_time, c.course_name"
 
 
 class CourseInput(BaseModel):
     course_name: str = Field(min_length=1, max_length=120)
-    course_date: date
-    start_time: time
-    end_time: time
+    department: str = Field(min_length=1, max_length=60)
+    credits: int = Field(ge=0, le=12)
+    weekday: Optional[int] = Field(default=None, ge=1, le=7)  # None = 時間另訂
+    start_time: Optional[time] = None
+    end_time: Optional[time] = None
     space_id: Optional[int] = None
     teacher_id: Optional[int] = None  # 只有管理員填的才有效；老師一律是自己
     notes: Optional[str] = Field(default=None, max_length=500)
 
 
 class ScheduleInput(BaseModel):
-    """拖曳課程時只會改日期和時間"""
-    course_date: date
+    """拖曳課程時只會改星期和時間"""
+    weekday: int = Field(ge=1, le=7)
     start_time: time
     end_time: time
+
+
+class EnrollmentInput(BaseModel):
+    course_id: int
 
 
 
@@ -45,9 +56,20 @@ def fetch_course(cursor, course_id: int):
     return course
 
 
-def check_course_input(cursor, course: CourseInput, user: dict):
-    if course.end_time <= course.start_time:
+def check_schedule(weekday, start_time, end_time):
+    """固定時段：星期、開始、結束三個都要有；時間另訂：三個都不填"""
+    values = (weekday, start_time, end_time)
+    if all(value is None for value in values):
+        return
+    if any(value is None for value in values):
+        raise HTTPException(status_code=422,
+                            detail="星期、開始時間、結束時間要一起填；時間另訂就三個都不填")
+    if end_time <= start_time:
         raise HTTPException(status_code=422, detail="結束時間必須晚於開始時間")
+
+
+def check_course_input(cursor, course: CourseInput, user: dict):
+    check_schedule(course.weekday, course.start_time, course.end_time)
     if course.space_id is not None:
         cursor.execute("SELECT 1 FROM spaces WHERE space_id = %s", (course.space_id,))
         if cursor.fetchone() is None:
@@ -76,6 +98,12 @@ def require_teacher_or_admin(user: dict = Depends(get_current_user)):
     return user
 
 
+def require_student(user: dict = Depends(get_current_user)):
+    if user["role"] != "student":
+        raise HTTPException(status_code=403, detail="只有學生可以選課")
+    return user
+
+
 @router.get("/teachers")
 def list_teachers(_: dict = Depends(get_current_user)):
     with db_connection() as connection, connection.cursor() as cursor:
@@ -87,30 +115,14 @@ def list_teachers(_: dict = Depends(get_current_user)):
 
 
 @router.get("/courses")
-def list_courses(mine: bool = False,
-                 start: Optional[date] = None,
-                 end: Optional[date] = None,
-                 user: dict = Depends(get_current_user)):
-    """列出課程。
-    mine=true：只列出自己的課程（老師的「我的課程」清單）
-    start、end：只列出這段日期內的課程（週曆用）
-    """
-    conditions = []
+def list_courses(mine: bool = False, user: dict = Depends(get_current_user)):
+    """列出課程。mine=true：只列出自己教的課（老師的「我的課程」清單）"""
+    sql = COURSE_SELECT
     params = []
     if mine:
-        conditions.append("c.teacher_id = %s")
+        sql += " WHERE c.teacher_id = %s"
         params.append(user["id"])
-    if start:
-        conditions.append("c.course_date >= %s")
-        params.append(start)
-    if end:
-        conditions.append("c.course_date <= %s")
-        params.append(end)
-
-    sql = COURSE_SELECT
-    if conditions:
-        sql += " WHERE " + " AND ".join(conditions)
-    sql += " ORDER BY c.course_date, c.start_time"
+    sql += COURSE_ORDER
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(sql, params)
         return cursor.fetchall()
@@ -119,7 +131,8 @@ def list_courses(mine: bool = False,
 @router.get("/courses/conflicts")
 def list_conflicts(_: dict = Depends(require_admin)):
     """列出所有衝堂的課程組合（限管理員）。
-    衝堂 = 同一天、時間重疊，而且是同一間教室或同一位老師。
+    衝堂 = 同一個星期幾、時間重疊，而且是同一間教室或同一位老師。
+    時間另訂的課（weekday 是 NULL）不會被算進來。
     """
     with db_connection() as connection, connection.cursor() as cursor:
         # 課程表自己跟自己比對；a.course_id < b.course_id 讓每一組只出現一次
@@ -130,11 +143,11 @@ def list_conflicts(_: dict = Depends(require_admin)):
                FROM courses a
                JOIN courses b
                  ON a.course_id < b.course_id
-                AND a.course_date = b.course_date
+                AND a.weekday = b.weekday
                 AND a.start_time < b.end_time
                 AND b.start_time < a.end_time
                WHERE a.space_id = b.space_id OR a.teacher_id = b.teacher_id
-               ORDER BY a.course_date, a.start_time"""
+               ORDER BY a.weekday, a.start_time"""
         )
         pairs = cursor.fetchall()
         if not pairs:
@@ -161,11 +174,12 @@ def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_a
     with db_connection() as connection, connection.cursor() as cursor:
         teacher_id = check_course_input(cursor, course, user)
         cursor.execute(
-            """INSERT INTO courses (course_name, teacher_id, course_date, start_time,
-                                    end_time, space_id, notes)
-               VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING course_id""",
-            (course.course_name, teacher_id, course.course_date, course.start_time,
-             course.end_time, course.space_id, course.notes),
+            """INSERT INTO courses (course_name, department, credits, teacher_id, weekday,
+                                    start_time, end_time, space_id, notes)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING course_id""",
+            (course.course_name, course.department, course.credits, teacher_id,
+             course.weekday, course.start_time, course.end_time, course.space_id,
+             course.notes),
         )
         return fetch_course(cursor, cursor.fetchone()["course_id"])
 
@@ -177,12 +191,13 @@ def update_course(course_id: int, course: CourseInput,
         check_can_edit(fetch_course(cursor, course_id), user)
         teacher_id = check_course_input(cursor, course, user)
         cursor.execute(
-            """UPDATE courses SET course_name = %s, teacher_id = %s, course_date = %s,
-                      start_time = %s, end_time = %s, space_id = %s, notes = %s,
-                      updated_at = NOW()
+            """UPDATE courses SET course_name = %s, department = %s, credits = %s,
+                      teacher_id = %s, weekday = %s, start_time = %s, end_time = %s,
+                      space_id = %s, notes = %s, updated_at = NOW()
                WHERE course_id = %s""",
-            (course.course_name, teacher_id, course.course_date, course.start_time,
-             course.end_time, course.space_id, course.notes, course_id),
+            (course.course_name, course.department, course.credits, teacher_id,
+             course.weekday, course.start_time, course.end_time, course.space_id,
+             course.notes, course_id),
         )
         return fetch_course(cursor, course_id)
 
@@ -190,16 +205,15 @@ def update_course(course_id: int, course: CourseInput,
 @router.patch("/courses/{course_id}/schedule")
 def move_course(course_id: int, schedule: ScheduleInput,
                 _: dict = Depends(require_admin)):
-    """拖曳課程：只修改日期和時間（限管理員）。"""
-    if schedule.end_time <= schedule.start_time:
-        raise HTTPException(status_code=422, detail="結束時間必須晚於開始時間")
+    """拖曳課程：只修改星期和時間（限管理員）。"""
+    check_schedule(schedule.weekday, schedule.start_time, schedule.end_time)
     with db_connection() as connection, connection.cursor() as cursor:
         fetch_course(cursor, course_id)  # 確認課程存在，不存在會回 404
         cursor.execute(
-            """UPDATE courses SET course_date = %s, start_time = %s, end_time = %s,
+            """UPDATE courses SET weekday = %s, start_time = %s, end_time = %s,
                       updated_at = NOW()
                WHERE course_id = %s""",
-            (schedule.course_date, schedule.start_time, schedule.end_time, course_id),
+            (schedule.weekday, schedule.start_time, schedule.end_time, course_id),
         )
         return fetch_course(cursor, course_id)
 
@@ -209,3 +223,67 @@ def delete_course(course_id: int, user: dict = Depends(require_teacher_or_admin)
     with db_connection() as connection, connection.cursor() as cursor:
         check_can_edit(fetch_course(cursor, course_id), user)
         cursor.execute("DELETE FROM courses WHERE course_id = %s", (course_id,))
+
+
+
+
+# ===== 學生選課（我的課表）=====
+
+ENROLLED_SELECT = COURSE_SELECT + """
+    JOIN course_enrollments e ON e.course_id = c.course_id
+    WHERE e.user_id = %s
+"""
+
+
+@router.get("/enrollments")
+def list_enrollments(user: dict = Depends(require_student)):
+    """我的課表：列出自己選的課"""
+    with db_connection() as connection, connection.cursor() as cursor:
+        cursor.execute(ENROLLED_SELECT + COURSE_ORDER, (user["id"],))
+        return cursor.fetchall()
+
+
+@router.post("/enrollments", status_code=201)
+def enroll_course(data: EnrollmentInput, user: dict = Depends(require_student)):
+    """把一門課加入自己的課表；已經選過、或和已選的課同時段，都不能加"""
+    with db_connection() as connection, connection.cursor() as cursor:
+        course = fetch_course(cursor, data.course_id)
+
+        cursor.execute(
+            "SELECT 1 FROM course_enrollments WHERE user_id = %s AND course_id = %s",
+            (user["id"], data.course_id),
+        )
+        if cursor.fetchone() is not None:
+            raise HTTPException(status_code=409, detail="這門課已經在你的課表裡")
+
+        # 時間另訂的課不會和其他課衝堂
+        if course["weekday"] is not None:
+            cursor.execute(
+                ENROLLED_SELECT + """
+                  AND c.weekday = %s AND c.start_time < %s AND %s < c.end_time
+                LIMIT 1""",
+                (user["id"], course["weekday"], course["end_time"], course["start_time"]),
+            )
+            clash = cursor.fetchone()
+            if clash is not None:
+                raise HTTPException(status_code=409,
+                                    detail=f"和已選的「{clash['course_name']}」衝堂")
+
+        cursor.execute(
+            """INSERT INTO course_enrollments (user_id, course_id) VALUES (%s, %s)
+               ON CONFLICT DO NOTHING""",
+            (user["id"], data.course_id),
+        )
+        return course
+
+
+@router.delete("/enrollments/{course_id}", status_code=204)
+def drop_course(course_id: int, user: dict = Depends(require_student)):
+    """把一門課從自己的課表移除"""
+    with db_connection() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM course_enrollments WHERE user_id = %s AND course_id = %s",
+            (user["id"], course_id),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="你的課表裡沒有這門課")
