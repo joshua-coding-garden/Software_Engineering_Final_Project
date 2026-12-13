@@ -13,17 +13,13 @@
     <div class="brand">國立暨南國際大學<small>管理學院課程排課系統</small></div>
     <div class="top-actions">
       <a href="/">空間查詢</a>
-      <label class="switcher">目前身分
-        <select id="userSwitch"><option value="">載入中…</option></select>
-      </label>
+      <span id="userName" class="user-name"></span>
+      <button id="logoutButton" type="button" class="logout">登出</button>
     </div>
   </div></header>
 
   <main>
-    <p class="dev-note">開發中：正式登入功能完成前，先用右上角的「目前身分」切換老師、管理員或學生。</p>
     <p id="message" class="message" role="status" hidden></p>
-
-    <section id="chooseHint" class="card empty">請先在右上角選擇身分。</section>
 
         <div id="workspace" hidden>
       <!-- 週曆：節次 × 星期，顯示這一週所有課程 -->

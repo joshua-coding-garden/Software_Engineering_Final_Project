@@ -1,11 +1,10 @@
-import os
 from datetime import date, time
 from typing import Optional
 
-import psycopg
-from fastapi import APIRouter, Depends, Header, HTTPException
-from psycopg.rows import dict_row
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from auth import db_connection, get_current_user, require_admin
 
 router = APIRouter(prefix="/api", tags=["課程排課"])
 
@@ -36,16 +35,6 @@ class ScheduleInput(BaseModel):
     start_time: time
     end_time: time
 
-
-
-def db_connection():
-    database_url = os.getenv("DATABASE_URL")
-    if not database_url:
-        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL")
-    try:
-        return psycopg.connect(database_url, row_factory=dict_row)
-    except psycopg.OperationalError as error:
-        raise HTTPException(status_code=503, detail="資料庫連線失敗") from error
 
 
 def fetch_course(cursor, course_id: int):
@@ -81,45 +70,9 @@ def check_can_edit(course: dict, user: dict):
 
 
 
-def get_current_user(x_user_id: Optional[int] = Header(default=None)):
-    if x_user_id is None:
-        raise HTTPException(status_code=401, detail="請先選擇身分")
-    with db_connection() as connection, connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT id, username, name, role FROM users "
-            "WHERE id = %s AND is_active",
-            (x_user_id,),
-        )
-        user = cursor.fetchone()
-    if user is None:
-        raise HTTPException(status_code=401, detail="找不到這個使用者")
-    return user
-
-
 def require_teacher_or_admin(user: dict = Depends(get_current_user)):
     if user["role"] not in ("teacher", "admin"):
         raise HTTPException(status_code=403, detail="只有老師或管理員可以編輯課程")
-    return user
-
-
-def require_admin_user(user: dict = Depends(get_current_user)):
-    if user["role"] != "admin":
-        raise HTTPException(status_code=403, detail="只有管理員可以使用這個功能")
-    return user
-
-
-
-@router.get("/dev/users")
-def list_users_for_switcher():
-    with db_connection() as connection, connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT id, name, role FROM users WHERE is_active ORDER BY id"
-        )
-        return cursor.fetchall()
-
-
-@router.get("/me")
-def read_me(user: dict = Depends(get_current_user)):
     return user
 
 
@@ -164,7 +117,7 @@ def list_courses(mine: bool = False,
 
 
 @router.get("/courses/conflicts")
-def list_conflicts(_: dict = Depends(require_admin_user)):
+def list_conflicts(_: dict = Depends(require_admin)):
     """列出所有衝堂的課程組合（限管理員）。
     衝堂 = 同一天、時間重疊，而且是同一間教室或同一位老師。
     """
@@ -236,7 +189,7 @@ def update_course(course_id: int, course: CourseInput,
 
 @router.patch("/courses/{course_id}/schedule")
 def move_course(course_id: int, schedule: ScheduleInput,
-                _: dict = Depends(require_admin_user)):
+                _: dict = Depends(require_admin)):
     """拖曳課程：只修改日期和時間（限管理員）。"""
     if schedule.end_time <= schedule.start_time:
         raise HTTPException(status_code=422, detail="結束時間必須晚於開始時間")

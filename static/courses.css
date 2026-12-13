@@ -46,19 +46,20 @@ button, input, select { font: inherit; }
 .top-actions { margin-left: auto; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .top-actions a { color: #fff; text-decoration: none; font-size: 14px; }
 .top-actions a:hover { color: #a6e0df; }
-.switcher { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.switcher select { padding: 6px 10px; border: 0; border-radius: 7px; }
+.user-name { font-size: 14px; font-weight: 600; }
+.logout {
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, .6);
+  border-radius: 7px;
+  background: transparent;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.logout:hover { background: rgba(255, 255, 255, .12); }
 
 
 main { width: min(1200px, calc(100% - 40px)); margin: 20px auto 40px; }
-.dev-note {
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  border-left: 4px solid #e0b252;
-  background: #fff8e6;
-  color: #7a5b12;
-  font-size: 13px;
-}
 .message { margin: 0 0 12px; padding: 10px 14px; border-radius: 6px; background: #e8f6f6; color: #1f6f74; }
 .message.error { background: #fdecee; color: #a8323d; }
 

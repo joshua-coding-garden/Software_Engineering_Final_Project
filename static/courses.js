@@ -16,8 +16,7 @@ const PERIODS = [
 ];
 
 const state = {
-  userId: localStorage.getItem('courseUserId') || '', // 記住上次選的身分
-  user: null,       // 目前使用者 { id, username, name, role }
+  user: null,       // 目前登入的使用者 { id, username, name, role, ... }
   courses: [],      // 清單上的課程
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
   weekStart: null,  // 週曆目前顯示那一週的星期一
@@ -30,12 +29,21 @@ const $ = (id) => document.getElementById(id);
 
 
 
+// 沒登入（或登入已過期）：轉到登入頁，登入後再回到這一頁
+function goToLogin() {
+  location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+}
+
 async function api(url, options = {}) {
   const headers = { ...(options.headers || {}) };
-  if (state.userId) headers['X-User-Id'] = state.userId;
   if (options.body) headers['Content-Type'] = 'application/json';
 
+  // 登入狀態存在 cookie，瀏覽器會自動帶上
   const response = await fetch(url, { ...options, headers });
+  if (response.status === 401) {
+    goToLogin();
+    throw new Error('請先登入');
+  }
   if (!response.ok) {
     let message = `發生錯誤（HTTP ${response.status}）`;
     try {
@@ -119,11 +127,10 @@ function toIsoDate(date) {
 
 
 
-async function loadUserOptions() {
-  const users = await api('/api/dev/users');
-  $('userSwitch').innerHTML = '<option value="">請選擇身分</option>' + users.map((u) =>
-    `<option value="${u.id}">${esc(u.name)}（${ROLE_NAMES[u.role]}）</option>`
-  ).join('');
+// 讀取目前登入的使用者，顯示在頁首
+async function loadCurrentUser() {
+  state.user = await api('/api/me'); // 沒登入時 api() 會轉到登入頁
+  $('userName').textContent = `${state.user.name}（${ROLE_NAMES[state.user.role]}）`;
 }
 
 
@@ -150,41 +157,10 @@ async function loadTeacherOptions() {
 
 
 
-async function switchUser(userId) {
-  state.userId = userId;
-  state.user = null;
-  if (userId) localStorage.setItem('courseUserId', userId);
-  else localStorage.removeItem('courseUserId');
-  $('userSwitch').value = userId;
-  resetForm();
-
-  if (userId) {
-    try {
-      state.user = await api('/api/me');
-    } catch (error) {
-      await switchUser('');
-      showMessage(error.message, true);
-      return;
-    }
-  }
-  renderLayout();
-  if (!state.user) return;
-  await loadTeacherOptions(); // 管理員的表單和所有人的週曆篩選都需要老師名單
-  await refreshAll();
-}
-
 // 依身分決定要顯示哪些區塊
 function renderLayout() {
   const user = state.user;
-  $('chooseHint').hidden = Boolean(user);
-  $('workspace').hidden = !user;
-  if (!user) return;
-
-  // 換身分時先清空清單，避免短暫看到上一個身分的課程
-  $('courseRows').innerHTML = '';
-  $('calendarBody').innerHTML = '';
-  $('courseCount').textContent = '載入中…';
-  $('emptyHint').hidden = true;
+  $('workspace').hidden = false;
 
   const canEdit = user.role !== 'student';
   $('editorCard').hidden = !canEdit;
@@ -227,7 +203,7 @@ function renderCourses() {
 
 
 
-// 重新載入課程清單和週曆（新增、修改、刪除、切換身分後呼叫）
+// 重新載入課程清單和週曆（進入頁面、新增、修改、刪除、拖曳後呼叫）
 async function refreshAll() {
   const tasks = [loadCourses(), loadWeek()];
   if (state.user.role === 'admin') tasks.push(loadConflicts()); // 衝堂清單只有管理員有
@@ -458,9 +434,9 @@ async function deleteCourse(course) {
 }
 
 
-$('userSwitch').addEventListener('change', (event) => {
-  showMessage('');
-  switchUser(event.target.value).catch((error) => showMessage(error.message, true));
+$('logoutButton').addEventListener('click', async () => {
+  await fetch('/api/logout', { method: 'POST' });
+  location.href = '/login';
 });
 
 $('courseForm').addEventListener('submit', saveCourse);
@@ -533,8 +509,11 @@ $('courseRows').addEventListener('click', (event) => {
   fillPeriodOptions();
   state.weekStart = mondayOf(new Date());
   try {
-    await Promise.all([loadUserOptions(), loadSpaceOptions()]);
-    await switchUser(state.userId);
+    await loadCurrentUser();
+    renderLayout();
+    // 管理員的表單和所有人的週曆篩選都需要教室、老師名單
+    await Promise.all([loadSpaceOptions(), loadTeacherOptions()]);
+    await refreshAll();
   } catch (error) {
     showMessage(error.message, true);
   }
