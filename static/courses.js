@@ -825,6 +825,11 @@ const IMAGE = {
   periodWidth: 96,   // 節次那一欄
   dayWidth: 150,     // 每天一欄
   rowHeight: 66,     // 每節一列
+  sectionGap: 20,    // 週課表和「時間未定」之間的距離
+  tbaTitleHeight: 30,
+  tbaWidth: 160,     // 時間未定的課：方塊大小和間距（畫面上也是 160 寬）
+  tbaHeight: 78,
+  tbaGap: 8,
   footerHeight: 44,  // 下載時間
   font: '"Noto Sans TC", "Microsoft JhengHei", sans-serif',
 };
@@ -995,8 +1000,18 @@ function drawTimetable() {
   const gridTop = S.margin + S.headerHeight;
   const gridWidth = S.periodWidth + S.dayWidth * weekdays.length;
   const gridHeight = S.dayHeight + S.rowHeight * PERIODS.length;
+
+  // 時間另訂的課排在週課表下方，一排放不下就換行；沒有這種課就不畫這一區
+  const tbaCourses = courses.filter(isTba);
+  const tbaPerRow = Math.max(1, Math.floor((gridWidth + S.tbaGap) / (S.tbaWidth + S.tbaGap)));
+  const tbaRows = Math.ceil(tbaCourses.length / tbaPerRow);
+  const tbaSectionHeight = tbaCourses.length
+    ? S.sectionGap + S.tbaTitleHeight + tbaRows * (S.tbaHeight + S.tbaGap) - S.tbaGap
+    : 0;
+
+  const footerTop = gridTop + gridHeight + tbaSectionHeight;
   const width = S.margin * 2 + gridWidth;
-  const height = gridTop + gridHeight + S.footerHeight;
+  const height = footerTop + S.footerHeight;
 
   const canvas = document.createElement('canvas');
   canvas.width = width * S.scale;
@@ -1078,14 +1093,35 @@ function drawTimetable() {
     });
   });
 
+  // 時間未定
+  if (tbaCourses.length) {
+    const tbaTop = gridTop + gridHeight + S.sectionGap;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#273247';
+    ctx.font = `600 15px ${S.font}`;
+    ctx.fillText('時間未定', gridLeft, tbaTop);
+    tbaCourses.forEach((course, i) => {
+      drawCourseBlock(
+        ctx,
+        course,
+        conflictIds.has(course.course_id),
+        gridLeft + (i % tbaPerRow) * (S.tbaWidth + S.tbaGap),
+        tbaTop + S.tbaTitleHeight + Math.floor(i / tbaPerRow) * (S.tbaHeight + S.tbaGap),
+        S.tbaWidth,
+        S.tbaHeight,
+      );
+    });
+  }
+
   // 下載時間
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#78808c';
   ctx.font = `12px ${S.font}`;
-  ctx.fillText(`下載時間：${dateText(new Date(), true)}`, gridLeft, gridTop + gridHeight + 16);
+  ctx.fillText(`下載時間：${dateText(new Date(), true)}`, gridLeft, footerTop + 16);
   ctx.textAlign = 'right';
-  ctx.fillText('暨南大學 課程排課', gridLeft + gridWidth, gridTop + gridHeight + 16);
+  ctx.fillText('暨南大學 課程排課', gridLeft + gridWidth, footerTop + 16);
 
   return canvas;
 }
