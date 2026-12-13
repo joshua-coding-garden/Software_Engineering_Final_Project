@@ -25,7 +25,26 @@
 
     <section id="chooseHint" class="card empty">請先在右上角選擇身分。</section>
 
-    <div id="workspace" hidden>
+        <div id="workspace" hidden>
+      <!-- 週曆：節次 × 星期，顯示這一週所有課程 -->
+      <section class="card">
+        <div class="card-head">
+          <h2>週曆</h2>
+          <span id="weekLabel" class="muted"></span>
+        </div>
+        <div class="calendar-toolbar">
+          <button type="button" class="secondary" id="prevWeek">← 上一週</button>
+          <button type="button" class="secondary" id="thisWeek">本週</button>
+          <button type="button" class="secondary" id="nextWeek">下一週 →</button>
+        </div>
+        <div class="calendar-wrap">
+          <table class="calendar">
+            <thead id="calendarHead"></thead>
+            <tbody id="calendarBody"></tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- 新增／編輯課程表單（學生看不到） -->
       <section id="editorCard" class="card">
         <h2 id="formTitle">新增課程</h2>
