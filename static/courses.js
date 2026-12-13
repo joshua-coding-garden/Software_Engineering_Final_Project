@@ -16,13 +16,15 @@ const PERIODS = [
 
 const state = {
   user: null,       // 目前登入的使用者 { id, username, name, role, department, ... }
-  allCourses: [],   // 所有課程（週課表用；老師也看得到別人的課）
-  courses: [],      // 下方清單上的課程（老師只有自己教的課）
+  allCourses: [],   // 所有課程（查詢、週課表、找課都從這裡篩選）
+  enrolled: [],     // 學生自己選的課（我的課表）
+  preview: null,    // 學生滑鼠停在找課清單上的那門課，在課表上預覽
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
   dragInfo: null,   // 拖曳中的課程 { course, offset }；offset = 抓的是這堂課的第幾節
 };
 
 const $ = (id) => document.getElementById(id);
+const isStudent = () => state.user.role === 'student';
 
 
 
@@ -78,6 +80,12 @@ const hhmm = (time) => (time ? time.slice(0, 5) : '');
 // 時間另訂的課沒有星期和時間
 const isTba = (course) => course.weekday === null;
 
+// 兩門課是不是同一個星期幾、時間重疊（時間另訂的課不會重疊）
+function overlaps(a, b) {
+  return a.weekday !== null && a.weekday === b.weekday
+    && a.start_time < b.end_time && b.start_time < a.end_time;
+}
+
 function findPeriod(time, key) {
   return PERIODS.findIndex((p) => p[key] === hhmm(time));
 }
@@ -106,6 +114,24 @@ function scheduleLabel(course) {
   return isTba(course) ? '時間另訂' : `星期${WEEKDAY_NAMES[course.weekday]} ${periodLabel(course)}`;
 }
 
+// 簡短的上課時間（找課清單用），例如「星期一 b–d 節」
+function shortSchedule(course) {
+  if (isTba(course)) return '時間另訂';
+  const range = periodRange(course);
+  const when = range
+    ? `${codesText(range.first, range.last)} 節`
+    : `${hhmm(course.start_time)}–${hhmm(course.end_time)}`;
+  return `星期${WEEKDAY_NAMES[course.weekday]} ${when}`;
+}
+
+// 學生已選的學分和門數，例如「已選 9 學分・3 門課」
+function creditsText() {
+  const credits = state.enrolled.reduce((sum, c) => sum + c.credits, 0);
+  return `已選 ${credits} 學分・${state.enrolled.length} 門課`;
+}
+
+const enrolledIds = () => new Set(state.enrolled.map((c) => c.course_id));
+
 
 function fillScheduleOptions() {
   const periods = PERIODS.map((p, index) =>
@@ -119,6 +145,8 @@ function fillScheduleOptions() {
   ).join('');
   $('weekday').innerHTML = '<option value="">請選擇</option>' + weekdays +
     '<option value="tba">時間另訂</option>';
+  $('qWeekday').innerHTML = '<option value="">全部星期</option>' + weekdays +
+    '<option value="tba">時間另訂</option>';
 }
 
 // 選「時間另訂」時不用選節次
@@ -131,11 +159,18 @@ function updatePeriodFields() {
   });
 }
 
-// 開課系所的建議清單：已經有的系所，老師再加上自己的系所
+// 系所選項：查詢列的「開課系所」下拉選單，和表單的建議清單（老師再加上自己的系所）
 function fillDepartmentOptions() {
-  const names = new Set(state.allCourses.map((c) => c.department));
-  if (state.user.role === 'teacher' && state.user.department) names.add(state.user.department);
-  $('departmentOptions').innerHTML = [...names].sort()
+  const names = [...new Set(state.allCourses.map((c) => c.department))].sort();
+
+  const current = $('qDepartment').value; // 重新產生選項後，保留原本選的系所
+  $('qDepartment').innerHTML = '<option value="">全部系所</option>' +
+    names.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+  $('qDepartment').value = current;
+
+  const suggestions = new Set(names);
+  if (state.user.role === 'teacher' && state.user.department) suggestions.add(state.user.department);
+  $('departmentOptions').innerHTML = [...suggestions].sort()
     .map((name) => `<option value="${esc(name)}"></option>`).join('');
 }
 
@@ -159,7 +194,7 @@ async function loadSpaceOptions() {
     `${s.capacity ? `（${s.capacity} 人）` : ''}</option>`
   ).join('');
   $('space').innerHTML = '<option value="">（未指定）</option>' + options;
-  $('filterSpace').innerHTML = '<option value="">全部教室</option>' + options; // 週課表篩選
+  $('filterSpace').innerHTML = '<option value="">全部教室</option>' + options; // 查詢列
 }
 
 async function loadTeacherOptions() {
@@ -168,7 +203,7 @@ async function loadTeacherOptions() {
     `<option value="${t.id}">${esc(t.name)}</option>`
   ).join('');
   $('teacher').innerHTML = '<option value="">（尚未指派）</option>' + options;
-  // 週課表篩選：多一個「尚未指派」選項
+  // 查詢列：多一個「尚未指派」選項
   $('filterTeacher').innerHTML = '<option value="">全部老師</option>' + options +
     '<option value="none">（尚未指派）</option>';
 }
@@ -177,38 +212,84 @@ async function loadTeacherOptions() {
 
 // 依身分決定要顯示哪些區塊
 function renderLayout() {
-  const user = state.user;
+  const role = state.user.role;
+  const student = role === 'student';
   $('workspace').hidden = false;
 
-  const canEdit = user.role !== 'student';
-  $('editorCard').hidden = !canEdit;
-  $('studentHint').hidden = canEdit;
-  $('teacherField').hidden = user.role !== 'admin';
-  $('conflictCard').hidden = user.role !== 'admin';
-  $('dragHint').hidden = user.role !== 'admin';
-  $('listTitle').textContent = user.role === 'teacher' ? '我的課程' : '所有課程';
+  $('editorCard').hidden = student;               // 學生不能新增、修改課程
+  $('pickerCard').hidden = !student;              // 找課只有學生有
+  $('mainGrid').classList.toggle('with-picker', student);
+  $('studentHint').hidden = !student;
+  $('teacherField').hidden = role !== 'admin';
+  $('conflictCard').hidden = role !== 'admin';
+  $('dragHint').hidden = role !== 'admin';
+  $('calendarTitle').textContent = student ? '我的課表' : '週課表';
+  $('listTitle').textContent = { admin: '所有課程', teacher: '我的課程', student: '我選的課' }[role];
 }
 
 
 
-// 載入所有課程：週課表顯示全部，下方清單老師只列自己教的課
-async function loadCourses() {
-  state.allCourses = await api('/api/courses');
-  state.courses = state.user.role === 'teacher'
-    ? state.allCourses.filter((c) => c.teacher_id === state.user.id)
-    : state.allCourses;
+// ---------- 查詢 ----------
+
+// 這門課是否符合查詢列的條件
+function matchesQuery(c) {
+  const keyword = $('qKeyword').value.trim().toLowerCase();
+  const department = $('qDepartment').value;
+  const weekday = $('qWeekday').value;
+  const teacher = $('filterTeacher').value;
+  const space = $('filterSpace').value;
+  return (!keyword || c.course_name.toLowerCase().includes(keyword))
+    && (!department || c.department === department)
+    && (!weekday || (weekday === 'tba' ? isTba(c) : c.weekday === Number(weekday)))
+    && (!teacher || (teacher === 'none' ? c.teacher_id === null : String(c.teacher_id) === teacher))
+    && (!space || String(c.space_id) === space);
+}
+
+// 查詢條件改變、或資料重新載入後，重畫所有區塊
+function renderAll() {
+  if (!state.user) return; // 還在載入使用者資料
+  $('searchCount').textContent = `符合 ${state.allCourses.filter(matchesQuery).length} 門課`;
   renderCourses();
   renderCalendar();
+  renderPicker();
+}
+
+function clearSearch() {
+  ['qKeyword', 'qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace'].forEach((id) => {
+    $(id).value = '';
+  });
+  renderAll();
+}
+
+
+
+// 載入所有課程；學生另外載入自己選的課
+async function loadCourses() {
+  const [all, enrolled] = await Promise.all([
+    api('/api/courses'),
+    isStudent() ? api('/api/enrollments') : Promise.resolve([]),
+  ]);
+  state.allCourses = all;
+  state.enrolled = enrolled;
   fillDepartmentOptions();
+  renderAll();
+}
+
+// 下方清單：學生是自己選的課；老師是自己教的課、管理員是全部課程（都套用查詢條件）
+function listCourses() {
+  if (isStudent()) return state.enrolled;
+  return state.allCourses.filter((c) =>
+    matchesQuery(c) && (state.user.role !== 'teacher' || c.teacher_id === state.user.id));
 }
 
 function renderCourses() {
-  const canEdit = state.user.role !== 'student';
-  $('courseCount').textContent = `共 ${state.courses.length} 門課`;
-  $('emptyHint').hidden = state.courses.length > 0;
-  $('actionsHead').hidden = !canEdit;
+  const student = isStudent();
+  const courses = listCourses();
+  $('courseCount').textContent = student ? creditsText() : `共 ${courses.length} 門課`;
+  $('emptyHint').textContent = student ? '你還沒有選課，請從上方的「找課」加入' : '沒有符合條件的課程';
+  $('emptyHint').hidden = courses.length > 0;
 
-  $('courseRows').innerHTML = state.courses.map((c) => `
+  $('courseRows').innerHTML = courses.map((c) => `
     <tr class="${c.course_id === state.editingId ? 'editing' : ''}">
       <td>${scheduleLabel(c)}</td>
       <td>${esc(c.course_name)}</td>
@@ -217,17 +298,18 @@ function renderCourses() {
       <td>${c.teacher_name ? esc(c.teacher_name) : '<span class="muted">尚未指派</span>'}</td>
       <td>${c.room_code ? esc(`${c.room_code} ${c.room_name}`) : '<span class="muted">未指定</span>'}</td>
       <td>${esc(c.notes)}</td>
-      ${canEdit ? `
       <td class="row-actions">
-        <button type="button" data-edit="${c.course_id}">編輯</button>
-        <button type="button" class="danger" data-delete="${c.course_id}">刪除</button>
-      </td>` : ''}
+        ${student
+          ? `<button type="button" class="danger" data-drop="${c.course_id}">移除</button>`
+          : `<button type="button" data-edit="${c.course_id}">編輯</button>
+             <button type="button" class="danger" data-delete="${c.course_id}">刪除</button>`}
+      </td>
     </tr>`).join('');
 }
 
 
 
-// 重新載入課程清單和週課表（進入頁面、新增、修改、刪除、拖曳後呼叫）
+// 重新載入課程清單和週課表（進入頁面、新增、修改、刪除、拖曳、選課後呼叫）
 async function refreshAll() {
   const tasks = [loadCourses()];
   if (state.user.role === 'admin') tasks.push(loadConflicts()); // 衝堂清單只有管理員有
@@ -258,17 +340,14 @@ async function loadConflicts() {
     </tr>`).join('');
 }
 
-// 找出有衝堂的課程編號：同一個星期幾、時間重疊，而且同教室或同老師（規則和後端一樣）
-// 時間另訂的課不會衝堂
+// 排課的衝堂：同一個星期幾、時間重疊，而且同教室或同老師（規則和後端一樣）
 function findConflictIds(courses) {
   const ids = new Set();
   courses.forEach((a, i) => {
     courses.slice(i + 1).forEach((b) => {
-      const overlap = a.weekday !== null && a.weekday === b.weekday
-        && a.start_time < b.end_time && b.start_time < a.end_time;
       const sameRoom = a.space_id !== null && a.space_id === b.space_id;
       const sameTeacher = a.teacher_id !== null && a.teacher_id === b.teacher_id;
-      if (overlap && (sameRoom || sameTeacher)) {
+      if (overlaps(a, b) && (sameRoom || sameTeacher)) {
         ids.add(a.course_id);
         ids.add(b.course_id);
       }
@@ -277,45 +356,73 @@ function findConflictIds(courses) {
   return ids;
 }
 
-// 課程方塊：課程名稱、老師、教室；衝堂的課程顯示成紅色
-// dragPeriod 不是 null 時（管理員），方塊可以拖曳，並記住它在第幾節那一格
-function courseChip(c, isConflict = false, dragPeriod = null) {
+// 學生課表的衝堂：只要時間重疊就算（學生不能同時上兩門課）
+function findTimeClashIds(courses) {
+  const ids = new Set();
+  courses.forEach((a, i) => {
+    courses.slice(i + 1).forEach((b) => {
+      if (overlaps(a, b)) {
+        ids.add(a.course_id);
+        ids.add(b.course_id);
+      }
+    });
+  });
+  return ids;
+}
+
+// 課程方塊：課程名稱、老師、教室
+//   conflict：衝堂，顯示成紅色
+//   dragPeriod：不是 null 時（管理員）方塊可以拖曳，並記住它在第幾節那一格
+//   preview：學生在找課清單上預覽的課（虛線框）
+//   removable：學生課表上的課，右上角有「×」可以移除
+function courseChip(c, { conflict = false, dragPeriod = null, preview = false, removable = false } = {}) {
   const draggable = dragPeriod !== null;
+  const classes = ['chip', conflict && 'conflict', draggable && 'draggable', preview && 'preview']
+    .filter(Boolean).join(' ');
   return `
-    <div class="chip${isConflict ? ' conflict' : ''}${draggable ? ' draggable' : ''}"
+    <div class="${classes}"
       ${draggable ? `draggable="true" data-course-id="${c.course_id}" data-period="${dragPeriod}"` : ''}>
+      ${removable ? `<button type="button" class="chip-remove" data-drop="${c.course_id}" title="從我的課表移除">×</button>` : ''}
       <strong>${esc(c.course_name)}</strong>
       <span>${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}</span>
       <span>${c.room_code ? esc(c.room_code) : '未指定教室'}</span>
-      ${isConflict ? '<span>⚠ 衝堂</span>' : ''}
+      ${conflict ? '<span>⚠ 衝堂</span>' : ''}
+      ${preview ? '<span>（預覽）</span>' : ''}
     </div>`;
 }
 
-// 依週課表上方的教室、老師篩選條件，過濾課程
-function filteredCourses() {
-  const space = $('filterSpace').value;
-  const teacher = $('filterTeacher').value;
-  return state.allCourses.filter((c) =>
-    (!space || String(c.space_id) === space) &&
-    (!teacher || (teacher === 'none' ? c.teacher_id === null : String(c.teacher_id) === teacher))
-  );
+// 週課表上要畫的課：老師、管理員是符合查詢條件的所有課；學生是自己選的課，加上正在預覽的課
+function calendarCourses() {
+  if (!isStudent()) return state.allCourses.filter(matchesQuery);
+  const previewing = state.preview && !enrolledIds().has(state.preview.course_id);
+  return previewing ? [...state.enrolled, state.preview] : state.enrolled;
 }
 
 // 週課表的欄：星期一～五，有週末的課才加上星期六、日
-function calendarWeekdays() {
-  const hasWeekend = state.allCourses.some((c) => c.weekday >= 6);
+function calendarWeekdays(courses) {
+  const hasWeekend = courses.some((c) => c.weekday >= 6);
   return hasWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
 }
 
 // 畫出週課表：每一列是一個節次，每一欄是星期幾；課程跨幾節就出現在幾格
 function renderCalendar() {
-  const visible = filteredCourses(); // 套用教室、老師篩選
-  // 用「全部課程」判斷衝堂，就算對方被篩選掉，這堂課還是會標示衝堂
-  const conflictIds = findConflictIds(state.allCourses);
+  const student = isStudent();
+  const courses = calendarCourses();
+  // 老師、管理員用「全部課程」判斷衝堂，就算對方被篩選掉，這堂課還是會標示衝堂
+  const conflictIds = student ? findTimeClashIds(courses) : findConflictIds(state.allCourses);
   const canDrag = state.user.role === 'admin'; // 只有管理員可以拖曳
-  const weekdays = calendarWeekdays();
+  const mine = enrolledIds();
+  const weekdays = calendarWeekdays(student ? courses : state.allCourses);
   const today = ((new Date().getDay() + 6) % 7) + 1; // 今天是星期幾（1～7），標示出來
 
+  const chip = (c, periodIndex = null) => courseChip(c, {
+    conflict: conflictIds.has(c.course_id),
+    dragPeriod: canDrag ? periodIndex : null,
+    preview: student && !mine.has(c.course_id),
+    removable: student && mine.has(c.course_id),
+  });
+
+  $('calendarNote').textContent = student ? creditsText() : '每週固定時段，整學期每週相同';
   $('calendarHead').innerHTML = `
     <tr>
       <th class="period">節次＼星期</th>
@@ -326,20 +433,91 @@ function renderCalendar() {
     <tr>
       <th class="period">${p.code}<small>${p.start}–${p.end}</small></th>
       ${weekdays.map((w) => {
-        const inCell = visible.filter((c) => c.weekday === w
+        const inCell = courses.filter((c) => c.weekday === w
           && hhmm(c.start_time) < p.end && p.start < hhmm(c.end_time));
-        const chips = inCell.map((c) =>
-          courseChip(c, conflictIds.has(c.course_id), canDrag ? periodIndex : null)).join('');
         // 每一格記住自己的星期和節次，放下課程時用來計算新的位置
-        return `<td data-weekday="${w}" data-period="${periodIndex}">${chips}</td>`;
+        return `<td data-weekday="${w}" data-period="${periodIndex}">${inCell.map((c) => chip(c, periodIndex)).join('')}</td>`;
       }).join('')}
     </tr>`).join('');
 
   // 時間另訂的課沒有固定時段，放在週課表下方
-  const tbaCourses = visible.filter(isTba);
-  $('tbaList').innerHTML = tbaCourses.map((c) => courseChip(c)).join('');
+  const tbaCourses = courses.filter(isTba);
+  $('tbaList').innerHTML = tbaCourses.map((c) => chip(c)).join('');
   $('tbaEmpty').hidden = tbaCourses.length > 0;
 }
+
+
+
+// ---------- 學生：找課、選課 ----------
+
+// 這門課為什麼不能加入：已選、或和已選的哪門課衝堂；可以加入時回傳 null
+function enrollBlocker(course) {
+  if (enrolledIds().has(course.course_id)) return '已選';
+  const clash = state.enrolled.find((c) => overlaps(c, course));
+  return clash ? `衝堂：${clash.course_name}` : null;
+}
+
+// 找課清單：符合查詢條件的課，可以加入的有「＋」按鈕
+function renderPicker() {
+  if (!isStudent()) return;
+  const results = state.allCourses.filter(matchesQuery);
+  $('pickerEmpty').hidden = results.length > 0;
+  $('pickerList').innerHTML = results.map((c) => {
+    const blocker = enrollBlocker(c);
+    return `
+      <div class="pick-item" data-course-id="${c.course_id}">
+        <div class="pick-info">
+          <strong>${esc(c.course_name)}</strong>
+          <span class="muted">${shortSchedule(c)}・${c.credits} 學分</span>
+          <span class="muted">${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}・${esc(c.department)}</span>
+        </div>
+        ${blocker
+          ? `<span class="pick-blocked${blocker === '已選' ? '' : ' clash'}">${esc(blocker)}</span>`
+          : `<button type="button" class="pick-add" data-enroll="${c.course_id}" title="加入我的課表">＋</button>`}
+      </div>`;
+  }).join('');
+}
+
+// 滑鼠移到找課清單的某門課上：在課表預覽；移開就取消預覽
+function setPreview(course) {
+  if ((state.preview?.course_id ?? null) === (course?.course_id ?? null)) return; // 沒變就不重畫
+  state.preview = course;
+  renderCalendar();
+}
+
+async function enrollCourse(course) {
+  try {
+    await api('/api/enrollments', {
+      method: 'POST',
+      body: JSON.stringify({ course_id: course.course_id }),
+    });
+    state.preview = null;
+    await loadCourses();
+    showMessage(`已將「${course.course_name}」加入我的課表`);
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+async function dropCourse(course) {
+  try {
+    await api(`/api/enrollments/${course.course_id}`, { method: 'DELETE' });
+    await loadCourses();
+    showMessage(`已將「${course.course_name}」從我的課表移除`);
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+// 課表方塊的「×」和清單的「移除」都用 data-drop 標記
+function handleDropClick(event) {
+  const button = event.target.closest('[data-drop]');
+  if (!button) return;
+  const course = state.enrolled.find((c) => c.course_id === Number(button.dataset.drop));
+  if (course) dropCourse(course);
+}
+
+
 
 // ---------- 拖曳（管理員） ----------
 
@@ -375,6 +553,10 @@ async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
     showMessage(error.message, true);
   }
 }
+
+
+
+// ---------- 新增、修改、刪除課程（老師、管理員） ----------
 
 function readForm() {
   const tba = $('weekday').value === 'tba';
@@ -458,10 +640,35 @@ async function deleteCourse(course) {
 }
 
 
+
+// ---------- 事件 ----------
+
 $('courseForm').addEventListener('submit', saveCourse);
 $('weekday').addEventListener('change', updatePeriodFields);
-$('filterSpace').addEventListener('change', renderCalendar);
-$('filterTeacher').addEventListener('change', renderCalendar);
+
+// 查詢列：一邊輸入一邊篩選
+$('qKeyword').addEventListener('input', renderAll);
+['qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace'].forEach((id) => {
+  $(id).addEventListener('change', renderAll);
+});
+$('clearSearch').addEventListener('click', clearSearch);
+
+// 找課清單：滑鼠移到哪門課就預覽哪門課，按「＋」加入
+$('pickerList').addEventListener('mouseover', (event) => {
+  const item = event.target.closest('.pick-item');
+  setPreview(item ? state.allCourses.find((c) => c.course_id === Number(item.dataset.courseId)) : null);
+});
+$('pickerList').addEventListener('mouseleave', () => setPreview(null));
+$('pickerList').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-enroll]');
+  if (!button) return;
+  const course = state.allCourses.find((c) => c.course_id === Number(button.dataset.enroll));
+  if (course) enrollCourse(course);
+});
+
+// 學生課表上的「×」
+$('calendarBody').addEventListener('click', handleDropClick);
+$('tbaList').addEventListener('click', handleDropClick);
 
 // 週課表拖曳：事件綁在 calendarBody 上，週課表重畫後也不用重新綁定
 $('calendarBody').addEventListener('dragstart', (event) => {
@@ -509,12 +716,16 @@ $('cancelButton').addEventListener('click', () => {
   renderCourses();
 });
 
-
+// 下方清單：老師、管理員的「編輯」「刪除」；學生的「移除」
 $('courseRows').addEventListener('click', (event) => {
+  if (isStudent()) {
+    handleDropClick(event);
+    return;
+  }
   const button = event.target.closest('button');
   if (!button) return;
   const id = Number(button.dataset.edit || button.dataset.delete);
-  const course = state.courses.find((c) => c.course_id === id);
+  const course = state.allCourses.find((c) => c.course_id === id);
   if (!course) return;
   if (button.dataset.edit) startEdit(course);
   else deleteCourse(course);
@@ -528,9 +739,14 @@ $('courseRows').addEventListener('click', (event) => {
     await loadCurrentUser();
     renderLayout();
     resetForm(); // 老師的開課系所預設帶入自己的系所
-    // 管理員的表單和所有人的週課表篩選都需要教室、老師名單
+    // 表單和查詢列都需要教室、老師名單
     await Promise.all([loadSpaceOptions(), loadTeacherOptions()]);
     await refreshAll();
+    // 學生的找課預設只列自己系所的課（只看需要看的）
+    if (isStudent() && state.user.department) {
+      $('qDepartment').value = state.user.department;
+      renderAll();
+    }
   } catch (error) {
     showMessage(error.message, true);
   }

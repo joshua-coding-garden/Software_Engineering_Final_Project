@@ -83,10 +83,25 @@ tr.editing td { background: #f2fbfb; }
 }
 
 
+/* ---------- 查詢列 ---------- */
+.search-bar { display: grid; grid-template-columns: 2fr repeat(4, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
+.search-bar label { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: #6b7280; font-size: 13px; }
+.search-bar input, .search-bar select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #d8d1d3;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink);
+}
+.search-bar button { height: 38px; white-space: nowrap; }
+@media (max-width: 800px) {
+  .search-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* ---------- 週曆 ---------- */
-.calendar-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
-.calendar-toolbar label { display: flex; align-items: center; gap: 6px; color: #6b7280; font-size: 13px; }
-.calendar-toolbar select { height: 36px; padding: 0 8px; border: 1px solid #d8d1d3; border-radius: 5px; background: #fff; color: var(--ink); }
 .calendar-wrap { overflow-x: auto; }
 table.calendar { min-width: 900px; table-layout: fixed; }
 .calendar th, .calendar td { border: 1px solid #eee; vertical-align: top; }
@@ -117,6 +132,49 @@ table.calendar { min-width: 900px; table-layout: fixed; }
   color: #a8323d;
   font-size: 12px;
 }
+
+/* ---------- 學生：左邊找課、右邊我的課表 ---------- */
+.main-grid.with-picker { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start; }
+.main-grid.with-picker table.calendar { min-width: 620px; }
+@media (max-width: 900px) {
+  .main-grid.with-picker { grid-template-columns: 1fr; }
+}
+.picker-hint { margin: -6px 0 10px; font-size: 13px; }
+.picker-list { max-height: 640px; overflow-y: auto; border-top: 1px solid #eee; }
+.pick-item { display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-bottom: 1px solid #eee; }
+.pick-item:hover { background: #f2fbfb; }
+.pick-info { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.pick-info strong { font-size: 14px; }
+.pick-add { flex-shrink: 0; width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1; }
+.pick-blocked {
+  flex-shrink: 0;
+  max-width: 110px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef0f3;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.pick-blocked.clash { background: #fdecee; color: #a8323d; }
+
+/* 滑鼠移到找課清單時的預覽方塊（虛線框）；會衝堂時變紅 */
+.chip.preview { border: 2px dashed var(--teal); background: #fff; color: var(--navy); }
+.chip.preview span { opacity: 1; }
+.chip.preview.conflict { border-color: var(--danger); background: #fdecee; color: #a8323d; box-shadow: none; }
+
+/* 我的課表上每門課右上角的「×」移除按鈕 */
+.chip .chip-remove {
+  float: right;
+  margin: -2px -2px 0 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .18);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.chip .chip-remove:hover { background: rgba(255, 255, 255, .35); }
 
 /* ---------- 拖曳（管理員） ---------- */
 .drag-hint { margin: -4px 0 10px; font-size: 13px; }

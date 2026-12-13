@@ -15,31 +15,53 @@
   <main>
     <p id="message" class="message" role="status" hidden></p>
 
-        <div id="workspace" hidden>
-      <!-- 週課表：節次 × 星期，每門課每週固定的上課時段 -->
+    <div id="workspace" hidden>
+      <!-- 查詢列（所有身分）：老師、管理員篩選週課表和清單；學生篩選「找課」的結果 -->
       <section class="card">
         <div class="card-head">
-          <h2>週課表</h2>
-          <span class="muted">每週固定時段，整學期每週相同</span>
+          <h2>查詢課程</h2>
+          <span id="searchCount" class="muted"></span>
         </div>
-        <div class="calendar-toolbar">
-          <label>教室<select id="filterSpace"><option value="">全部教室</option></select></label>
+        <div class="search-bar">
+          <label>課程名稱<input id="qKeyword" type="search" maxlength="60" placeholder="輸入關鍵字"></label>
+          <label>開課系所<select id="qDepartment"><option value="">全部系所</option></select></label>
+          <label>星期<select id="qWeekday"></select></label>
           <label>老師<select id="filterTeacher"><option value="">全部老師</option></select></label>
-        </div>
-        <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。</p>
-        <div class="calendar-wrap">
-          <table class="calendar">
-            <thead id="calendarHead"></thead>
-            <tbody id="calendarBody"></tbody>
-          </table>
-        </div>
-        <!-- 時間另訂的課沒有固定時段，放在週課表下方 -->
-        <div class="tba">
-          <h3>時間未定</h3>
-          <div id="tbaList" class="tba-list"></div>
-          <p id="tbaEmpty" class="muted" hidden>目前沒有時間未定的課程</p>
+          <label>教室<select id="filterSpace"><option value="">全部教室</option></select></label>
+          <button type="button" class="secondary" id="clearSearch">清除條件</button>
         </div>
       </section>
+
+      <div id="mainGrid" class="main-grid">
+        <!-- 找課（只有學生）：查詢結果，按＋加入我的課表 -->
+        <section id="pickerCard" class="card" hidden>
+          <h2>找課</h2>
+          <p class="muted picker-hint">滑鼠移到課程上，課表會先預覽；已選或衝堂的課不能加入。</p>
+          <div id="pickerList" class="picker-list"></div>
+          <p id="pickerEmpty" class="empty muted" hidden>沒有符合條件的課程</p>
+        </section>
+
+        <!-- 週課表：節次 × 星期。老師、管理員看全部課程；學生只看自己選的課（我的課表） -->
+        <section class="card">
+          <div class="card-head">
+            <h2 id="calendarTitle">週課表</h2>
+            <span id="calendarNote" class="muted"></span>
+          </div>
+          <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。</p>
+          <div class="calendar-wrap">
+            <table class="calendar">
+              <thead id="calendarHead"></thead>
+              <tbody id="calendarBody"></tbody>
+            </table>
+          </div>
+          <!-- 時間另訂的課沒有固定時段，放在週課表下方 -->
+          <div class="tba">
+            <h3>時間未定</h3>
+            <div id="tbaList" class="tba-list"></div>
+            <p id="tbaEmpty" class="muted" hidden>目前沒有時間未定的課程</p>
+          </div>
+        </section>
+      </div>
 
       <!-- 衝堂清單（只有管理員看得到） -->
       <section id="conflictCard" class="card" hidden>
@@ -79,19 +101,19 @@
         </form>
       </section>
 
-      <!-- 課程清單：老師看自己的課，管理員和學生看全部 -->
+      <!-- 課程清單：老師看自己教的課、管理員看全部（都套用查詢條件）；學生看自己選的課 -->
       <section class="card">
         <div class="card-head">
           <h2 id="listTitle">我的課程</h2>
           <span id="courseCount" class="muted"></span>
         </div>
-        <p id="studentHint" class="muted" hidden>學生身分只能查看課程，不能新增或修改。</p>
+        <p id="studentHint" class="muted" hidden>這裡只列出你選的課；要加課請用上方的「找課」。</p>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>上課時間</th><th>課程名稱</th><th>開課系所</th><th>學分</th>
-                <th>授課老師</th><th>教室</th><th>備註</th><th id="actionsHead">操作</th>
+                <th>授課老師</th><th>教室</th><th>備註</th><th>操作</th>
               </tr>
             </thead>
             <tbody id="courseRows"></tbody>
