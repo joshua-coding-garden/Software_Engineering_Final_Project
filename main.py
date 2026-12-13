@@ -5,24 +5,19 @@ from typing import Optional
 import psycopg
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
-import secrets
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from courses import router as courses_router
-from auth import router as auth_router
+from auth import require_admin, router as auth_router
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 load_dotenv(BASE_DIR / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL")
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
 SPACE_TYPES = {"研討室", "會議室", "會議廳", "一般教室", "階梯教室", "研究室", "辦公室", "系辦"}
 FLOORS = {"B1", "1F", "2F", "3F", "4F", "5F"}
-security = HTTPBasic()
 
 app = FastAPI(title="管理學院空間查詢 API", version="1.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -38,16 +33,6 @@ class SpaceInput(BaseModel):
     management_unit: Optional[str] = Field(default=None, max_length=100)
     is_bookable: Optional[bool] = None
     notes: Optional[str] = None
-
-
-def require_admin(credentials: HTTPBasicCredentials = Depends(security)):
-    if not ADMIN_PASSWORD:
-        raise HTTPException(status_code=503, detail="請先在 .env 設定 ADMIN_PASSWORD")
-    if not (secrets.compare_digest(credentials.username, ADMIN_USERNAME) and
-            secrets.compare_digest(credentials.password, ADMIN_PASSWORD)):
-        raise HTTPException(status_code=401, detail="管理員帳號或密碼錯誤",
-                            headers={"WWW-Authenticate": "Basic"})
-    return credentials.username
 
 
 def validate_space(space: SpaceInput):
@@ -149,13 +134,8 @@ def get_space(space_id: int):
     return space
 
 
-@app.get("/api/admin/session")
-def admin_session(_: str = Depends(require_admin)):
-    return {"authenticated": True}
-
-
 @app.post("/api/admin/spaces", status_code=201)
-def create_space(space: SpaceInput, _: str = Depends(require_admin)):
+def create_space(space: SpaceInput, _: dict = Depends(require_admin)):
     validate_space(space)
     try:
         with db_connection() as connection, connection.cursor() as cursor:
@@ -168,7 +148,7 @@ def create_space(space: SpaceInput, _: str = Depends(require_admin)):
 
 
 @app.put("/api/admin/spaces/{space_id}")
-def update_space(space_id: int, space: SpaceInput, _: str = Depends(require_admin)):
+def update_space(space_id: int, space: SpaceInput, _: dict = Depends(require_admin)):
     validate_space(space)
     try:
         with db_connection() as connection, connection.cursor() as cursor:
@@ -184,7 +164,7 @@ def update_space(space_id: int, space: SpaceInput, _: str = Depends(require_admi
 
 
 @app.delete("/api/admin/spaces/{space_id}", status_code=204)
-def delete_space(space_id: int, _: str = Depends(require_admin)):
+def delete_space(space_id: int, _: dict = Depends(require_admin)):
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute("DELETE FROM spaces WHERE space_id=%s", (space_id,))
         if cursor.rowcount == 0:
