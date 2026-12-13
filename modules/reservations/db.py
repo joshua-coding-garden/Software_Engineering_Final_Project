@@ -5,17 +5,19 @@ import psycopg
 from psycopg.rows import dict_row
 from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent
+# 與 main.py 共用專案根目錄的 .env（DATABASE_URL），三個模組連同一個資料庫
+PROJECT_DIR = Path(__file__).resolve().parents[2]
 
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(PROJECT_DIR / ".env")
 
 
 def get_connection():
+    database_url = os.getenv("DATABASE_URL")
+
+    if not database_url:
+        raise RuntimeError("尚未在專案根目錄的 .env 設定 DATABASE_URL")
+
     return psycopg.connect(
-        host=os.getenv("DB_HOST"),
-        port=os.getenv("DB_PORT"),
-        dbname=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
+        database_url,
         row_factory=dict_row
     )
