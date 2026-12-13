@@ -95,6 +95,12 @@ def require_teacher_or_admin(user: dict = Depends(get_current_user)):
     return user
 
 
+def require_admin_user(user: dict = Depends(get_current_user)):
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="只有管理員可以使用這個功能")
+    return user
+
+
 
 @router.get("/dev/users")
 def list_users_for_switcher():
@@ -148,6 +154,46 @@ def list_courses(mine: bool = False,
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(sql, params)
         return cursor.fetchall()
+
+
+@router.get("/courses/conflicts")
+def list_conflicts(_: dict = Depends(require_admin_user)):
+    """列出所有衝堂的課程組合（限管理員）。
+    衝堂 = 同一天、時間重疊，而且是同一間教室或同一位老師。
+    """
+    with db_connection() as connection, connection.cursor() as cursor:
+        # 課程表自己跟自己比對；a.course_id < b.course_id 讓每一組只出現一次
+        cursor.execute(
+            """SELECT a.course_id AS first_id, b.course_id AS second_id,
+                      COALESCE(a.space_id = b.space_id, FALSE) AS same_room,
+                      COALESCE(a.teacher_id = b.teacher_id, FALSE) AS same_teacher
+               FROM courses a
+               JOIN courses b
+                 ON a.course_id < b.course_id
+                AND a.course_date = b.course_date
+                AND a.start_time < b.end_time
+                AND b.start_time < a.end_time
+               WHERE a.space_id = b.space_id OR a.teacher_id = b.teacher_id
+               ORDER BY a.course_date, a.start_time"""
+        )
+        pairs = cursor.fetchall()
+        if not pairs:
+            return []
+
+        # 一次查出所有相關課程的完整資料（老師名稱、教室）
+        ids = list({p["first_id"] for p in pairs} | {p["second_id"] for p in pairs})
+        cursor.execute(COURSE_SELECT + " WHERE c.course_id = ANY(%s)", (ids,))
+        courses = {c["course_id"]: c for c in cursor.fetchall()}
+
+    return [
+        {
+            "first": courses[p["first_id"]],
+            "second": courses[p["second_id"]],
+            "same_room": p["same_room"],
+            "same_teacher": p["same_teacher"],
+        }
+        for p in pairs
+    ]
 
 
 @router.post("/courses", status_code=201)
