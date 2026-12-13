@@ -20,6 +20,8 @@ const state = {
   user: null,       // 目前使用者 { user_id, display_name, role }
   courses: [],      // 清單上的課程
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
+  weekStart: null,  // 週曆目前顯示那一週的星期一
+  weekCourses: [],  // 週曆上這一週的所有課程
 };
 
 const $ = (id) => document.getElementById(id);
@@ -94,6 +96,26 @@ function fillPeriodOptions() {
   $('endPeriod').innerHTML = '<option value="">請選擇</option>' + options;
 }
 
+// 某一天所在那一週的星期一
+function mondayOf(date) {
+  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7)); // 星期一=0 … 星期日=6
+  return monday;
+}
+
+function addDays(date, days) {
+  const result = new Date(date);
+  result.setDate(result.getDate() + days);
+  return result;
+}
+
+// Date → "2026-12-07"（用本地時間；toISOString 會換成 UTC，可能差一天）
+function toIsoDate(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 
 
 async function loadUserOptions() {
@@ -141,7 +163,7 @@ async function switchUser(userId) {
   renderLayout();
   if (!state.user) return;
   if (state.user.role === 'admin') await loadTeacherOptions();
-  await loadCourses();
+  await refreshAll();
 }
 
 // 依身分決定要顯示哪些區塊
@@ -153,6 +175,7 @@ function renderLayout() {
 
   // 換身分時先清空清單，避免短暫看到上一個身分的課程
   $('courseRows').innerHTML = '';
+  $('calendarBody').innerHTML = '';
   $('courseCount').textContent = '載入中…';
   $('emptyHint').hidden = true;
 
@@ -194,6 +217,61 @@ function renderCourses() {
 }
 
 
+
+// 重新載入課程清單和週曆（新增、修改、刪除、切換身分後呼叫）
+async function refreshAll() {
+  await Promise.all([loadCourses(), loadWeek()]);
+}
+
+// 載入這一週（星期一～星期日）的所有課程；老師也看得到別人的課
+async function loadWeek() {
+  const start = toIsoDate(state.weekStart);
+  const end = toIsoDate(addDays(state.weekStart, 6));
+  state.weekCourses = await api(`/api/courses?start=${start}&end=${end}`);
+  renderCalendar();
+}
+
+// days = -7 上一週、7 下一週、0 回到本週
+function changeWeek(days) {
+  state.weekStart = days === 0 ? mondayOf(new Date()) : addDays(state.weekStart, days);
+  loadWeek().catch((error) => showMessage(error.message, true));
+}
+
+// 課程方塊：課程名稱、老師、教室
+function courseChip(c) {
+  return `
+    <div class="chip">
+      <strong>${esc(c.course_name)}</strong>
+      <span>${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}</span>
+      <span>${c.room_code ? esc(c.room_code) : '未指定教室'}</span>
+    </div>`;
+}
+
+// 畫出週曆：每一列是一個節次，每一欄是一天；課程跨幾節就出現在幾格
+function renderCalendar() {
+  const days = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(state.weekStart, offset));
+  const today = toIsoDate(new Date());
+  $('weekLabel').textContent = `${toIsoDate(days[0])} ～ ${toIsoDate(days[6])}`;
+
+  $('calendarHead').innerHTML = `
+    <tr>
+      <th class="period">節次＼星期</th>
+      ${days.map((d) => `
+        <th class="${toIsoDate(d) === today ? 'today' : ''}">
+          ${toIsoDate(d).slice(5)}（${WEEKDAYS[d.getDay()]}）
+        </th>`).join('')}
+    </tr>`;
+
+  $('calendarBody').innerHTML = PERIODS.map((p) => `
+    <tr>
+      <th class="period">${p.code}<small>${p.start}–${p.end}</small></th>
+      ${days.map((d) => {
+        const inCell = state.weekCourses.filter((c) => c.course_date === toIsoDate(d)
+          && hhmm(c.start_time) < p.end && p.start < hhmm(c.end_time));
+        return `<td>${inCell.map(courseChip).join('')}</td>`;
+      }).join('')}
+    </tr>`).join('');
+}
 
 function readForm() {
   return {
@@ -247,7 +325,7 @@ async function saveCourse(event) {
       body: JSON.stringify(readForm()),
     });
     resetForm();
-    await loadCourses();
+    await refreshAll();
     showMessage(editingId ? '課程已更新' : '課程已新增');
   } catch (error) {
     showMessage(error.message, true);
@@ -259,7 +337,7 @@ async function deleteCourse(course) {
   try {
     await api(`/api/courses/${course.course_id}`, { method: 'DELETE' });
     if (state.editingId === course.course_id) resetForm();
-    await loadCourses();
+    await refreshAll();
     showMessage('課程已刪除');
   } catch (error) {
     showMessage(error.message, true);
@@ -273,6 +351,9 @@ $('userSwitch').addEventListener('change', (event) => {
 });
 
 $('courseForm').addEventListener('submit', saveCourse);
+$('prevWeek').addEventListener('click', () => changeWeek(-7));
+$('thisWeek').addEventListener('click', () => changeWeek(0));
+$('nextWeek').addEventListener('click', () => changeWeek(7));
 
 $('cancelButton').addEventListener('click', () => {
   resetForm();
@@ -294,6 +375,7 @@ $('courseRows').addEventListener('click', (event) => {
 
 (async function init() {
   fillPeriodOptions();
+  state.weekStart = mondayOf(new Date());
   try {
     await Promise.all([loadUserOptions(), loadSpaceOptions()]);
     await switchUser(state.userId);
