@@ -820,7 +820,8 @@ async function deleteCourse(course) {
 const IMAGE = {
   scale: 2,
   margin: 28,
-  headerHeight: 76,  // 標題和說明
+  titleLineHeight: 32, // 標題每一行的高度；查詢條件很多時標題最多斷成兩行
+  noteHeight: 44,    // 標題下面的說明，到週課表上緣的距離
   dayHeight: 40,     // 星期那一列
   periodWidth: 96,   // 節次那一欄
   dayWidth: 150,     // 每天一欄
@@ -830,7 +831,8 @@ const IMAGE = {
   tbaWidth: 160,     // 時間未定的課：方塊大小和間距（畫面上也是 160 寬）
   tbaHeight: 78,
   tbaGap: 8,
-  footerHeight: 44,  // 下載時間
+  footerHeight: 44,  // 圖例和下載時間
+  swatch: 14,        // 圖例的色塊大小
   font: '"Noto Sans TC", "Microsoft JhengHei", sans-serif',
 };
 
@@ -839,9 +841,33 @@ function timetableCourses() {
   return isStudent() ? state.enrolled : calendarCourses();
 }
 
-// 圖片標題：學生是「某某某的課表」，老師、管理員是「週課表」
+// 查詢列目前的條件，例如 ['老師：王大明老師', '教室：427 一般教室（40 人）']
+//   學生的課表是自己選的課，不受查詢列影響，所以學生一律回傳空陣列
+function timetableFilters() {
+  if (isStudent()) return [];
+  const filters = [];
+  const keyword = $('qKeyword').value.trim();
+  if (keyword) filters.push(`關鍵字：「${keyword}」`);
+  [
+    ['qCategory', '領域類別'], ['qDepartment', '開課系所'], ['qWeekday', '星期'],
+    ['filterTeacher', '老師'], ['filterSpace', '教室'], ['qStatus', '審核狀態'],
+  ].forEach(([id, label]) => {
+    const select = $(id);
+    if (!select.value) return;
+    // 「（尚未指派）」這種整個包在括號裡的選項，去掉括號，避免標題出現兩層括號
+    const text = select.selectedOptions[0].textContent.replace(/^（(.*)）$/, '$1');
+    filters.push(`${label}：${text}`);
+  });
+  return filters;
+}
+
+// 圖片標題：學生是「某某某的課表」；老師、管理員是「週課表」，有查詢條件時接在後面，
+// 例如「週課表（老師：王大明老師）」，看圖的人才知道這張圖只有部分課程
 function timetableTitle() {
-  return isStudent() ? `${state.user.name}的課表` : $('calendarTitle').textContent;
+  if (isStudent()) return `${state.user.name}的課表`;
+  const title = $('calendarTitle').textContent;
+  const filters = timetableFilters();
+  return filters.length ? `${title}（${filters.join('、')}）` : title;
 }
 
 // 2026-12-14；withTime 時是 2026-12-14 15:30
@@ -902,6 +928,19 @@ function chipColors(course, conflict) {
       : { fill: '#fffaf0', text: '#6b4a00', dash: '#d9a400' };
   }
   return { fill: conflict ? '#c74d56' : '#3c425a', text: '#fff' };
+}
+
+// 圖例：只列出這張圖裡有出現的顏色（衝堂的色塊用已開課衝堂的紅色；審核中又衝堂的課是淡紅色虛線框）
+function legendItems(courses, conflictIds) {
+  const conflict = (c) => conflictIds.has(c.course_id);
+  const has = (test) => courses.some(test);
+  const item = (label, status, isConflict) => ({ label, ...chipColors({ status }, isConflict) });
+  return [
+    has((c) => c.status === 'approved' && !conflict(c)) && item(STATUS_LABELS.approved, 'approved', false),
+    has((c) => c.status === 'pending' && !conflict(c)) && item(STATUS_LABELS.pending, 'pending', false),
+    has((c) => c.status !== 'rejected' && conflict(c)) && item('衝堂', 'approved', true),
+    has((c) => c.status === 'rejected') && item(STATUS_LABELS.rejected, 'rejected', false),
+  ].filter(Boolean);
 }
 
 function roundRectPath(ctx, x, y, width, height, radius) {
@@ -997,9 +1036,15 @@ function drawTimetable() {
   const S = IMAGE;
 
   const gridLeft = S.margin;
-  const gridTop = S.margin + S.headerHeight;
   const gridWidth = S.periodWidth + S.dayWidth * weekdays.length;
   const gridHeight = S.dayHeight + S.rowHeight * PERIODS.length;
+
+  // 先量標題要斷成幾行（最多兩行），才知道週課表要從多高的地方開始畫
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = `700 24px ${S.font}`;
+  const titleLines = wrapText(ctx, timetableTitle(), gridWidth, 2);
+  const gridTop = S.margin + titleLines.length * S.titleLineHeight + S.noteHeight;
 
   // 時間另訂的課排在週課表下方，一排放不下就換行；沒有這種課就不畫這一區
   const tbaCourses = courses.filter(isTba);
@@ -1013,22 +1058,21 @@ function drawTimetable() {
   const width = S.margin * 2 + gridWidth;
   const height = footerTop + S.footerHeight;
 
-  const canvas = document.createElement('canvas');
+  // 改變 canvas 大小會清掉之前的設定（字型、縮放），所以縮放要在這之後才設
   canvas.width = width * S.scale;
   canvas.height = height * S.scale;
-  const ctx = canvas.getContext('2d');
   ctx.scale(S.scale, S.scale);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
   ctx.textBaseline = 'top';
 
-  // 標題、說明
+  // 標題（含查詢條件）、說明
   ctx.fillStyle = '#319da5';
   ctx.font = `700 24px ${S.font}`;
-  ctx.fillText(timetableTitle(), gridLeft, S.margin);
+  titleLines.forEach((line, i) => ctx.fillText(line, gridLeft, S.margin + i * S.titleLineHeight));
   ctx.fillStyle = '#78808c';
   ctx.font = `14px ${S.font}`;
-  ctx.fillText($('calendarNote').textContent, gridLeft, S.margin + 38);
+  ctx.fillText($('calendarNote').textContent, gridLeft, S.margin + titleLines.length * S.titleLineHeight + 6);
 
   // 表頭（星期）和節次欄的底色
   ctx.fillStyle = '#fcfbfb';
@@ -1114,14 +1158,30 @@ function drawTimetable() {
     });
   }
 
-  // 下載時間
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = '#78808c';
+  // 頁尾：左邊是圖例（色塊＋說明），右邊是下載時間
+  const footerY = footerTop + 22; // 這一行的垂直中心
+  ctx.textBaseline = 'middle';
   ctx.font = `12px ${S.font}`;
-  ctx.fillText(`下載時間：${dateText(new Date(), true)}`, gridLeft, footerTop + 16);
+  let legendX = gridLeft;
+  legendItems(courses, conflictIds).forEach((legend) => {
+    roundRectPath(ctx, legendX, footerY - S.swatch / 2, S.swatch, S.swatch, 3);
+    ctx.fillStyle = legend.fill;
+    ctx.fill();
+    if (legend.dash) {
+      ctx.setLineDash([3, 2]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = legend.dash;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#273247';
+    ctx.fillText(legend.label, legendX + S.swatch + 6, footerY);
+    legendX += S.swatch + 6 + ctx.measureText(legend.label).width + 18;
+  });
   ctx.textAlign = 'right';
-  ctx.fillText('暨南大學 課程排課', gridLeft + gridWidth, footerTop + 16);
+  ctx.fillStyle = '#78808c';
+  ctx.fillText(`下載時間：${dateText(new Date(), true)}　暨南大學 課程排課`, gridLeft + gridWidth, footerY);
 
   return canvas;
 }
@@ -1133,7 +1193,8 @@ async function downloadTimetable() {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('課表圖片產生失敗，請再試一次');
 
-    const filename = `${timetableTitle()}_${dateText(new Date())}.png`;
+    // 檔名用圖片標題；關鍵字是使用者自己打的，換掉 Windows 檔名不能用的字元 \ / : * ? " < > |
+    const filename = `${timetableTitle().replace(/[\\/:*?"<>|]/g, '_')}_${dateText(new Date())}.png`;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
