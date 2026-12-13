@@ -1,0 +1,959 @@
+from pathlib import Path
+from datetime import date, time, datetime, timedelta
+from zoneinfo import ZoneInfo
+import logging
+import re
+
+import psycopg
+
+from fastapi import (
+    APIRouter, Depends, HTTPException,
+    Request, Form
+)
+
+from fastapi.templating import Jinja2Templates
+from fastapi.responses import RedirectResponse
+
+from . import model
+from .user_auth import require_applicant
+
+
+router = APIRouter(
+    prefix="/reservations",
+    tags=["預約借用管理"]
+)
+
+BASE_DIR = Path(__file__).resolve().parent
+
+templates = Jinja2Templates(
+    directory=str(BASE_DIR / "templates")
+)
+
+logger = logging.getLogger(__name__)
+
+TAIPEI = ZoneInfo("Asia/Taipei")
+
+STATUSES = [
+    "待申請",
+    "已申請",
+    "審核中",
+    "審核通過",
+    "已借出",
+    "已歸還",
+    "退件"
+]
+
+APPLICANT_FIELDS = {
+    "applicant_role": ("role", "申請人身分", 30),
+    "applicant_name": ("name", "申請人姓名", 100),
+    "applicant_department": ("department", "系所單位", 100),
+    "applicant_email": ("email", "電子郵件", 150),
+    "applicant_phone": ("phone", "聯絡電話", 30)
+}
+
+APPLICANT_ROLES = (
+    "學生",
+    "教師",
+    "行政人員"
+)
+
+SUCCESS_MESSAGES = {
+    "created": "新增借用申請成功",
+    "draft": "草稿儲存成功",
+    "updated": "借用申請修改成功",
+    "deleted": "借用申請刪除成功",
+    "submitted": "借用申請送出成功"
+}
+
+ERROR_MESSAGES = {
+    "expired": "借用時間已經過去，請重新選擇時間。",
+    "delete_failed": "此申請無法刪除，請確認申請狀態。",
+    "submit_failed": "此草稿無法送出，請確認申請狀態。",
+    "space_unavailable": "此空間目前未開放借用，請重新選擇。",
+    "time_conflict": "此教室在該時段已有其他預約，請選擇其他時間。",
+    "db_failed": "資料庫操作失敗，請稍後再試。"
+}
+
+
+def get_applicant_values(user, values=None):
+
+    values = values or {}
+
+    return {
+        field: (
+            values[field]
+            if values.get(field) is not None
+            else user.get(account_field) or ""
+        )
+        for field, (account_field, _, _) in APPLICANT_FIELDS.items()
+    }
+
+
+def redirect_home(notice=""):
+
+    url = "/reservations/"
+
+    if notice:
+        url += f"?notice={notice}"
+
+    return RedirectResponse(
+        url=url,
+        status_code=303
+    )
+
+
+def get_current_user_id(request: Request):
+    return require_applicant(request)
+
+
+def require_user(user_id):
+
+    user = model.get_user(user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=404,
+            detail="找不到使用者"
+        )
+
+    return user
+
+
+@router.get("/api/options")
+def get_options(
+    user_id: int = Depends(get_current_user_id)
+):
+
+    return {
+        "user": require_user(user_id),
+        "spaces": model.get_spaces(),
+        "items": model.get_items()
+    }
+
+
+@router.get("/api/list")
+def reservation_list(
+    user_id: int = Depends(get_current_user_id)
+):
+
+    return {
+        "reservations": model.get_reservations(user_id)
+    }
+
+
+@router.get("/")
+def dashboard(
+    request: Request,
+    status: str = "全部",
+    notice: str = "",
+    user_id: int = Depends(get_current_user_id)
+):
+
+    user = require_user(user_id)
+
+    records = model.get_reservations(user_id)
+
+    counts = {
+        s: sum(
+            1 for r in records
+            if r["display_status"] == s
+        )
+        for s in STATUSES
+    }
+
+    total = len(records)
+
+    if status not in ["全部"] + STATUSES:
+        status = "全部"
+
+    if status != "全部":
+        records = [
+            r for r in records
+            if r["display_status"] == status
+        ]
+
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "user": user,
+            "records": records,
+            "counts": counts,
+            "total": total,
+            "statuses": STATUSES,
+            "current_status": status,
+            "success": SUCCESS_MESSAGES.get(notice),
+            "error": ERROR_MESSAGES.get(notice)
+        }
+    )
+
+
+def render_form(
+    request,
+    user,
+    values=None,
+    selected_items=None,
+    error=None,
+    reservation_id=None
+):
+
+    is_edit = reservation_id is not None
+
+    values = dict(values or {})
+
+    values.update(
+        get_applicant_values(user, values)
+    )
+
+    if is_edit:
+        form_action = f"/reservations/{reservation_id}/edit"
+    else:
+        form_action = "/reservations/new"
+
+    return templates.TemplateResponse(
+        request=request,
+        name="form.html",
+        context={
+            "user": user,
+            "spaces": model.get_spaces(),
+            "items": model.get_items(),
+            "values": values,
+            "applicant_roles": APPLICANT_ROLES,
+            "selected_items": selected_items or [],
+            "error": error,
+            "is_edit": is_edit,
+            "form_action": form_action,
+            "page_title": (
+                "編輯借用申請"
+                if is_edit
+                else "新增借用申請"
+            )
+        },
+        status_code=400 if error else 200
+    )
+
+
+def read_form(
+    space_id: str = Form(...),
+    reserve_date: str = Form(...),
+    start_time: str = Form(...),
+    end_time: str = Form(...),
+
+    event_name: str = Form(...),
+    event_host: str = Form(...),
+    participants: str = Form(...),
+    participant_count: str = Form(...),
+
+    description: str = Form(""),
+    item_ids: list[str] = Form(default=[]),
+
+    applicant_role: str = Form(""),
+    applicant_name: str = Form(""),
+    applicant_department: str = Form(""),
+    applicant_email: str = Form(""),
+    applicant_phone: str = Form(""),
+
+    action: str = Form("submit")
+):
+
+    return {
+        "space_id": space_id,
+        "reserve_date": reserve_date,
+        "start_time": start_time,
+        "end_time": end_time,
+        "event_name": event_name,
+        "event_host": event_host,
+        "participants": participants,
+        "participant_count": participant_count,
+        "description": description,
+        "item_ids": item_ids,
+
+        "applicant_role": applicant_role,
+        "applicant_name": applicant_name,
+        "applicant_department": applicant_department,
+        "applicant_email": applicant_email,
+        "applicant_phone": applicant_phone,
+
+        "action": action
+    }
+
+
+def validate_booking_time(
+    booking_date,
+    booking_start,
+    booking_end
+):
+
+    if (
+        booking_start.tzinfo is not None
+        or booking_end.tzinfo is not None
+    ):
+        raise ValueError(
+            "請輸入有效的借用時間"
+        )
+
+    if booking_end <= booking_start:
+        raise ValueError(
+            "結束時間必須晚於開始時間"
+        )
+
+    now = datetime.now(TAIPEI)
+
+    start_datetime = datetime.combine(
+        booking_date,
+        booking_start,
+        tzinfo=TAIPEI
+    )
+
+    if start_datetime <= now:
+        raise ValueError(
+            "借用開始時間必須晚於目前時間"
+        )
+
+
+def validate_applicant(data):
+
+    applicant = {}
+
+    for field, (_, label, max_length) in APPLICANT_FIELDS.items():
+
+        value = data.get(field, "").strip()
+
+        if not value:
+            raise ValueError(
+                f"請填寫{label}"
+            )
+
+        if len(value) > max_length:
+            raise ValueError(
+                f"{label}不可超過 {max_length} 個字元"
+            )
+
+        applicant[field] = value
+
+    if applicant["applicant_role"] not in APPLICANT_ROLES:
+
+        raise ValueError(
+            "請選擇有效的申請人身分"
+        )
+
+    if not re.fullmatch(
+        r"[^@\s]+@[^@\s]+\.[^@\s]+",
+        applicant["applicant_email"]
+    ):
+
+        raise ValueError(
+            "請輸入有效的電子郵件"
+        )
+
+    return applicant
+
+
+def validate_form(data):
+
+    try:
+
+        space_id = int(data["space_id"])
+
+        item_ids = list(
+            map(int, data["item_ids"])
+        )
+
+        count = int(
+            data["participant_count"]
+        )
+
+        booking_date = date.fromisoformat(
+            data["reserve_date"]
+        )
+
+        booking_start = time.fromisoformat(
+            data["start_time"]
+        )
+
+        booking_end = time.fromisoformat(
+            data["end_time"]
+        )
+
+    except ValueError:
+
+        raise ValueError(
+            "請輸入正確的日期、時間及數字"
+        )
+
+    spaces = model.get_spaces()
+
+    selected_space = next(
+        (
+            space for space in spaces
+            if space["space_id"] == space_id
+        ),
+        None
+    )
+
+    if selected_space is None:
+
+        raise ValueError(
+            "請選擇有效的教室或空間"
+        )
+
+    if selected_space["is_active"] is not True:
+
+        raise ValueError(
+            "此空間目前未啟用"
+        )
+
+    if selected_space["is_bookable"] is not True:
+
+        raise ValueError(
+            "此空間尚未開放借用或借用資格尚未確認"
+        )
+
+    if not set(item_ids).issubset(
+        {i["id"] for i in model.get_items()}
+    ):
+
+        raise ValueError(
+            "包含無效的借用物品"
+        )
+
+    validate_booking_time(
+        booking_date,
+        booking_start,
+        booking_end
+    )
+
+    if count < 1 or count > 1000:
+
+        raise ValueError(
+            "活動人數必須介於 1 至 1000 人"
+        )
+
+    event_name = data["event_name"].strip()
+
+    event_host = data["event_host"].strip()
+
+    participants = data["participants"].strip()
+
+    if not all([
+        event_name,
+        event_host,
+        participants
+    ]):
+
+        raise ValueError(
+            "請完整填寫活動資訊"
+        )
+
+    if (
+        len(event_name) > 150
+        or len(event_host) > 100
+        or len(participants) > 150
+    ):
+
+        raise ValueError(
+            "活動資訊超過欄位長度限制"
+        )
+
+    return {
+        "space_id": space_id,
+        "reserve_date": booking_date,
+        "start_time": booking_start,
+        "end_time": booking_end,
+        "event_name": event_name,
+        "event_host": event_host,
+        "participants": participants,
+        "participant_count": count,
+        "description": data["description"].strip(),
+        "item_ids": item_ids,
+
+        **validate_applicant(data)
+    }
+
+
+@router.get("/new")
+def new_reservation(
+    request: Request,
+    user_id: int = Depends(get_current_user_id)
+):
+
+    return render_form(
+        request,
+        require_user(user_id)
+    )
+
+
+@router.post("/new")
+def submit_reservation(
+    request: Request,
+    data: dict = Depends(read_form),
+    user_id: int = Depends(get_current_user_id)
+):
+
+    user = require_user(user_id)
+
+    try:
+
+        values = validate_form(data)
+
+        action = data["action"]
+
+        if action not in ("draft", "submit"):
+
+            raise ValueError(
+                "無效的申請操作"
+            )
+
+        status = (
+            "待申請"
+            if action == "draft"
+            else "已申請"
+        )
+
+        reservation_id = model.create_reservation(
+            user_id=user_id,
+            status=status,
+            **values
+        )
+
+        logger.info(
+            "Reservation created: id=%s user_id=%s",
+            reservation_id,
+            user_id
+        )
+
+        if action == "draft":
+
+            return redirect_home("draft")
+
+        return redirect_home("created")
+
+    except ValueError as e:
+
+        error = str(e)
+
+    except psycopg.errors.ExclusionViolation:
+
+        error = "此教室在該時段已有其他預約，請選擇其他時間。"
+
+    except psycopg.Error:
+
+        logger.exception(
+            "Failed to create reservation"
+        )
+
+        error = "資料儲存失敗，請稍後再試。"
+
+    return render_form(
+        request,
+        user,
+        values=data,
+        selected_items=data["item_ids"],
+        error=error
+    )
+
+
+def require_editable_reservation(
+    reservation_id,
+    user_id
+):
+
+    record = model.get_reservation(
+        reservation_id,
+        user_id
+    )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="找不到申請紀錄"
+        )
+
+    if record["status"] not in (
+        "待申請",
+        "已申請"
+    ):
+
+        raise HTTPException(
+            status_code=403,
+            detail="此申請目前不可編輯"
+        )
+
+    return record
+
+
+@router.get("/{reservation_id}/edit")
+def edit_reservation(
+    reservation_id: int,
+    request: Request,
+    user_id: int = Depends(get_current_user_id)
+):
+
+    user = require_user(user_id)
+
+    record = require_editable_reservation(
+        reservation_id,
+        user_id
+    )
+
+    selected_items = model.get_reservation_items(
+        reservation_id,
+        user_id
+    )
+
+    values = dict(record)
+
+    values["start_time"] = record[
+        "start_time"
+    ].strftime("%H:%M")
+
+    values["end_time"] = record[
+        "end_time"
+    ].strftime("%H:%M")
+
+    return render_form(
+        request,
+        user,
+        values=values,
+        selected_items=[
+            str(item["id"])
+            for item in selected_items
+        ],
+        reservation_id=reservation_id
+    )
+
+
+@router.post("/{reservation_id}/edit")
+def save_edit(
+    reservation_id: int,
+    request: Request,
+    data: dict = Depends(read_form),
+    user_id: int = Depends(get_current_user_id)
+):
+
+    user = require_user(user_id)
+
+    require_editable_reservation(
+        reservation_id,
+        user_id
+    )
+
+    try:
+
+        values = validate_form(data)
+
+        if data["action"] != "save":
+
+            raise ValueError(
+                "無效的編輯操作"
+            )
+
+        updated = model.update_reservation(
+            reservation_id=reservation_id,
+            user_id=user_id,
+            **values
+        )
+
+        if not updated:
+
+            raise HTTPException(
+                status_code=409,
+                detail="此申請已變更或不可編輯"
+            )
+
+        logger.info(
+            "Reservation updated: id=%s user_id=%s",
+            reservation_id,
+            user_id
+        )
+
+        return redirect_home("updated")
+
+    except ValueError as e:
+
+        error = str(e)
+
+    except psycopg.errors.ExclusionViolation:
+
+        error = "此教室在該時段已有其他預約，請選擇其他時間。"
+
+    except psycopg.Error:
+
+        logger.exception(
+            "Failed to update reservation"
+        )
+
+        error = "資料修改失敗，請稍後再試。"
+
+    return render_form(
+        request,
+        user,
+        values=data,
+        selected_items=data["item_ids"],
+        error=error,
+        reservation_id=reservation_id
+    )
+
+
+@router.post("/{reservation_id}/delete")
+def delete_reservation(
+    reservation_id: int,
+    user_id: int = Depends(get_current_user_id)
+):
+
+    try:
+
+        deleted = model.delete_reservation(
+            reservation_id,
+            user_id
+        )
+
+        if not deleted:
+
+            return redirect_home(
+                "delete_failed"
+            )
+
+        logger.info(
+            "Reservation deleted: id=%s user_id=%s",
+            reservation_id,
+            user_id
+        )
+
+        return redirect_home("deleted")
+
+    except psycopg.Error:
+
+        logger.exception(
+            "Failed to delete reservation"
+        )
+
+        return redirect_home("db_failed")
+
+
+@router.post("/{reservation_id}/submit")
+def submit_draft(
+    reservation_id: int,
+    user_id: int = Depends(get_current_user_id)
+):
+
+    try:
+
+        record = model.get_reservation(
+            reservation_id,
+            user_id
+        )
+
+        if record is None:
+
+            return redirect_home(
+                "submit_failed"
+            )
+
+        if record["status"] != "待申請":
+
+            return redirect_home(
+                "submit_failed"
+            )
+
+        try:
+
+            validate_booking_time(
+                record["reserve_date"],
+                record["start_time"],
+                record["end_time"]
+            )
+
+        except ValueError:
+
+            return redirect_home("expired")
+
+        submitted = model.submit_draft(
+            reservation_id,
+            user_id
+        )
+
+        if not submitted:
+
+            return redirect_home(
+                "submit_failed"
+            )
+
+        logger.info(
+            "Draft submitted: id=%s user_id=%s",
+            reservation_id,
+            user_id
+        )
+
+        return redirect_home("submitted")
+
+    except model.SpaceUnavailableError:
+
+        return redirect_home(
+            "space_unavailable"
+        )
+
+    except psycopg.errors.ExclusionViolation:
+
+        return redirect_home("time_conflict")
+
+    except psycopg.Error:
+
+        logger.exception(
+            "Failed to submit draft"
+        )
+
+        return redirect_home("db_failed")
+
+
+@router.get("/{reservation_id}/detail")
+def reservation_detail(
+    reservation_id: int,
+    request: Request,
+    user_id: int = Depends(get_current_user_id)
+):
+
+    user = require_user(user_id)
+
+    records = model.get_reservations(user_id)
+
+    record = next(
+        (
+            r for r in records
+            if r["id"] == reservation_id
+        ),
+        None
+    )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="找不到申請紀錄"
+        )
+
+    items = model.get_reservation_items(
+        reservation_id,
+        user_id
+    )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="detail.html",
+        context={
+            "user": user,
+            "record": record,
+            "applicant": get_applicant_values(
+                user,
+                record
+            ),
+            "items": items
+        }
+    )
+
+
+@router.get("/schedule")
+def weekly_schedule(
+    request: Request,
+    space_id: int | None = None,
+    week: date | None = None,
+    user_id: int = Depends(get_current_user_id)
+):
+    user = require_user(user_id)
+
+    spaces = [
+        s for s in model.get_spaces()
+        if s["is_active"] is True
+    ]
+
+    if space_id is None and spaces:
+        default_space = next(
+            (s for s in spaces if s["is_bookable"] is True),
+            spaces[0]
+        )
+        space_id = default_space["space_id"]
+
+    if space_id not in (None, 0) and not any(
+        s["space_id"] == space_id for s in spaces
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail="找不到指定空間"
+        )
+
+    selected_date = week or datetime.now(TAIPEI).date()
+
+    try:
+        week_start = selected_date - timedelta(
+            days=selected_date.weekday()
+        )
+        week_end = week_start + timedelta(days=7)
+        previous_week = week_start - timedelta(days=7)
+    except OverflowError:
+        raise HTTPException(
+            status_code=422,
+            detail="無效的週次"
+        )
+
+    if space_id == 0:
+        records = model.get_all_weekly_reservations(
+            week_start, week_end
+        )
+    elif space_id is not None:
+        records = model.get_weekly_reservations(
+            space_id, week_start, week_end
+        )
+    else:
+        records = []
+
+
+    weekdays = ["一", "二", "三", "四", "五", "六", "日"]
+    days = []
+
+    for i in range(7):
+        current = week_start + timedelta(days=i)
+
+        days.append({
+            "date": current,
+            "weekday": weekdays[i],
+            "records": [
+                r for r in records
+                if r["reserve_date"] == current
+            ]
+        })
+
+    overview = []
+
+    if space_id == 0:
+        for space in spaces:
+            cells = []
+
+            for day in days:
+                cells.append([
+                    r for r in records
+                    if r["space_id"] == space["space_id"]
+                    and r["reserve_date"] == day["date"]
+                ])
+
+            overview.append({
+                "space": space,
+                "cells": cells
+            })
+
+    return templates.TemplateResponse(
+        request=request,
+        name="schedule.html",
+        context={
+            "user": user,
+            "spaces": spaces,
+            "space_id": space_id,
+            "days": days,
+            "overview": overview,
+            "week_start": week_start,
+            "week_last": week_end - timedelta(days=1),
+            "previous_week": previous_week,
+            "next_week": week_end,
+            "total": len(records)
+        }
+    )

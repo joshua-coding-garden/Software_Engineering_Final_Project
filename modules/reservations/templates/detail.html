@@ -1,0 +1,429 @@
+{% extends "base.html" %}
+
+{% block title %}
+借用詳細資訊 | Reservation Details
+{% endblock %}
+
+{% block content %}
+
+{% macro info_field(zh, en, value) %}
+
+<div class="form-field">
+
+    <label>{{ bi(zh, en) }}</label>
+
+    <div class="detail-value">
+        {{ value if value is not none and value != '' else '—' }}
+    </div>
+
+</div>
+
+{% endmacro %}
+
+<div class="page-heading">
+
+    <div>
+
+        <div class="eyebrow">BOOKING #{{ record.id }}</div>
+
+        <h1>
+            {{ bi('借用詳細資訊', 'Reservation Details') }}
+        </h1>
+
+        <p>
+            查看本次借用申請的完整資料。
+            <span class="english">
+                View the complete reservation information.
+            </span>
+        </p>
+
+    </div>
+
+    <a href="/reservations/" class="secondary-btn">
+
+        {{ icon('arrow') }}
+        {{ bi('返回首頁', 'Back to Dashboard') }}
+
+    </a>
+
+</div>
+
+<!-- 申請摘要 -->
+<section class="detail-hero">
+
+    <div class="hero-icon">
+        {{ icon('calendar') }}
+    </div>
+
+    <div class="hero-info">
+
+        <span class="eyebrow">
+            RESERVATION #{{ record.id }}
+        </span>
+
+        <h2>{{ record.event_name }}</h2>
+
+        {% if record.created_at %}
+
+        <small>
+            建立時間 / Created at:
+            {{ record.created_at.strftime('%Y-%m-%d %H:%M') }}
+        </small>
+
+        {% endif %}
+
+    </div>
+
+    {{ status_badge(record.display_status) }}
+
+</section>
+
+<!-- 01 申請人資訊 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('user') }}
+        </div>
+
+        <div>
+            <h2>
+                {{ bi('申請人資訊', 'Applicant Information') }}
+            </h2>
+            <p>本次申請人資料 · Reservation applicant information</p>
+        </div>
+
+        <span class="section-number">01</span>
+
+    </div>
+
+    <div class="form-grid">
+
+        {{ info_field('申請人身分',
+                      'Applicant Role',
+                      applicant.applicant_role) }}
+
+        {{ info_field('申請人姓名',
+                      'Applicant Name',
+                      applicant.applicant_name) }}
+
+        {{ info_field('系所單位',
+                      'Department',
+                      applicant.applicant_department) }}
+
+        {{ info_field('電子郵件',
+                      'Email Address',
+                      applicant.applicant_email) }}
+
+        {{ info_field('聯絡電話',
+                      'Phone Number',
+                      applicant.applicant_phone) }}
+
+    </div>
+
+</section>
+
+<!-- 02 教室與借用時間 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('calendar') }}
+        </div>
+
+        <div>
+            <h2>
+                {{ bi('教室與借用時間',
+                      'Classroom & Reservation Time') }}
+            </h2>
+        </div>
+
+        <span class="section-number">02</span>
+
+    </div>
+
+    <div class="form-grid two-columns">
+
+        {{ info_field('借用教室', 'Classroom', record.room_code ~ ' - ' ~ record.room_name) }}
+
+        {{ info_field('教室地點', 'Location', record.location) }}
+
+        {{ info_field('借用日期', 'Reservation Date', record.reserve_date) }}
+
+        {{ info_field('開始時間', 'Start Time',
+                      record.start_time.strftime('%H:%M')) }}
+
+        {{ info_field('結束時間', 'End Time',
+                      record.end_time.strftime('%H:%M')) }}
+
+    </div>
+
+</section>
+
+<!-- 03 活動資訊 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('list') }}
+        </div>
+
+        <div>
+            <h2>
+                {{ bi('活動資訊', 'Event Information') }}
+            </h2>
+        </div>
+
+        <span class="section-number">03</span>
+
+    </div>
+
+    <div class="form-grid two-columns">
+
+        {{ info_field('活動名稱', 'Event Name', record.event_name) }}
+
+        {{ info_field('活動主持人', 'Event Host', record.event_host) }}
+
+        {{ info_field('活動參與對象', 'Participants', record.participants) }}
+
+        {{ info_field('活動人數', 'Number of Participants',
+                      record.participant_count) }}
+
+        <div class="form-field full-width">
+
+            <label>
+                {{ bi('內容摘述', 'Event Description') }}
+            </label>
+
+            <div class="detail-value description-value">
+                {{ record.description or '未填寫 / Not provided' }}
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- 04 借用物品 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('box') }}
+        </div>
+
+        <div>
+            <h2>
+                {{ bi('借用設備與物品', 'Reserved Equipment') }}
+            </h2>
+
+            <p>
+                共 {{ items|length }} 項物品
+                · {{ items|length }} items
+            </p>
+        </div>
+
+        <span class="section-number">04</span>
+
+    </div>
+
+    {% if items %}
+
+    <div class="item-grid">
+
+        {% for item in items %}
+
+        <div class="item-option item-readonly">
+
+            <span class="item-check">
+                {{ icon('check') }}
+            </span>
+
+            {{ equipment(item.item_name) }}
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state compact">
+
+        <div class="empty-icon">
+            {{ icon('box') }}
+        </div>
+
+        {{ bi('本次申請未借用任何物品',
+              'No Equipment Reserved') }}
+
+    </div>
+
+    {% endif %}
+
+</section>
+
+<!-- 05 管理員審核結果 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('shield') }}
+        </div>
+
+        <div>
+
+            <h2>
+                {{ bi('管理員審核結果', 'Administration Review') }}
+            </h2>
+
+            <p>
+                查看審核進度及管理員意見
+                · Review status and administrator comments
+            </p>
+
+        </div>
+
+        <span class="section-number">05</span>
+
+    </div>
+
+    <div class="form-grid two-columns">
+
+        <div class="form-field">
+
+            <label>
+                {{ bi('審核狀態', 'Review Status') }}
+            </label>
+
+            <div class="detail-value">
+
+                {{ status_badge(record.display_status) }}
+
+            </div>
+
+        </div>
+
+        <div class="form-field">
+
+            <label>
+                {{ bi('審核完成時間', 'Reviewed At') }}
+            </label>
+
+            <div class="detail-value">
+
+                {% if record.reviewed_at_local is defined and record.reviewed_at_local %}
+
+                    {{ record.reviewed_at_local.strftime('%Y-%m-%d %H:%M') }}
+
+                {% elif record.reviewed_at is defined and record.reviewed_at %}
+
+                    {{ record.reviewed_at.strftime('%Y-%m-%d %H:%M %Z') }}
+
+                {% else %}
+
+                    尚未記錄
+
+                {% endif %}
+
+            </div>
+
+        </div>
+
+        <div class="form-field full-width">
+
+            <label>
+                {{ bi('管理員審核意見', 'Administrator Comments') }}
+            </label>
+
+            <div class="detail-value description-value"
+                 style="white-space: pre-wrap; overflow-wrap: anywhere;">
+
+                {%- if record.review_comment is defined and record.review_comment -%}
+
+                    {{ record.review_comment }}
+
+                {%- elif record.status == '待申請' -%}
+
+                    此筆申請尚未送出。
+
+                {%- elif record.status == '已申請' -%}
+
+                    申請已送出，請等待管理員審核。
+
+                {%- elif record.status == '審核中' -%}
+
+                    管理員正在審核您的借用申請。
+
+                {%- elif record.status in ['審核通過', '已借出', '已歸還'] -%}
+
+                    管理員已同意本次借用申請，未另外加註意見。
+
+                {%- elif record.status == '退件' -%}
+
+                    本次申請已退件，管理員未另外加註意見。
+
+                {%- else -%}
+
+                    目前沒有審核意見。
+
+                {%- endif -%}
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<section class="form-card">
+    <div class="form-section-heading">
+        <div class="section-icon">{{ icon('box') }}</div>
+        <div><h2>{{ bi('領用及歸還紀錄', 'Checkout and Return') }}</h2></div>
+        <span class="section-number">06</span>
+    </div>
+    <div class="form-grid two-columns">
+        {{ info_field('實際借出時間', 'Checked Out At',
+            record.get('borrowed_at_local').strftime('%Y-%m-%d %H:%M:%S')
+            if record.get('borrowed_at_local') else '尚未借出') }}
+        {{ info_field('實際歸還時間', 'Returned At',
+            record.get('returned_at_local').strftime('%Y-%m-%d %H:%M:%S')
+            if record.get('returned_at_local') else '尚未歸還') }}
+    </div>
+</section>
+
+<!-- 底部操作 -->
+<div class="form-actions">
+
+    <a href="/reservations/"
+       class="secondary-btn">
+
+        {{ icon('arrow') }}
+        {{ bi('返回借用紀錄', 'Back to Reservations') }}
+
+    </a>
+
+    {% if record.status in ['待申請', '已申請'] %}
+
+    <a href="/reservations/{{ record.id }}/edit"
+       class="primary-btn">
+
+        {{ icon('edit') }}
+        {{ bi('編輯借用申請', 'Edit Reservation') }}
+
+    </a>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}
