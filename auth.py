@@ -3,6 +3,7 @@ import os
 import secrets
 from datetime import timedelta
 from typing import Optional
+from urllib.parse import quote
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -61,6 +62,24 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
     """API 用的權限檢查：只有管理員（系辦行政人員）可以使用。"""
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="只有管理員可以使用這個功能")
+    return user
+
+
+def require_login_page(request: Request) -> dict:
+    """網頁用的權限檢查：沒登入時，瀏覽網頁會轉到登入頁（登入後回到原頁面），送出表單則回 401。"""
+    user = find_session_user(request)
+    if user is None:
+        if request.method in ("GET", "HEAD"):
+            target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+            raise HTTPException(status_code=303, headers={"Location": f"/login?next={quote(target)}"})
+        raise HTTPException(status_code=401, detail="請先登入")
+    return user
+
+
+def require_admin_page(user: dict = Depends(require_login_page)) -> dict:
+    """網頁用的權限檢查：只有管理員（系辦行政人員）可以進入。"""
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="只有管理員（系辦行政人員）可以使用這個頁面")
     return user
 
 
