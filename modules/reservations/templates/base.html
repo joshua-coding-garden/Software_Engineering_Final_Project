@@ -190,6 +190,7 @@
         <nav class="ncnu-nav" aria-label="主要導覽">
             {% if is_admin_page %}
             <a href="/reservations/admin/" class="{{ 'active' if request.url.path == '/reservations/admin/' else '' }}">{{ icon('dashboard') }}{{ bi('借用審核管理', 'Review Management') }}</a>
+            <a href="/reservations/admin/items" class="{{ 'active' if request.url.path == '/reservations/admin/items' else '' }}">{{ icon('box') }}{{ bi('物品管理', 'Equipment') }}</a>
             <a href="/reservations/admin/cleanup" class="{{ 'active' if request.url.path == '/reservations/admin/cleanup' else '' }}">{{ icon('trash') }}{{ bi('批次刪除紀錄', 'Batch Delete') }}</a>
             {% else %}
             <a href="/reservations/" class="{{ 'active' if request.url.path == '/reservations/' else '' }}">{{ icon('dashboard') }}{{ bi('帳戶借用管理', 'Dashboard') }}</a>

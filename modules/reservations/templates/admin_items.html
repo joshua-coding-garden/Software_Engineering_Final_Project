@@ -1,0 +1,433 @@
+{% extends "base.html" %}
+
+{% block title %}
+物品管理 | Equipment Management
+{% endblock %}
+
+{% block content %}
+
+<div class="page-heading">
+
+    <div>
+
+        <div class="eyebrow">
+            ADMINISTRATION
+        </div>
+
+        <h1>
+            {{ bi('物品管理', 'Equipment Management') }}
+        </h1>
+
+        <p>
+            新增、修改、查詢可借用的物品；不再出借的物品請停用。
+            <span class="english">
+                Add, edit, search and deactivate equipment.
+            </span>
+        </p>
+
+    </div>
+
+    <a href="/reservations/admin/" class="secondary-btn">
+
+        {{ icon('arrow') }}
+        {{ bi('返回審核管理', 'Back to Administration') }}
+
+    </a>
+
+</div>
+
+
+{% if success or error %}
+
+<section class="form-card">
+
+    <div id="itemMessage"
+         role="{{ 'status' if success else 'alert' }}"
+         style="color:{{ '#15803d' if success else '#b91c1c' }};">
+
+        {{ icon('check' if success else 'alert') }}
+        {{ success or error }}
+
+    </div>
+
+</section>
+
+{% endif %}
+
+
+<!-- 01 新增／編輯物品 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('box') }}
+        </div>
+
+        <div>
+
+            <h2 id="itemFormTitle">
+                {% if editing %}
+                    {{ bi('編輯物品：' ~ editing.item_name, 'Edit Equipment') }}
+                {% else %}
+                    {{ bi('新增物品', 'Add Equipment') }}
+                {% endif %}
+            </h2>
+
+            <p>
+                數量留空代表不計數量（例如鑰匙，跟著教室一起借）。
+            </p>
+
+        </div>
+
+        <span class="section-number">01</span>
+
+    </div>
+
+
+    <form id="itemForm"
+          method="POST"
+          action="/reservations/admin/items{{ '/' ~ editing.id if editing else '' }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token }}">
+
+        <div class="form-grid two-columns">
+
+            <div class="form-field">
+
+                <label for="item_name">
+                    {{ bi('物品名稱', 'Name') }}
+                </label>
+
+                <input type="text"
+                       id="item_name"
+                       name="item_name"
+                       maxlength="100"
+                       placeholder="例如：延長線"
+                       value="{{ form.item_name }}"
+                       required>
+
+            </div>
+
+
+            <div class="form-field">
+
+                <label for="quantity">
+                    {{ bi('總數量', 'Quantity') }}
+                </label>
+
+                <input type="number"
+                       id="quantity"
+                       name="quantity"
+                       min="0"
+                       max="9999"
+                       step="1"
+                       placeholder="留空＝不計數量"
+                       value="{{ form.quantity }}">
+
+            </div>
+
+        </div>
+
+
+        <div class="form-actions">
+
+            {% if editing %}
+
+            <a href="/reservations/admin/items" class="secondary-btn">
+                {{ icon('close') }}
+                {{ bi('取消編輯', 'Cancel') }}
+            </a>
+
+            {% endif %}
+
+            <button type="submit"
+                    id="itemSubmit"
+                    class="primary-btn">
+
+                {{ icon('save') }}
+
+                {% if editing %}
+                    {{ bi('儲存修改', 'Save Changes') }}
+                {% else %}
+                    {{ bi('新增物品', 'Add Equipment') }}
+                {% endif %}
+
+            </button>
+
+        </div>
+
+    </form>
+
+</section>
+
+
+<!-- 02 查詢物品 -->
+<section class="form-card">
+
+    <div class="form-section-heading">
+
+        <div class="section-icon">
+            {{ icon('search') }}
+        </div>
+
+        <div>
+
+            <h2>
+                {{ bi('查詢物品', 'Search Equipment') }}
+            </h2>
+
+            <p>
+                依名稱關鍵字或使用狀態篩選
+            </p>
+
+        </div>
+
+        <span class="section-number">02</span>
+
+    </div>
+
+
+    <form id="itemSearch"
+          method="GET"
+          action="/reservations/admin/items">
+
+        <div class="form-grid two-columns">
+
+            <div class="form-field">
+
+                <label for="q">
+                    {{ bi('物品名稱', 'Keyword') }}
+                </label>
+
+                <input type="search"
+                       id="q"
+                       name="q"
+                       maxlength="100"
+                       placeholder="輸入關鍵字"
+                       value="{{ keyword }}">
+
+            </div>
+
+
+            <div class="form-field">
+
+                <label for="statusFilter">
+                    {{ bi('使用狀態', 'Status') }}
+                </label>
+
+                <select id="statusFilter" name="status">
+
+                    {% for value, label in status_filters.items() %}
+
+                    <option value="{{ value }}"
+                        {% if status == value %}
+                            selected
+                        {% endif %}>
+                        {{ label }}
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+        </div>
+
+
+        <div class="form-actions">
+
+            <a href="/reservations/admin/items" class="secondary-btn">
+                {{ icon('close') }}
+                {{ bi('清除條件', 'Clear') }}
+            </a>
+
+            <button type="submit" class="primary-btn">
+                {{ icon('search') }}
+                {{ bi('查詢', 'Search') }}
+            </button>
+
+        </div>
+
+    </form>
+
+</section>
+
+
+<!-- 物品清單 -->
+<section class="panel">
+
+    <div class="panel-heading">
+
+        <div>
+
+            <h2>
+                {{ bi('物品清單', 'Equipment List') }}
+            </h2>
+
+            <span class="record-count" id="itemCount">
+                共 {{ items|length }} 項
+            </span>
+
+        </div>
+
+    </div>
+
+
+    {% if items %}
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+
+                <tr>
+
+                    <th>{{ bi('編號', 'ID') }}</th>
+
+                    <th>{{ bi('物品名稱', 'Name') }}</th>
+
+                    <th>{{ bi('總數量', 'Quantity') }}</th>
+
+                    <th>{{ bi('狀態', 'Status') }}</th>
+
+                    <th>{{ bi('借用紀錄', 'Reservations') }}</th>
+
+                    <th>{{ bi('操作', 'Actions') }}</th>
+
+                </tr>
+
+            </thead>
+
+            <tbody id="itemRows">
+
+                {% for item in items %}
+
+                <tr data-item="{{ item.item_name }}">
+
+                    <td class="record-id">
+                        #{{ item.id }}
+                    </td>
+
+                    <td class="event-name">
+                        {{ item.item_name }}
+                    </td>
+
+                    <td>
+                        {% if item.quantity is none %}
+                            <span style="color:#78808c;">不計數量</span>
+                        {% else %}
+                            {{ item.quantity }}
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {% if item.is_active %}
+                            <span class="status-badge status-審核通過">{{ bi('使用中', 'Active') }}</span>
+                        {% else %}
+                            <span class="status-badge" style="background:#eef0f3; color:#5b6472; border-color:#e1e4e9;">{{ bi('已停用', 'Inactive') }}</span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {{ item.reservation_count }} 筆
+                    </td>
+
+                    <td>
+
+                        <div class="action-group">
+
+                            <a class="action-btn edit"
+                               href="/reservations/admin/items?edit={{ item.id }}">
+
+                                {{ icon('edit') }}
+                                {{ bi('編輯', 'Edit') }}
+
+                            </a>
+
+                            <form method="POST"
+                                  action="/reservations/admin/items/{{ item.id }}/toggle">
+
+                                <input type="hidden"
+                                       name="csrf_token"
+                                       value="{{ csrf_token }}">
+
+                                <button type="submit"
+                                        class="action-btn {{ 'view' if item.is_active else 'submit' }}"
+                                        data-action="toggle">
+
+                                    {{ icon('close' if item.is_active else 'check') }}
+                                    {{ bi('停用', 'Deactivate') if item.is_active else bi('啟用', 'Activate') }}
+
+                                </button>
+
+                            </form>
+
+                            {% if item.reservation_count == 0 %}
+
+                            <form method="POST"
+                                  action="/reservations/admin/items/{{ item.id }}/delete"
+                                  data-confirm="delete_item">
+
+                                <input type="hidden"
+                                       name="csrf_token"
+                                       value="{{ csrf_token }}">
+
+                                <button type="submit"
+                                        class="action-btn delete"
+                                        data-action="delete">
+
+                                    {{ icon('trash') }}
+                                    {{ bi('刪除', 'Delete') }}
+
+                                </button>
+
+                            </form>
+
+                            {% else %}
+
+                            <button type="button"
+                                    class="action-btn delete"
+                                    title="有借用紀錄的物品只能停用，不能刪除"
+                                    disabled>
+
+                                {{ icon('trash') }}
+                                {{ bi('刪除', 'Delete') }}
+
+                            </button>
+
+                            {% endif %}
+
+                        </div>
+
+                    </td>
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state compact">
+
+        <h3>
+            {{ bi('沒有符合條件的物品', 'No Equipment Found') }}
+        </h3>
+
+    </div>
+
+    {% endif %}
+
+</section>
+
+{% endblock %}

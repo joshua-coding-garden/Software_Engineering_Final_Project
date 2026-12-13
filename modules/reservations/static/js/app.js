@@ -336,8 +336,17 @@ document.addEventListener("DOMContentLoaded", function () {
                     "確定教室鑰匙及借用物品皆已歸還？",
                     "Have all keys and equipment been returned?",
                     "確認歸還", "Confirm Return"
+                ],
+                delete_item: [
+                    "確認刪除物品", "Confirm Deletion",
+                    "確定要刪除這個物品嗎？刪除後將無法復原。",
+                    "Are you sure you want to delete this equipment?",
+                    "確認刪除", "Delete Equipment"
                 ]
             };
+
+            // 刪除類的操作用紅色的警告樣式
+            const danger = mode === "delete" || mode === "delete_item";
 
             const config = configs[mode] || configs.submit;
 
@@ -358,8 +367,8 @@ document.addEventListener("DOMContentLoaded", function () {
             messageEn.textContent = config[3];
             confirmButtonZh.textContent = config[4];
             confirmButtonEn.textContent = config[5];
-            icon.textContent = mode === "delete" ? "!" : "✓";
-            dialog.dataset.mode = mode === "delete" ? "delete" : "submit";
+            icon.textContent = danger ? "!" : "✓";
+            dialog.dataset.mode = danger ? "delete" : "submit";
 
             dialog.returnValue = "cancel";
 
