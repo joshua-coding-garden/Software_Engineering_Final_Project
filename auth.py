@@ -64,6 +64,12 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
     return user
 
 
+@router.get("/me")
+def read_me(user: dict = Depends(get_current_user)):
+    """目前登入的使用者；沒登入回 401。"""
+    return user
+
+
 @router.post("/login")
 def login(data: LoginInput, response: Response):
     with db_connection() as connection, connection.cursor() as cursor:
