@@ -71,6 +71,30 @@ function formatDate(isoDate) {
 const hhmm = (time) => time.slice(0, 5);
 
 
+function findPeriod(time, key) {
+  return PERIODS.findIndex((p) => p[key] === hhmm(time));
+}
+
+
+function periodLabel(course) {
+  const time = `${hhmm(course.start_time)}–${hhmm(course.end_time)}`;
+  const first = findPeriod(course.start_time, 'start');
+  const last = findPeriod(course.end_time, 'end');
+  if (first < 0 || last < 0) return time;
+  const codes = first === last ? PERIODS[first].code : `${PERIODS[first].code}–${PERIODS[last].code}`;
+  return `${codes} 節（${time}）`;
+}
+
+
+function fillPeriodOptions() {
+  const options = PERIODS.map((p, index) =>
+    `<option value="${index}">${p.code} 節（${p.start}–${p.end}）</option>`
+  ).join('');
+  $('startPeriod').innerHTML = '<option value="">請選擇</option>' + options;
+  $('endPeriod').innerHTML = '<option value="">請選擇</option>' + options;
+}
+
+
 
 async function loadUserOptions() {
   const users = await api('/api/dev/users');
