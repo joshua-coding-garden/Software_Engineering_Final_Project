@@ -154,6 +154,54 @@ def get_options(
     }
 
 
+@router.get("/api/items/availability")
+def item_availability(
+    reserve_date: str = "",
+    start_time: str = "",
+    end_time: str = "",
+    reservation_id: int | None = None,
+    user_id: int = Depends(get_current_user_id)
+):
+    """借用表單用：這個時段每個有數量的物品還剩幾個可借。
+
+    日期或時間還沒填完整時回傳空清單；編輯自己的申請時帶 reservation_id，
+    算剩餘數量時不扣自己原本借的。
+    """
+
+    try:
+        booking_date = date.fromisoformat(reserve_date)
+        booking_start = time.fromisoformat(start_time)
+        booking_end = time.fromisoformat(end_time)
+    except ValueError:
+        return {"items": []}
+
+    if booking_end <= booking_start:
+        return {"items": []}
+
+    # 只有自己的申請可以扣掉，別人的申請編號直接忽略
+    if (
+        reservation_id is not None
+        and model.get_reservation(reservation_id, user_id) is None
+    ):
+        reservation_id = None
+
+    try:
+        items = model.get_item_availability(
+            booking_date,
+            booking_start,
+            booking_end,
+            exclude_reservation_id=reservation_id
+        )
+    except psycopg.Error:
+        logger.exception("Failed to load item availability")
+        raise HTTPException(
+            status_code=503,
+            detail="暫時無法查詢物品可借數量"
+        )
+
+    return {"items": items}
+
+
 @router.get("/api/list")
 def reservation_list(
     user_id: int = Depends(get_current_user_id)
@@ -260,6 +308,7 @@ def render_form(
             "selected_quantities": selected_quantities or {},
             "error": error,
             "is_edit": is_edit,
+            "reservation_id": reservation_id,
             "form_action": form_action,
             "page_title": (
                 "編輯借用申請"

@@ -116,6 +116,84 @@ def get_items():
             return cur.fetchall()
 
 
+def get_held_quantities(
+    cur,
+    item_ids,
+    reserve_date,
+    start_time,
+    end_time,
+    exclude_reservation_id=None
+):
+    """{物品編號: 同一天、時間重疊的其他申請已經占用的數量}"""
+
+    cur.execute("""
+        SELECT ri.item_id, SUM(ri.quantity) AS held
+        FROM public.reservation_items AS ri
+        JOIN public.reservations AS r
+            ON r.id = ri.reservation_id
+        WHERE ri.item_id = ANY(%s)
+            AND r.status = ANY(%s)
+            AND r.reserve_date = %s
+            AND r.start_time < %s
+            AND %s < r.end_time
+            AND r.id IS DISTINCT FROM %s
+        GROUP BY ri.item_id
+    """, (
+        list(item_ids),
+        list(ITEM_HOLD_STATUSES),
+        reserve_date,
+        end_time,
+        start_time,
+        exclude_reservation_id
+    ))
+
+    return {row["item_id"]: row["held"] for row in cur.fetchall()}
+
+
+def get_item_availability(
+    reserve_date,
+    start_time,
+    end_time,
+    exclude_reservation_id=None
+):
+    """借用表單用：這個時段每個有數量、使用中的物品，總數量和還剩幾個可借"""
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT id, quantity
+                FROM public.items
+                WHERE is_active
+                    AND quantity IS NOT NULL
+                ORDER BY id
+            """)
+
+            items = cur.fetchall()
+
+            if not items:
+                return []
+
+            held = get_held_quantities(
+                cur,
+                [item["id"] for item in items],
+                reserve_date,
+                start_time,
+                end_time,
+                exclude_reservation_id
+            )
+
+            return [
+                {
+                    "id": item["id"],
+                    "total": item["quantity"],
+                    "available": max(
+                        item["quantity"] - held.get(item["id"], 0), 0
+                    )
+                }
+                for item in items
+            ]
+
+
 def check_item_availability(
     cur,
     item_quantities,
@@ -156,28 +234,14 @@ def check_item_availability(
     if not counted:
         return
 
-    cur.execute("""
-        SELECT ri.item_id, SUM(ri.quantity) AS held
-        FROM public.reservation_items AS ri
-        JOIN public.reservations AS r
-            ON r.id = ri.reservation_id
-        WHERE ri.item_id = ANY(%s)
-            AND r.status = ANY(%s)
-            AND r.reserve_date = %s
-            AND r.start_time < %s
-            AND %s < r.end_time
-            AND r.id IS DISTINCT FROM %s
-        GROUP BY ri.item_id
-    """, (
+    held = get_held_quantities(
+        cur,
         [item["id"] for item in counted],
-        list(ITEM_HOLD_STATUSES),
         reserve_date,
-        end_time,
         start_time,
+        end_time,
         exclude_reservation_id
-    ))
-
-    held = {row["item_id"]: row["held"] for row in cur.fetchall()}
+    )
 
     for item in counted:
         left = max(item["quantity"] - held.get(item["id"], 0), 0)

@@ -173,6 +173,178 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ======================================
+    // 02-1. 借用物品這個時段還剩幾個可借
+    // ======================================
+
+    const itemGrid = document.querySelector(
+        ".item-grid[data-availability-url]"
+    );
+
+    const reserveDate = document.getElementById("reserve_date");
+    const startTime = document.getElementById("start_time");
+    const endTime = document.getElementById("end_time");
+
+    if (itemGrid && reserveDate && startTime && endTime) {
+
+        const leftLabels = itemGrid.querySelectorAll(
+            "[data-item-left]"
+        );
+
+        let availabilityTimer = null;
+        let availabilityRequest = 0;
+
+
+        // 日期或時間還沒填完整：只顯示總數量
+
+        function showTotals() {
+
+            leftLabels.forEach(function (label) {
+
+                delete label.dataset.available;
+                label.textContent = "共 " + label.dataset.total + " 個";
+
+            });
+
+            markShortage();
+
+        }
+
+
+        // 勾選的數量超過這個時段可借的數量時，文字變紅提醒
+
+        function markShortage() {
+
+            leftLabels.forEach(function (label) {
+
+                const quantity = label
+                    .closest(".item-qty")
+                    .querySelector('input[type="number"]');
+
+                const short = (
+                    label.dataset.available !== undefined
+                    && quantity
+                    && !quantity.disabled
+                    && Number(quantity.value) > Number(label.dataset.available)
+                );
+
+                label.classList.toggle("item-short", Boolean(short));
+
+            });
+
+        }
+
+
+        function loadAvailability() {
+
+            if (!reserveDate.value || !startTime.value || !endTime.value) {
+
+                availabilityRequest++;
+                showTotals();
+                return;
+
+            }
+
+            const params = new URLSearchParams({
+                reserve_date: reserveDate.value,
+                start_time: startTime.value,
+                end_time: endTime.value
+            });
+
+            if (itemGrid.dataset.reservationId) {
+                params.set("reservation_id", itemGrid.dataset.reservationId);
+            }
+
+            // 連續修改時間時，只採用最後一次查詢的結果
+            const request = ++availabilityRequest;
+
+            fetch(itemGrid.dataset.availabilityUrl + "?" + params, {
+                headers: { Accept: "application/json" }
+            })
+                .then(function (response) {
+
+                    if (!response.ok) {
+                        throw new Error(response.status);
+                    }
+
+                    return response.json();
+
+                })
+                .then(function (data) {
+
+                    if (request !== availabilityRequest) {
+                        return;
+                    }
+
+                    const items = {};
+
+                    data.items.forEach(function (item) {
+                        items[item.id] = item;
+                    });
+
+                    leftLabels.forEach(function (label) {
+
+                        const item = items[label.dataset.itemLeft];
+
+                        if (!item) {
+
+                            delete label.dataset.available;
+                            label.textContent = "共 " + label.dataset.total + " 個";
+                            return;
+
+                        }
+
+                        label.dataset.available = item.available;
+
+                        label.textContent = item.available > 0
+                            ? "可借 " + item.available + "／共 " + item.total
+                            : "這個時段已借完（共 " + item.total + "）";
+
+                    });
+
+                    markShortage();
+
+                })
+                .catch(function () {
+
+                    if (request === availabilityRequest) {
+                        showTotals();
+                    }
+
+                });
+
+        }
+
+
+        function scheduleAvailability() {
+
+            clearTimeout(availabilityTimer);
+            availabilityTimer = setTimeout(loadAvailability, 250);
+
+        }
+
+
+        [reserveDate, startTime, endTime].forEach(function (input) {
+
+            input.addEventListener("input", scheduleAvailability);
+            input.addEventListener("change", scheduleAvailability);
+
+        });
+
+        // 改數量、勾選或取消勾選時重新檢查是否超過
+        itemGrid.addEventListener("input", markShortage);
+        itemGrid.addEventListener("change", markShortage);
+
+        if (clearItems) {
+            clearItems.addEventListener("click", markShortage);
+        }
+
+        // 編輯或從週表帶入時間時，一打開就顯示
+        loadAvailability();
+
+    }
+
+
+    // ======================================
     // 03. 操作成功及失敗通知
     // ======================================
 

@@ -425,7 +425,7 @@
                     {{ bi('借用物品', 'Equipment Selection') }}
                 </h2>
 
-                <p>可同時選擇多項物品，若無需求可不勾選。有數量的物品請填借用數量，送出時會檢查該時段還剩幾個。</p>
+                <p>可同時選擇多項物品，若無需求可不勾選。有數量的物品請填借用數量；填好日期和時間後，會顯示該時段還剩幾個可借。</p>
 
                 <small class="english">
                     Select multiple items if needed, and enter a quantity for counted items.
@@ -436,7 +436,11 @@
 
         </div>
 
-        <div class="item-grid">
+        <div class="item-grid"
+             data-availability-url="/reservations/api/items/availability"
+             {% if reservation_id %}
+                 data-reservation-id="{{ reservation_id }}"
+             {% endif %}>
 
             {% for item in items %}
 
@@ -469,7 +473,9 @@
                            step="1"
                            value="{{ selected_quantities.get(item.id|string) or 1 }}"
                            aria-label="{{ item.item_name }}借用數量">
-                    <small>共 {{ item.quantity }} 個</small>
+                    <small class="item-left"
+                           data-item-left="{{ item.id }}"
+                           data-total="{{ item.quantity }}">共 {{ item.quantity }} 個</small>
                 </span>
 
                 {% endif %}

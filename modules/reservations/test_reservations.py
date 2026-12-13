@@ -175,6 +175,111 @@ def test_new_page(client):
 
     assert 'name="item_qty_1"' not in response.text
 
+    assert 'data-availability-url="/reservations/api/items/availability"' in response.text
+
+    assert "data-reservation-id" not in response.text
+
+
+def test_item_availability(client, monkeypatch):
+
+    calls = []
+
+    def fake_availability(reserve_date, start_time, end_time, exclude_reservation_id=None):
+        calls.append((reserve_date, start_time, end_time, exclude_reservation_id))
+        return [{"id": 2, "total": 4, "available": 3}]
+
+    monkeypatch.setattr(
+        model, "get_item_availability", fake_availability
+    )
+
+    response = client.get(
+        "/reservations/api/items/availability",
+        params={
+            "reserve_date": "2030-01-02",
+            "start_time": "09:00",
+            "end_time": "12:00"
+        }
+    )
+
+    assert response.status_code == 200
+
+    assert response.json() == {
+        "items": [{"id": 2, "total": 4, "available": 3}]
+    }
+
+    assert calls == [(
+        datetime(2030, 1, 2).date(), time(9, 0), time(12, 0), None
+    )]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"reserve_date": "2030-01-02", "start_time": "09:00"},
+        {"reserve_date": "2030-01-02", "start_time": "12:00", "end_time": "09:00"},
+        {"reserve_date": "abc", "start_time": "09:00", "end_time": "12:00"}
+    ]
+)
+def test_item_availability_incomplete(client, monkeypatch, params):
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Incomplete time must not query availability")
+
+    monkeypatch.setattr(
+        model, "get_item_availability", forbidden
+    )
+
+    response = client.get(
+        "/reservations/api/items/availability",
+        params=params
+    )
+
+    assert response.status_code == 200
+
+    assert response.json() == {"items": []}
+
+
+@pytest.mark.parametrize(
+    "owner_record,expected_exclude",
+    [
+        ({"id": 100, "status": "已申請"}, 100),
+        (None, None)
+    ]
+)
+def test_item_availability_own_reservation(
+    client, monkeypatch, owner_record, expected_exclude
+):
+
+    monkeypatch.setattr(
+        model,
+        "get_reservation",
+        lambda reservation_id, user_id: owner_record
+    )
+
+    calls = []
+
+    def fake_availability(reserve_date, start_time, end_time, exclude_reservation_id=None):
+        calls.append(exclude_reservation_id)
+        return []
+
+    monkeypatch.setattr(
+        model, "get_item_availability", fake_availability
+    )
+
+    response = client.get(
+        "/reservations/api/items/availability",
+        params={
+            "reserve_date": "2030-01-02",
+            "start_time": "09:00",
+            "end_time": "12:00",
+            "reservation_id": "100"
+        }
+    )
+
+    assert response.status_code == 200
+
+    assert calls == [expected_exclude]
+
 
 def test_new_page_hides_inactive_item(client, monkeypatch):
 
@@ -722,6 +827,8 @@ def test_edit_applicant_information(
     assert 'value="wang@example.com"' in response.text
 
     assert 'value="0912345678"' in response.text
+
+    assert 'data-reservation-id="100"' in response.text
 
 
 def test_detail_applicant_information(
