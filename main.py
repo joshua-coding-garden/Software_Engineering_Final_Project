@@ -11,9 +11,11 @@ from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from courses import router as courses_router
 from auth import require_admin, router as auth_router
+from modules.reservations.admin_app import router as reservations_admin_router
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+RESERVATIONS_DIR = BASE_DIR / "modules" / "reservations"
 load_dotenv(BASE_DIR / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL")
 SPACE_TYPES = {"研討室", "會議室", "會議廳", "一般教室", "階梯教室", "研究室", "辦公室", "系辦"}
@@ -21,8 +23,12 @@ FLOORS = {"B1", "1F", "2F", "3F", "4F", "5F"}
 
 app = FastAPI(title="管理學院空間查詢 API", version="1.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+# 第二模組（借用預約）的 CSS、JS、圖片；模板用 reservations_static 這個名稱找檔案
+app.mount("/reservations/static", StaticFiles(directory=RESERVATIONS_DIR / "static"),
+          name="reservations_static")
 app.include_router(courses_router)
 app.include_router(auth_router)
+app.include_router(reservations_admin_router)
 
 class SpaceInput(BaseModel):
     room_code: str = Field(min_length=1, max_length=20)
