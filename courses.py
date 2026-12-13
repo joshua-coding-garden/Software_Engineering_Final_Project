@@ -12,10 +12,10 @@ router = APIRouter(prefix="/api", tags=["課程排課"])
 
 COURSE_SELECT = """
     SELECT c.course_id, c.course_name, c.course_date, c.start_time, c.end_time,
-           c.teacher_id, u.display_name AS teacher_name,
+           c.teacher_id, u.name AS teacher_name,
            c.space_id, s.room_code, s.room_name, c.notes
     FROM courses c
-    LEFT JOIN users u ON u.user_id = c.teacher_id
+    LEFT JOIN users u ON u.id = c.teacher_id
     LEFT JOIN spaces s ON s.space_id = c.space_id
 """
 
@@ -64,10 +64,10 @@ def check_course_input(cursor, course: CourseInput, user: dict):
         if cursor.fetchone() is None:
             raise HTTPException(status_code=422, detail="找不到這間教室")
     if user["role"] == "teacher":
-        return user["user_id"]
+        return user["id"]
     # 管理員：可以指派老師，也可以先不指派（None）
     if course.teacher_id is not None:
-        cursor.execute("SELECT role FROM users WHERE user_id = %s", (course.teacher_id,))
+        cursor.execute("SELECT role FROM users WHERE id = %s", (course.teacher_id,))
         row = cursor.fetchone()
         if row is None or row["role"] != "teacher":
             raise HTTPException(status_code=422, detail="指派的對象不是老師")
@@ -75,7 +75,7 @@ def check_course_input(cursor, course: CourseInput, user: dict):
 
 
 def check_can_edit(course: dict, user: dict):
-    if user["role"] == "teacher" and course["teacher_id"] != user["user_id"]:
+    if user["role"] == "teacher" and course["teacher_id"] != user["id"]:
         raise HTTPException(status_code=403, detail="老師只能調整自己的課程")
 
 
@@ -86,8 +86,8 @@ def get_current_user(x_user_id: Optional[int] = Header(default=None)):
         raise HTTPException(status_code=401, detail="請先選擇身分")
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(
-            "SELECT user_id, username, display_name, role FROM users "
-            "WHERE user_id = %s AND is_active",
+            "SELECT id, username, name, role FROM users "
+            "WHERE id = %s AND is_active",
             (x_user_id,),
         )
         user = cursor.fetchone()
@@ -113,7 +113,7 @@ def require_admin_user(user: dict = Depends(get_current_user)):
 def list_users_for_switcher():
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(
-            "SELECT user_id, display_name, role FROM users WHERE is_active ORDER BY user_id"
+            "SELECT id, name, role FROM users WHERE is_active ORDER BY id"
         )
         return cursor.fetchall()
 
@@ -127,8 +127,8 @@ def read_me(user: dict = Depends(get_current_user)):
 def list_teachers(_: dict = Depends(get_current_user)):
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(
-            "SELECT user_id, display_name FROM users "
-            "WHERE role = 'teacher' AND is_active ORDER BY user_id"
+            "SELECT id, name FROM users "
+            "WHERE role = 'teacher' AND is_active ORDER BY id"
         )
         return cursor.fetchall()
 
@@ -146,7 +146,7 @@ def list_courses(mine: bool = False,
     params = []
     if mine:
         conditions.append("c.teacher_id = %s")
-        params.append(user["user_id"])
+        params.append(user["id"])
     if start:
         conditions.append("c.course_date >= %s")
         params.append(start)

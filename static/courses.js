@@ -17,7 +17,7 @@ const PERIODS = [
 
 const state = {
   userId: localStorage.getItem('courseUserId') || '', // 記住上次選的身分
-  user: null,       // 目前使用者 { user_id, display_name, role }
+  user: null,       // 目前使用者 { id, username, name, role }
   courses: [],      // 清單上的課程
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
   weekStart: null,  // 週曆目前顯示那一週的星期一
@@ -122,7 +122,7 @@ function toIsoDate(date) {
 async function loadUserOptions() {
   const users = await api('/api/dev/users');
   $('userSwitch').innerHTML = '<option value="">請選擇身分</option>' + users.map((u) =>
-    `<option value="${u.user_id}">${esc(u.display_name)}（${ROLE_NAMES[u.role]}）</option>`
+    `<option value="${u.id}">${esc(u.name)}（${ROLE_NAMES[u.role]}）</option>`
   ).join('');
 }
 
@@ -140,7 +140,7 @@ async function loadSpaceOptions() {
 async function loadTeacherOptions() {
   const teachers = await api('/api/teachers');
   const options = teachers.map((t) =>
-    `<option value="${t.user_id}">${esc(t.display_name)}</option>`
+    `<option value="${t.id}">${esc(t.name)}</option>`
   ).join('');
   $('teacher').innerHTML = '<option value="">（尚未指派）</option>' + options;
   // 週曆篩選：多一個「尚未指派」選項
