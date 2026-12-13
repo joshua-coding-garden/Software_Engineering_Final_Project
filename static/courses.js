@@ -211,7 +211,7 @@ function startEdit(course) {
   state.editingId = course.course_id;
   $('courseName').value = course.course_name;
   $('courseDate').value = course.course_date;
-    const first = findPeriod(course.start_time, 'start');
+  const first = findPeriod(course.start_time, 'start');
   const last = findPeriod(course.end_time, 'end');
   $('startPeriod').value = first >= 0 ? String(first) : '';
   $('endPeriod').value = last >= 0 ? String(last) : '';
