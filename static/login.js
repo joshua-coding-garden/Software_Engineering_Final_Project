@@ -2,10 +2,18 @@ const $ = (id) => document.getElementById(id);
 
 
 // 登入後要回到的頁面（網址上的 ?next=）。
-// 只接受站內路徑：要 / 開頭，而且不能是 // 或 /\ 開頭，避免被導到其他網站。
+// 只接受站內頁面，避免被導到其他網站。不能只檢查字串開頭：瀏覽器解析網址時會刪掉 Tab、換行，
+// 也會把 \ 當成 /，所以 /%09/evil.com 會變成 //evil.com（外部網站）。
+// 這裡先用 URL() 照瀏覽器的規則解析，再確認解析後還是本站。
 function nextPage() {
-  const next = new URLSearchParams(location.search).get('next') || '/';
-  return /^\/(?![\/\\])/.test(next) ? next : '/';
+  const next = new URLSearchParams(location.search).get('next');
+  if (!next || !next.startsWith('/')) return '/';
+  try {
+    const url = new URL(next, location.origin);
+    return url.origin === location.origin ? url.pathname + url.search + url.hash : '/';
+  } catch {
+    return '/';
+  }
 }
 
 function showError(text) {
