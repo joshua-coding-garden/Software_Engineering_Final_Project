@@ -17,7 +17,8 @@ COURSE_SELECT = """
     SELECT c.course_id, c.course_code, c.course_name, c.category, c.department, c.credits,
            c.weekday, c.start_time, c.end_time,
            c.teacher_id, u.name AS teacher_name,
-           c.space_id, s.room_code, s.room_name, c.notes
+           c.space_id, s.room_code, s.room_name, c.notes,
+           c.status, c.review_comment, c.reviewed_at
     FROM courses c
     LEFT JOIN users u ON u.id = c.teacher_id
     LEFT JOIN spaces s ON s.space_id = c.space_id
@@ -27,6 +28,12 @@ COURSE_ORDER = " ORDER BY c.weekday NULLS LAST, c.start_time, c.course_name"
 
 # 課號：英文字母、數字和「-」，一律存成大寫，例如 IM3011
 COURSE_CODE = re.compile(r"[A-Z0-9-]{2,20}")
+
+# 開課審核：pending = 審核中、approved = 已開課、rejected = 退回。
+# 只有 approved 的課會占用教室、讓學生選。
+# 老師改了這些欄位就要重新審核；只改備註不用。
+REVIEW_FIELDS = ("course_code", "course_name", "category", "department", "credits",
+                 "teacher_id", "weekday", "start_time", "end_time", "space_id")
 
 
 class CourseInput(BaseModel):
@@ -50,13 +57,20 @@ class ScheduleInput(BaseModel):
     end_time: time
 
 
+class ReviewInput(BaseModel):
+    decision: Literal["approved", "rejected"]
+    comment: Optional[str] = Field(default=None, max_length=500)  # 退回時必填
+
+
 class EnrollmentInput(BaseModel):
     course_id: int
 
 
 
-def fetch_course(cursor, course_id: int):
-    cursor.execute(COURSE_SELECT + " WHERE c.course_id = %s", (course_id,))
+def fetch_course(cursor, course_id: int, lock: bool = False):
+    # lock=True：鎖住這一筆，避免兩個人同時修改或審核
+    sql = COURSE_SELECT + " WHERE c.course_id = %s" + (" FOR UPDATE OF c" if lock else "")
+    cursor.execute(sql, (course_id,))
     course = cursor.fetchone()
     if course is None:
         raise HTTPException(status_code=404, detail="找不到這堂課程")
@@ -130,6 +144,26 @@ def check_can_edit(course: dict, user: dict):
         raise HTTPException(status_code=403, detail="老師只能調整自己的課程")
 
 
+def find_approved_conflict(cursor, course: dict):
+    """和這門課同時段、而且同教室或同老師的「已開課」課程；沒有就回傳 None"""
+    if course["weekday"] is None:
+        return None
+    cursor.execute(
+        """SELECT course_name, COALESCE(space_id = %(space_id)s, FALSE) AS same_room
+           FROM courses
+           WHERE course_id <> %(course_id)s
+             AND status = 'approved'
+             AND weekday = %(weekday)s
+             AND start_time < %(end_time)s
+             AND %(start_time)s < end_time
+             AND (space_id = %(space_id)s OR teacher_id = %(teacher_id)s)
+           ORDER BY start_time
+           LIMIT 1""",
+        course,
+    )
+    return cursor.fetchone()
+
+
 
 
 def require_teacher_or_admin(user: dict = Depends(get_current_user)):
@@ -149,19 +183,31 @@ def list_teachers(_: dict = Depends(get_current_user)):
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(
             "SELECT id, name FROM users "
-            "WHERE role = 'teacher' AND is_active ORDER BY id"
+            "WHERE role = 'teacher' AND is_active AND status = 'approved' ORDER BY id"
         )
         return cursor.fetchall()
 
 
 @router.get("/courses")
 def list_courses(mine: bool = False, user: dict = Depends(get_current_user)):
-    """列出課程。mine=true：只列出自己教的課（老師的「我的課程」清單）"""
-    sql = COURSE_SELECT
+    """列出課程。
+    學生只看得到已開課的課；老師看得到已開課的課，加上自己申請的課（審核中、退回）；
+    管理員看得到全部。mine=true：只列出自己教的課。
+    """
+    conditions = []
     params = []
-    if mine:
-        sql += " WHERE c.teacher_id = %s"
+    if user["role"] == "student":
+        conditions.append("c.status = 'approved'")
+    elif user["role"] == "teacher":
+        conditions.append("(c.status = 'approved' OR c.teacher_id = %s)")
         params.append(user["id"])
+    if mine:
+        conditions.append("c.teacher_id = %s")
+        params.append(user["id"])
+
+    sql = COURSE_SELECT
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
     sql += COURSE_ORDER
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(sql, params)
@@ -172,7 +218,7 @@ def list_courses(mine: bool = False, user: dict = Depends(get_current_user)):
 def list_conflicts(_: dict = Depends(require_admin)):
     """列出所有衝堂的課程組合（限管理員）。
     衝堂 = 同一個星期幾、時間重疊，而且是同一間教室或同一位老師。
-    時間另訂的課（weekday 是 NULL）不會被算進來。
+    已開課和審核中的課都會比對；退回的課、時間另訂的課（weekday 是 NULL）不算。
     """
     with db_connection() as connection, connection.cursor() as cursor:
         # 課程表自己跟自己比對；a.course_id < b.course_id 讓每一組只出現一次
@@ -186,7 +232,9 @@ def list_conflicts(_: dict = Depends(require_admin)):
                 AND a.weekday = b.weekday
                 AND a.start_time < b.end_time
                 AND b.start_time < a.end_time
-               WHERE a.space_id = b.space_id OR a.teacher_id = b.teacher_id
+               WHERE (a.space_id = b.space_id OR a.teacher_id = b.teacher_id)
+                 AND a.status <> 'rejected'
+                 AND b.status <> 'rejected'
                ORDER BY a.weekday, a.start_time"""
         )
         pairs = cursor.fetchall()
@@ -211,18 +259,21 @@ def list_conflicts(_: dict = Depends(require_admin)):
 
 @router.post("/courses", status_code=201)
 def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_admin)):
+    """新增課程。老師新增的是「開課申請」，要等管理員審核；管理員新增的課直接開課。"""
+    status = "approved" if user["role"] == "admin" else "pending"
     try:
         with db_connection() as connection, connection.cursor() as cursor:
             values = prepare_course(cursor, course, user)
             cursor.execute(
                 """INSERT INTO courses (course_code, course_name, category, department, credits,
                                         teacher_id, weekday, start_time, end_time, space_id,
-                                        notes)
+                                        notes, status, reviewed_at)
                    VALUES (%(course_code)s, %(course_name)s, %(category)s, %(department)s,
                            %(credits)s, %(teacher_id)s, %(weekday)s, %(start_time)s,
-                           %(end_time)s, %(space_id)s, %(notes)s)
+                           %(end_time)s, %(space_id)s, %(notes)s, %(status)s,
+                           CASE WHEN %(reviewed)s THEN NOW() END)
                    RETURNING course_id""",
-                values,
+                {**values, "status": status, "reviewed": status == "approved"},
             )
             created = fetch_course(cursor, cursor.fetchone()["course_id"])
     except psycopg.errors.UniqueViolation as error:
@@ -234,10 +285,21 @@ def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_a
 @router.put("/courses/{course_id}")
 def update_course(course_id: int, course: CourseInput,
                   user: dict = Depends(require_teacher_or_admin)):
+    """修改課程。老師修改後要重新審核（已開課的課只改備註不用）；管理員修改不影響審核狀態。"""
     try:
         with db_connection() as connection, connection.cursor() as cursor:
-            check_can_edit(fetch_course(cursor, course_id), user)
+            current = fetch_course(cursor, course_id, lock=True)
+            check_can_edit(current, user)
             values = prepare_course(cursor, course, user)
+            changed = [field for field in (*REVIEW_FIELDS, "notes") if values[field] != current[field]]
+            needs_review = any(field != "notes" for field in changed)
+
+            resubmit = user["role"] == "teacher" and (current["status"] != "approved" or needs_review)
+            if resubmit:
+                review = {"status": "pending", "review_comment": None, "reviewed_at": None}
+            else:
+                review = {key: current[key] for key in ("status", "review_comment", "reviewed_at")}
+
             cursor.execute(
                 """UPDATE courses
                    SET course_code = %(course_code)s, course_name = %(course_name)s,
@@ -245,9 +307,10 @@ def update_course(course_id: int, course: CourseInput,
                        credits = %(credits)s, teacher_id = %(teacher_id)s,
                        weekday = %(weekday)s, start_time = %(start_time)s,
                        end_time = %(end_time)s, space_id = %(space_id)s, notes = %(notes)s,
-                       updated_at = NOW()
+                       status = %(status)s, review_comment = %(review_comment)s,
+                       reviewed_at = %(reviewed_at)s, updated_at = NOW()
                    WHERE course_id = %(course_id)s""",
-                {**values, "course_id": course_id},
+                {**values, **review, "course_id": course_id},
             )
             updated = fetch_course(cursor, course_id)
     except psycopg.errors.UniqueViolation as error:
@@ -256,10 +319,42 @@ def update_course(course_id: int, course: CourseInput,
     return updated
 
 
+@router.post("/courses/{course_id}/review")
+def review_course(course_id: int, review: ReviewInput, _: dict = Depends(require_admin)):
+    """審核開課申請（限管理員）：核准就開課，退回要寫原因。
+    核准前會檢查有沒有和已開課的課衝堂（同時段而且同教室或同老師）。
+    """
+    comment = (review.comment or "").strip() or None
+    if review.decision == "rejected" and comment is None:
+        raise HTTPException(status_code=422, detail="退回時請寫原因，老師才知道要怎麼修改")
+
+    with db_connection() as connection, connection.cursor() as cursor:
+        course = fetch_course(cursor, course_id, lock=True)
+        if course["status"] != "pending":
+            raise HTTPException(status_code=409, detail="這門課不是審核中，不能審核")
+        if review.decision == "approved":
+            clash = find_approved_conflict(cursor, course)
+            if clash is not None:
+                reason = "同教室" if clash["same_room"] else "同老師"
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"和已開課的「{clash['course_name']}」衝堂（{reason}），請先調整時間或教室再核准",
+                )
+        cursor.execute(
+            """UPDATE courses
+               SET status = %s, review_comment = %s, reviewed_at = NOW(), updated_at = NOW()
+               WHERE course_id = %s""",
+            (review.decision, comment, course_id),
+        )
+        reviewed = fetch_course(cursor, course_id)
+
+    return reviewed
+
+
 @router.patch("/courses/{course_id}/schedule")
 def move_course(course_id: int, schedule: ScheduleInput,
                 _: dict = Depends(require_admin)):
-    """拖曳課程：只修改星期和時間（限管理員）。"""
+    """拖曳課程：只修改星期和時間（限管理員），不影響審核狀態。"""
     check_schedule(schedule.weekday, schedule.start_time, schedule.end_time)
     with db_connection() as connection, connection.cursor() as cursor:
         fetch_course(cursor, course_id)  # 確認課程存在，不存在會回 404
@@ -291,7 +386,9 @@ ENROLLED_SELECT = COURSE_SELECT + """
 
 @router.get("/enrollments")
 def list_enrollments(user: dict = Depends(require_student)):
-    """我的課表：列出自己選的課"""
+    """我的課表：列出自己選的課。
+    選課後老師修改了課程、正在重新審核的課也會列出來（status 不是 approved），讓學生知道有異動。
+    """
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(ENROLLED_SELECT + COURSE_ORDER, (user["id"],))
         return cursor.fetchall()
@@ -299,9 +396,11 @@ def list_enrollments(user: dict = Depends(require_student)):
 
 @router.post("/enrollments", status_code=201)
 def enroll_course(data: EnrollmentInput, user: dict = Depends(require_student)):
-    """把一門課加入自己的課表；已經選過、或和已選的課同時段，都不能加"""
+    """把一門課加入自己的課表；還沒開課、已經選過、或和已選的課同時段，都不能加"""
     with db_connection() as connection, connection.cursor() as cursor:
         course = fetch_course(cursor, data.course_id)
+        if course["status"] != "approved":
+            raise HTTPException(status_code=409, detail="這門課還沒通過開課審核，不能選")
 
         cursor.execute(
             "SELECT 1 FROM course_enrollments WHERE user_id = %s AND course_id = %s",
