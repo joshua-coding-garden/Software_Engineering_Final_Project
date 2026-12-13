@@ -47,6 +47,23 @@
         </div>
       </section>
 
+      <!-- 衝堂清單（只有管理員看得到） -->
+      <section id="conflictCard" class="card" hidden>
+        <div class="card-head">
+          <h2>衝堂清單</h2>
+          <span id="conflictCount" class="muted"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>日期</th><th>原因</th><th>課程一</th><th>課程二</th></tr>
+            </thead>
+            <tbody id="conflictRows"></tbody>
+          </table>
+        </div>
+        <p id="noConflictHint" class="empty muted" hidden>目前沒有衝堂</p>
+      </section>
+
       <!-- 新增／編輯課程表單（學生看不到） -->
       <section id="editorCard" class="card">
         <h2 id="formTitle">新增課程</h2>

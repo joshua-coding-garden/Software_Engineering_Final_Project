@@ -131,3 +131,15 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .chip:last-child { margin-bottom: 0; }
 .chip strong, .chip span { display: block; }
 .chip span { opacity: .85; }
+
+/* ---------- 衝堂 ---------- */
+.chip.conflict { background: var(--danger); box-shadow: 0 0 0 2px #f6c1c6; }
+.conflict-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fdecee;
+  color: #a8323d;
+  font-size: 12px;
+}
