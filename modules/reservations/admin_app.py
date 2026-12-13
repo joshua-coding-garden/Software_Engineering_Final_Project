@@ -97,7 +97,11 @@ def get_review_records():
 
                     COALESCE(
                         r.applicant_role,
-                        u.role
+                        CASE u.role
+                            WHEN 'admin' THEN '行政人員'
+                            WHEN 'teacher' THEN '教師'
+                            ELSE '學生'
+                        END
                     ) AS review_role,
 
                     COALESCE(

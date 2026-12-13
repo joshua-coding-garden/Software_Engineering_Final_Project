@@ -1,13 +1,6 @@
-BEGIN;
+-- users 表改由專案根目錄的 schema_users.sql 建立（全組共用帳號），請先執行該檔
 
-CREATE TABLE public.users (
-    id SERIAL PRIMARY KEY,
-    role VARCHAR(30) NOT NULL,
-    name VARCHAR(100) NOT NULL,
-    department VARCHAR(100) NOT NULL,
-    email VARCHAR(150) UNIQUE NOT NULL,
-    phone VARCHAR(30)
-);
+BEGIN;
 
 CREATE TABLE public.items (
     id SERIAL PRIMARY KEY,

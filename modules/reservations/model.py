@@ -8,8 +8,25 @@ class SpaceUnavailableError(ValueError):
 def get_user(user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
+            # 共用帳號表的角色存英文代碼，借用模組的畫面與申請表單使用中文
+            # 只列出需要的欄位，不讀取密碼
             cur.execute(
-                "SELECT * FROM public.users WHERE id = %s",
+                """
+                SELECT
+                    id,
+                    username,
+                    name,
+                    CASE role
+                        WHEN 'admin' THEN '行政人員'
+                        WHEN 'teacher' THEN '教師'
+                        ELSE '學生'
+                    END AS role,
+                    department,
+                    email,
+                    phone
+                FROM public.users
+                WHERE id = %s AND is_active
+                """,
                 (user_id,)
             )
 
