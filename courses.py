@@ -1,6 +1,8 @@
+import re
 from datetime import time
 from typing import Optional
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -12,7 +14,7 @@ router = APIRouter(prefix="/api", tags=["課程排課"])
 # 每門課是「每週固定時段」：weekday 1 = 星期一 … 7 = 星期日；
 # 時間另訂的課 weekday、start_time、end_time 都是 None
 COURSE_SELECT = """
-    SELECT c.course_id, c.course_name, c.department, c.credits,
+    SELECT c.course_id, c.course_code, c.course_name, c.department, c.credits,
            c.weekday, c.start_time, c.end_time,
            c.teacher_id, u.name AS teacher_name,
            c.space_id, s.room_code, s.room_name, c.notes
@@ -23,8 +25,12 @@ COURSE_SELECT = """
 # 依星期、時間排序，時間另訂的課排在最後
 COURSE_ORDER = " ORDER BY c.weekday NULLS LAST, c.start_time, c.course_name"
 
+# 課號：英文字母、數字和「-」，一律存成大寫，例如 IM3011
+COURSE_CODE = re.compile(r"[A-Z0-9-]{2,20}")
+
 
 class CourseInput(BaseModel):
+    course_code: Optional[str] = Field(default=None, max_length=20)  # 選填；有填就不能和別門課重複
     course_name: str = Field(min_length=1, max_length=120)
     department: str = Field(min_length=1, max_length=60)
     credits: int = Field(ge=0, le=12)
@@ -68,21 +74,53 @@ def check_schedule(weekday, start_time, end_time):
         raise HTTPException(status_code=422, detail="結束時間必須晚於開始時間")
 
 
-def check_course_input(cursor, course: CourseInput, user: dict):
+def normalize_code(code: Optional[str]) -> Optional[str]:
+    code = (code or "").strip().upper()
+    if not code:
+        return None
+    if not COURSE_CODE.fullmatch(code):
+        raise HTTPException(status_code=422,
+                            detail="課號只能用英文字母、數字和「-」，長度 2 到 20 個字")
+    return code
+
+
+def prepare_course(cursor, course: CourseInput, user: dict) -> dict:
+    """檢查表單內容，回傳要寫進資料庫的欄位"""
     check_schedule(course.weekday, course.start_time, course.end_time)
     if course.space_id is not None:
         cursor.execute("SELECT 1 FROM spaces WHERE space_id = %s", (course.space_id,))
         if cursor.fetchone() is None:
             raise HTTPException(status_code=422, detail="找不到這間教室")
+
     if user["role"] == "teacher":
-        return user["id"]
-    # 管理員：可以指派老師，也可以先不指派（None）
-    if course.teacher_id is not None:
-        cursor.execute("SELECT role FROM users WHERE id = %s", (course.teacher_id,))
-        row = cursor.fetchone()
-        if row is None or row["role"] != "teacher":
-            raise HTTPException(status_code=422, detail="指派的對象不是老師")
-    return course.teacher_id
+        teacher_id = user["id"]
+    else:
+        # 管理員：可以指派老師，也可以先不指派（None）
+        teacher_id = course.teacher_id
+        if teacher_id is not None:
+            cursor.execute("SELECT role FROM users WHERE id = %s", (teacher_id,))
+            row = cursor.fetchone()
+            if row is None or row["role"] != "teacher":
+                raise HTTPException(status_code=422, detail="指派的對象不是老師")
+
+    return {
+        "course_code": normalize_code(course.course_code),
+        "course_name": course.course_name,
+        "department": course.department,
+        "credits": course.credits,
+        "teacher_id": teacher_id,
+        "weekday": course.weekday,
+        "start_time": course.start_time,
+        "end_time": course.end_time,
+        "space_id": course.space_id,
+        "notes": course.notes,
+    }
+
+
+def unique_error(error: psycopg.errors.UniqueViolation) -> HTTPException:
+    if error.diag.constraint_name == "courses_course_code_key":
+        return HTTPException(status_code=409, detail="這個課號已經有其他課程使用")
+    return HTTPException(status_code=409, detail="資料重複，請檢查後再送出")
 
 
 def check_can_edit(course: dict, user: dict):
@@ -171,35 +209,49 @@ def list_conflicts(_: dict = Depends(require_admin)):
 
 @router.post("/courses", status_code=201)
 def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_admin)):
-    with db_connection() as connection, connection.cursor() as cursor:
-        teacher_id = check_course_input(cursor, course, user)
-        cursor.execute(
-            """INSERT INTO courses (course_name, department, credits, teacher_id, weekday,
-                                    start_time, end_time, space_id, notes)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING course_id""",
-            (course.course_name, course.department, course.credits, teacher_id,
-             course.weekday, course.start_time, course.end_time, course.space_id,
-             course.notes),
-        )
-        return fetch_course(cursor, cursor.fetchone()["course_id"])
+    try:
+        with db_connection() as connection, connection.cursor() as cursor:
+            values = prepare_course(cursor, course, user)
+            cursor.execute(
+                """INSERT INTO courses (course_code, course_name, department, credits,
+                                        teacher_id, weekday, start_time, end_time, space_id,
+                                        notes)
+                   VALUES (%(course_code)s, %(course_name)s, %(department)s,
+                           %(credits)s, %(teacher_id)s, %(weekday)s, %(start_time)s,
+                           %(end_time)s, %(space_id)s, %(notes)s)
+                   RETURNING course_id""",
+                values,
+            )
+            created = fetch_course(cursor, cursor.fetchone()["course_id"])
+    except psycopg.errors.UniqueViolation as error:
+        raise unique_error(error) from error
+
+    return created
 
 
 @router.put("/courses/{course_id}")
 def update_course(course_id: int, course: CourseInput,
                   user: dict = Depends(require_teacher_or_admin)):
-    with db_connection() as connection, connection.cursor() as cursor:
-        check_can_edit(fetch_course(cursor, course_id), user)
-        teacher_id = check_course_input(cursor, course, user)
-        cursor.execute(
-            """UPDATE courses SET course_name = %s, department = %s, credits = %s,
-                      teacher_id = %s, weekday = %s, start_time = %s, end_time = %s,
-                      space_id = %s, notes = %s, updated_at = NOW()
-               WHERE course_id = %s""",
-            (course.course_name, course.department, course.credits, teacher_id,
-             course.weekday, course.start_time, course.end_time, course.space_id,
-             course.notes, course_id),
-        )
-        return fetch_course(cursor, course_id)
+    try:
+        with db_connection() as connection, connection.cursor() as cursor:
+            check_can_edit(fetch_course(cursor, course_id), user)
+            values = prepare_course(cursor, course, user)
+            cursor.execute(
+                """UPDATE courses
+                   SET course_code = %(course_code)s, course_name = %(course_name)s,
+                       department = %(department)s,
+                       credits = %(credits)s, teacher_id = %(teacher_id)s,
+                       weekday = %(weekday)s, start_time = %(start_time)s,
+                       end_time = %(end_time)s, space_id = %(space_id)s, notes = %(notes)s,
+                       updated_at = NOW()
+                   WHERE course_id = %(course_id)s""",
+                {**values, "course_id": course_id},
+            )
+            updated = fetch_course(cursor, course_id)
+    except psycopg.errors.UniqueViolation as error:
+        raise unique_error(error) from error
+
+    return updated
 
 
 @router.patch("/courses/{course_id}/schedule")

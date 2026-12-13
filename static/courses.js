@@ -132,6 +132,8 @@ function creditsText() {
 
 const enrolledIds = () => new Set(state.enrolled.map((c) => c.course_id));
 
+const codeText = (course) => (course.course_code ? esc(course.course_code) : '<span class="muted">—</span>');
+
 
 function fillScheduleOptions() {
   const periods = PERIODS.map((p, index) =>
@@ -292,6 +294,7 @@ function renderCourses() {
   $('courseRows').innerHTML = courses.map((c) => `
     <tr class="${c.course_id === state.editingId ? 'editing' : ''}">
       <td>${scheduleLabel(c)}</td>
+      <td>${codeText(c)}</td>
       <td>${esc(c.course_name)}</td>
       <td>${esc(c.department)}</td>
       <td>${c.credits}</td>
@@ -469,7 +472,7 @@ function renderPicker() {
         <div class="pick-info">
           <strong>${esc(c.course_name)}</strong>
           <span class="muted">${shortSchedule(c)}・${c.credits} 學分</span>
-          <span class="muted">${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}・${esc(c.department)}</span>
+          <span class="muted">${c.course_code ? `${esc(c.course_code)}・` : ''}${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}・${esc(c.department)}</span>
         </div>
         ${blocker
           ? `<span class="pick-blocked${blocker === '已選' ? '' : ' clash'}">${esc(blocker)}</span>`
@@ -561,6 +564,7 @@ async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
 function readForm() {
   const tba = $('weekday').value === 'tba';
   return {
+    course_code: $('courseCode').value.trim() || null, // 後端會轉成大寫
     course_name: $('courseName').value.trim(),
     department: $('department').value.trim(),
     credits: Number($('credits').value),
@@ -576,6 +580,7 @@ function readForm() {
 function startEdit(course) {
   state.editingId = course.course_id;
   $('courseName').value = course.course_name;
+  $('courseCode').value = course.course_code ?? '';
   $('department').value = course.department;
   $('credits').value = course.credits;
   $('weekday').value = isTba(course) ? 'tba' : String(course.weekday);

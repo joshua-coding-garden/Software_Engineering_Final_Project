@@ -85,6 +85,7 @@
         <h2 id="formTitle">新增課程</h2>
         <form id="courseForm">
           <label class="wide">課程名稱<input id="courseName" required maxlength="120" placeholder="例如：軟體工程"></label>
+          <label>課號<input id="courseCode" maxlength="20" placeholder="例如：IM3011（選填）" autocomplete="off"></label>
           <label>開課系所<input id="department" list="departmentOptions" required maxlength="60" placeholder="例如：資訊管理學系"></label>
           <label>學分<input id="credits" type="number" min="0" max="12" step="1" value="3" required></label>
           <label>星期<select id="weekday" required></select></label>
@@ -112,7 +113,7 @@
           <table>
             <thead>
               <tr>
-                <th>上課時間</th><th>課程名稱</th><th>開課系所</th><th>學分</th>
+                <th>上課時間</th><th>課號</th><th>課程名稱</th><th>開課系所</th><th>學分</th>
                 <th>授課老師</th><th>教室</th><th>備註</th><th>操作</th>
               </tr>
             </thead>
