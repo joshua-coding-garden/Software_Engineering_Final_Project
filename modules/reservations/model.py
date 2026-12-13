@@ -1,3 +1,5 @@
+import psycopg
+
 from .db import get_connection
 
 
@@ -458,6 +460,33 @@ def get_weekly_reservations(space_id, week_start, week_end):
 
             return cur.fetchall()
 
+
+
+def get_space_courses(space_id):
+    """使用這間教室的課程（課程排課模組的 courses 表），每週固定時段；時間另訂的課不列入。"""
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT
+                        c.course_name,
+                        c.weekday,
+                        c.start_time,
+                        c.end_time,
+                        u.name AS teacher_name
+                    FROM public.courses c
+                    LEFT JOIN public.users u
+                        ON u.id = c.teacher_id
+                    WHERE c.space_id = %s
+                      AND c.weekday IS NOT NULL
+                    ORDER BY c.weekday, c.start_time
+                """, (space_id,))
+
+                return cur.fetchall()
+
+    except psycopg.errors.UndefinedTable:
+        # 資料庫還沒執行 schema_courses.sql：週表只顯示借用紀錄
+        return []
 
 
 def get_all_weekly_reservations(week_start, week_end):

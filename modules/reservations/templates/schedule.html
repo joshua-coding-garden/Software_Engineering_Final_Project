@@ -19,33 +19,129 @@
         overflow-x: auto;
     }
 
-    .week-grid {
-        display: grid;
-        grid-template-columns: repeat(7, minmax(125px, 1fr));
-        gap: 10px;
-        min-width: 935px;
+    /* 個別教室週表：節次 × 日期 */
+    .slot-table {
+        width: 100%;
+        min-width: 980px;
+        border-collapse: collapse;
+        table-layout: fixed;
     }
 
-    .week-day {
+    .slot-table th,
+    .slot-table td {
         border: 1px solid #e5e1e2;
-        border-radius: 10px;
-        background: #f4f6f7;
-        min-height: 280px;
-        padding: 10px;
-    }
-
-    .week-heading {
+        padding: 6px;
         text-align: center;
-        color: #273247;
-        padding: 12px 0;
-        border-bottom: 1px solid #e5e1e2;
-        margin-bottom: 12px;
+        vertical-align: middle;
     }
 
-    .week-date {
+    .slot-table thead th {
+        background: #eee9eb;
+        color: #273247;
+        padding: 10px 6px;
+    }
+
+    .slot-table thead th.today {
+        background: #e6f4f4;
+        color: #287c83;
+    }
+
+    .slot-table .slot-period {
+        width: 96px;
+        background: #f4f6f7;
+        color: #273247;
+    }
+
+    .slot-period strong,
+    .slot-period small {
         display: block;
-        margin-top: 6px;
+    }
+
+    .slot-period small {
+        color: #78808c;
+        font-size: 12px;
+        font-weight: normal;
+    }
+
+    .slot {
+        display: block;
+        border-radius: 6px;
+        padding: 6px 4px;
         font-size: 13px;
+        line-height: 1.4;
+    }
+
+    .slot + .slot {
+        margin-top: 4px;
+    }
+
+    .slot small {
+        display: block;
+        font-size: 12px;
+        opacity: 0.85;
+    }
+
+    .slot-course {
+        background: #3c425a;
+        color: #ffffff;
+    }
+
+    .slot-booked {
+        background: #c9474f;
+        color: #ffffff;
+    }
+
+    .slot-pending {
+        background: #fff4dc;
+        border: 1px solid #e3c27f;
+        color: #925d12;
+    }
+
+    .slot-free {
+        background: #2e9d5b;
+        color: #ffffff;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    a.slot-free:hover {
+        background: #24804a;
+    }
+
+    .slot-closed,
+    .slot-past {
+        color: #a0a6ae;
+    }
+
+    .slot-notice {
+        margin: 0 0 12px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: #f4f6f7;
+        border-left: 4px solid #a0a6ae;
+        color: #4d5562;
+        font-size: 14px;
+    }
+
+    .slot-legend,
+    .other-records {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        margin-top: 16px;
+        font-size: 13px;
+    }
+
+    .slot-legend .slot,
+    .other-records .slot {
+        display: inline-block;
+        padding: 3px 10px;
+    }
+
+    .slot-legend .slot + .slot,
+    .other-records .slot + .slot {
+        margin-top: 0;
     }
 
     .week-booking {
@@ -67,13 +163,6 @@
     .week-time {
         display: block;
         margin-bottom: 8px;
-    }
-
-    .week-empty {
-        text-align: center;
-        color: #78808c;
-        font-size: 13px;
-        padding: 20px 0;
     }
 
     .overview-table {
@@ -237,7 +326,7 @@
 
     </div>
 
-    <p>本週共 {{ total }} 筆借用紀錄</p>
+    <p>本週共 {{ total }} 筆借用紀錄{% if space_id != 0 and course_count %}，另有 {{ course_count }} 門課程固定使用這間教室{% endif %}</p>
 
     <div class="week-scroll">
         {% if space_id == 0 %}
@@ -317,52 +406,113 @@
 
         {% else %}
 
-        <div class="week-grid">
+        {% if selected_space.is_bookable is not sameas true %}
+        <p class="slot-notice">
+            這間教室目前{{ '不開放借用' if selected_space.is_bookable is sameas false else '尚未確認可否借用' }}，所以沒有課也沒有借用的時段會顯示「不開放」。管理員可以到「空間管理」把「可否借用」設為可借用。
+        </p>
+        {% endif %}
 
-            {% for day in days %}
+        <!-- 個別教室：每一列是一個節次，每一欄是一天 -->
+        <table class="slot-table">
 
-            <div class="week-day">
+            <thead>
+                <tr>
+                    <th class="slot-period">節次＼日期</th>
 
-                <div class="week-heading">
-                    <strong>星期{{ day.weekday }}</strong>
-                    <span class="week-date">
-                        {{ day.date.strftime('%m/%d') }}
-                    </span>
-                </div>
+                    {% for day in days %}
+                    <th class="{{ 'today' if day.date == today else '' }}">
+                        {{ day.date.strftime('%m/%d') }}（{{ day.weekday }}）
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
 
-                {% for record in day.records %}
+            <tbody>
 
-                <div class="week-booking
-                     {% if record.status in ['已申請', '審核中'] %}pending{% endif %}">
+                {% for row in slot_rows %}
 
-                    <strong class="week-time">
-                        {{ record.start_time.strftime('%H:%M') }}
-                        ～
-                        {{ record.end_time.strftime('%H:%M') }}
-                    </strong>
+                <tr>
+                    <th class="slot-period">
+                        <strong>{{ row.code }}</strong>
+                        <small>{{ row.start.strftime('%H:%M') }}–{{ row.end.strftime('%H:%M') }}</small>
+                    </th>
 
-                    {{ status_badge(record.status) }}
+                    {% for cell in row.cells %}
 
-                </div>
+                    <td>
 
-                {% else %}
+                        {% for course in cell.courses %}
+                        <div class="slot slot-course" title="課程（每週固定上課）">
+                            <strong>{{ course.course_name }}</strong>
+                            <small>{{ course.teacher_name or '尚未指派老師' }}</small>
+                        </div>
+                        {% endfor %}
 
-                <div class="week-empty">無借用紀錄</div>
+                        {% for record in cell.records %}
+                        <div class="slot {{ 'slot-booked' if record.booked else 'slot-pending' }}"
+                             title="{{ record.status }}">
+                            {{ '已被借用' if record.booked else '審核中' }}
+                            <small>
+                                {{ record.start_time.strftime('%H:%M') }}–{{ record.end_time.strftime('%H:%M') }}
+                            </small>
+                        </div>
+                        {% endfor %}
+
+                        {% if cell.state == 'free' %}
+                        <a class="slot slot-free"
+                           href="/reservations/new?space_id={{ space_id }}&reserve_date={{ cell.date.isoformat() }}&start_time={{ row.start.strftime('%H:%M') }}&end_time={{ row.end.strftime('%H:%M') }}"
+                           title="申請借用這個時段">
+                            可借用
+                        </a>
+                        {% elif cell.state == 'closed' %}
+                        <span class="slot slot-closed">不開放</span>
+                        {% elif cell.state == 'past' %}
+                        <span class="slot slot-past">已過</span>
+                        {% endif %}
+
+                    </td>
+
+                    {% endfor %}
+
+                </tr>
 
                 {% endfor %}
 
-            </div>
+            </tbody>
 
+        </table>
+
+        {% if other_records %}
+        <div class="other-records">
+            <strong>不在節次內的借用：</strong>
+
+            {% for record in other_records %}
+            <span class="slot {{ 'slot-booked' if record.booked else 'slot-pending' }}"
+                  title="{{ record.status }}">
+                {{ record.reserve_date.strftime('%m/%d') }}
+                {{ record.start_time.strftime('%H:%M') }}–{{ record.end_time.strftime('%H:%M') }}
+                {{ '已被借用' if record.booked else '審核中' }}
+            </span>
             {% endfor %}
-
         </div>
+        {% endif %}
+
         {% endif %}
     </div>
 
+    {% if space_id == 0 %}
     <p style="margin-top:18px;">
         藍色：已核准、已借出或已歸還；
         黃色：已申請或審核中。
     </p>
+    {% else %}
+    <div class="slot-legend">
+        <span class="slot slot-course">課程</span> 每週固定上課
+        <span class="slot slot-booked">已被借用</span> 已核准、已借出或已歸還
+        <span class="slot slot-pending">審核中</span> 已申請或審核中
+        <span class="slot slot-free">可借用</span> 按下直接申請這個時段
+    </div>
+    {% endif %}
 
     <small>週表僅供查詢，不代表借用已獲核准。</small>
 

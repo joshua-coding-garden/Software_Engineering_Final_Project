@@ -43,6 +43,26 @@ STATUSES = [
     "退件"
 ]
 
+# 教室週表的節次：a–g 和課程排課模組相同；h–l 是晚上的節次，照同樣的規則每節 50 分鐘
+PERIODS = [
+    ("a", time(8, 10), time(9, 0)),
+    ("b", time(9, 10), time(10, 0)),
+    ("c", time(10, 10), time(11, 0)),
+    ("d", time(11, 10), time(12, 0)),
+    ("z", time(12, 10), time(13, 0)),
+    ("e", time(13, 30), time(14, 20)),
+    ("f", time(14, 30), time(15, 20)),
+    ("g", time(15, 30), time(16, 20)),
+    ("h", time(16, 30), time(17, 20)),
+    ("i", time(17, 30), time(18, 20)),
+    ("j", time(18, 30), time(19, 20)),
+    ("k", time(19, 30), time(20, 20)),
+    ("l", time(20, 30), time(21, 20)),
+]
+
+# 週表上顯示「已被借用」的狀態；其他（已申請、審核中）顯示「審核中」
+BOOKED_STATUSES = ("審核通過", "已借出", "已歸還")
+
 APPLICANT_FIELDS = {
     "applicant_role": ("role", "申請人身分", 30),
     "applicant_name": ("name", "申請人姓名", 100),
@@ -475,12 +495,25 @@ def validate_form(data):
 @router.get("/new")
 def new_reservation(
     request: Request,
+    space_id: str = "",
+    reserve_date: str = "",
+    start_time: str = "",
+    end_time: str = "",
     user_id: int = Depends(get_current_user_id)
 ):
 
+    # 從教室週表按「可借用」進來時，網址會帶教室、日期和時段，先幫使用者填好
+    prefill = {
+        "space_id": space_id,
+        "reserve_date": reserve_date,
+        "start_time": start_time,
+        "end_time": end_time
+    }
+
     return render_form(
         request,
-        require_user(user_id)
+        require_user(user_id),
+        values={k: v for k, v in prefill.items() if v}
     )
 
 
@@ -854,6 +887,66 @@ def reservation_detail(
     )
 
 
+def overlaps_period(record, period_start, period_end):
+    return record["start_time"] < period_end and period_start < record["end_time"]
+
+
+def build_slot_rows(space, days, courses):
+    """個別教室週表：每一列是一個節次，每一格是那天那一節的狀況。
+
+    格子裡有課程（每週固定）和借用紀錄就顯示出來；都沒有時：
+    教室不開放借用 → closed，時段已經過了 → past，其他 → free（可借用）。
+    """
+    now = datetime.now(TAIPEI)
+    rows = []
+
+    for code, period_start, period_end in PERIODS:
+        cells = []
+
+        for day in days:
+            cell_courses = [
+                c for c in courses
+                if c["weekday"] == day["date"].isoweekday()
+                and overlaps_period(c, period_start, period_end)
+            ]
+
+            cell_records = [
+                {
+                    **r,
+                    "booked": r["status"] in BOOKED_STATUSES
+                }
+                for r in day["records"]
+                if overlaps_period(r, period_start, period_end)
+            ]
+
+            if cell_courses or cell_records:
+                state = "busy"
+            elif space["is_bookable"] is not True:
+                state = "closed"
+            elif datetime.combine(
+                day["date"], period_start, tzinfo=TAIPEI
+            ) <= now:
+                state = "past"
+            else:
+                state = "free"
+
+            cells.append({
+                "date": day["date"],
+                "state": state,
+                "courses": cell_courses,
+                "records": cell_records
+            })
+
+        rows.append({
+            "code": code,
+            "start": period_start,
+            "end": period_end,
+            "cells": cells
+        })
+
+    return rows
+
+
 @router.get("/schedule")
 def weekly_schedule(
     request: Request,
@@ -925,6 +1018,30 @@ def weekly_schedule(
         })
 
     overview = []
+    selected_space = None
+    slot_rows = []
+    courses = []
+    other_records = []
+
+    if space_id not in (None, 0):
+        selected_space = next(
+            s for s in spaces if s["space_id"] == space_id
+        )
+        courses = model.get_space_courses(space_id)
+        slot_rows = build_slot_rows(selected_space, days, courses)
+
+        # 不在任何節次內的借用（例如清晨或深夜），列在週表下方，避免看不到
+        other_records = [
+            {
+                **r,
+                "booked": r["status"] in BOOKED_STATUSES
+            }
+            for r in records
+            if not any(
+                overlaps_period(r, start, end)
+                for _, start, end in PERIODS
+            )
+        ]
 
     if space_id == 0:
         for space in spaces:
@@ -951,6 +1068,11 @@ def weekly_schedule(
             "space_id": space_id,
             "days": days,
             "overview": overview,
+            "selected_space": selected_space,
+            "slot_rows": slot_rows,
+            "course_count": len(courses),
+            "other_records": other_records,
+            "today": datetime.now(TAIPEI).date(),
             "week_start": week_start,
             "week_last": week_end - timedelta(days=1),
             "previous_week": previous_week,
