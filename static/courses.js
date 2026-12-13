@@ -18,11 +18,13 @@ const CATEGORIES = ['必修', '選修', '通識', '體育'];
 
 const state = {
   user: null,       // 目前登入的使用者 { id, username, name, role, department, ... }
-  allCourses: [],   // 所有課程（查詢、週課表、找課都從這裡篩選）
+  allCourses: [],   // 看得到的所有課程（查詢、週課表、找課都從這裡篩選）
+                    //   學生：已開課的課；老師：已開課的課＋自己申請的課；管理員：全部
   enrolled: [],     // 學生自己選的課（我的課表）
   preview: null,    // 學生滑鼠停在找課清單上的那門課，在課表上預覽
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
   dragInfo: null,   // 拖曳中的課程 { course, offset }；offset = 抓的是這堂課的第幾節
+  rejecting: null,  // 管理員正在退回的課程
 };
 
 const $ = (id) => document.getElementById(id);
@@ -135,6 +137,9 @@ function creditsText() {
 const enrolledIds = () => new Set(state.enrolled.map((c) => c.course_id));
 
 const codeText = (course) => (course.course_code ? esc(course.course_code) : '<span class="muted">—</span>');
+const teacherText = (course) => (course.teacher_name ? esc(course.teacher_name) : '<span class="muted">尚未指派</span>');
+const roomText = (course) => (course.room_code
+  ? esc(`${course.room_code} ${course.room_name}`) : '<span class="muted">未指定</span>');
 
 
 function fillScheduleOptions() {
@@ -232,6 +237,7 @@ function renderLayout() {
   $('mainGrid').classList.toggle('with-picker', student);
   $('studentHint').hidden = !student;
   $('teacherField').hidden = role !== 'admin';
+  $('reviewCard').hidden = role !== 'admin';
   $('conflictCard').hidden = role !== 'admin';
   $('dragHint').hidden = role !== 'admin';
   $('calendarTitle').textContent = student ? '我的課表' : '週課表';
@@ -267,6 +273,7 @@ function renderAll() {
   renderCourses();
   renderCalendar();
   renderPicker();
+  renderReviewList();
 }
 
 function clearSearch() {
@@ -312,8 +319,8 @@ function renderCourses() {
       <td>${esc(c.category)}</td>
       <td>${esc(c.department)}</td>
       <td>${c.credits}</td>
-      <td>${c.teacher_name ? esc(c.teacher_name) : '<span class="muted">尚未指派</span>'}</td>
-      <td>${c.room_code ? esc(`${c.room_code} ${c.room_name}`) : '<span class="muted">未指定</span>'}</td>
+      <td>${teacherText(c)}</td>
+      <td>${roomText(c)}</td>
       <td>${esc(c.notes)}</td>
       <td class="row-actions">
         ${student
@@ -371,6 +378,96 @@ function findConflictIds(courses) {
     });
   });
   return ids;
+}
+
+// 和這門課同時段、而且同教室或同老師的「已開課」課程（規則和後端核准前的檢查一樣）
+function findApprovedClash(course) {
+  return state.allCourses.find((c) => c.course_id !== course.course_id
+    && c.status === 'approved'
+    && overlaps(c, course)
+    && ((c.space_id !== null && c.space_id === course.space_id)
+      || (c.teacher_id !== null && c.teacher_id === course.teacher_id)));
+}
+
+
+
+// ---------- 開課審核（管理員） ----------
+
+// 待審核清單：所有審核中的課（不受查詢條件影響）
+function renderReviewList() {
+  if (state.user.role !== 'admin') return;
+  const pending = state.allCourses.filter((c) => c.status === 'pending');
+  $('reviewCount').textContent = `${pending.length} 件待審核`;
+  $('reviewEmpty').hidden = pending.length > 0;
+  $('reviewRows').innerHTML = pending.map((c) => {
+    const clash = findApprovedClash(c);
+    const reason = clash && (clash.space_id !== null && clash.space_id === c.space_id ? '同教室' : '同老師');
+    return `
+      <tr>
+        <td>${scheduleLabel(c)}</td>
+        <td>${codeText(c)}</td>
+        <td>${esc(c.course_name)}${c.notes ? `<br><small class="muted">${esc(c.notes)}</small>` : ''}</td>
+        <td>${esc(c.category)}</td>
+        <td>${c.credits}</td>
+        <td>${teacherText(c)}</td>
+        <td>${roomText(c)}</td>
+        <td>${clash
+          ? `<span class="clash-text">⚠ 和「${esc(clash.course_name)}」衝堂（${reason}）</span>`
+          : '<span class="ok-text">✓ 沒有衝堂</span>'}</td>
+        <td class="row-actions">
+          <button type="button" data-approve="${c.course_id}">核准</button>
+          <button type="button" class="danger" data-reject="${c.course_id}">退回</button>
+          <button type="button" class="secondary" data-edit="${c.course_id}">編輯</button>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+async function approveCourse(course) {
+  try {
+    await api(`/api/courses/${course.course_id}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ decision: 'approved' }),
+    });
+    await refreshAll();
+    showMessage(`已核准「${course.course_name}」，學生現在可以選這門課`);
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+function openRejectDialog(course) {
+  state.rejecting = course;
+  $('rejectCourse').textContent =
+    `${course.course_name}（${course.teacher_name ?? '尚未指派老師'}・${scheduleLabel(course)}）`;
+  $('rejectComment').value = '';
+  $('rejectError').hidden = true;
+  $('rejectDialog').showModal();
+  $('rejectComment').focus();
+}
+
+async function rejectCourse(event) {
+  event.preventDefault();
+  const course = state.rejecting;
+  const comment = $('rejectComment').value.trim();
+  if (!comment) {
+    $('rejectError').textContent = '請寫退回原因，老師才知道要怎麼修改';
+    $('rejectError').hidden = false;
+    return;
+  }
+  try {
+    await api(`/api/courses/${course.course_id}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ decision: 'rejected', comment }),
+    });
+    $('rejectDialog').close();
+    state.rejecting = null;
+    await refreshAll();
+    showMessage(`已退回「${course.course_name}」`);
+  } catch (error) {
+    $('rejectError').textContent = error.message;
+    $('rejectError').hidden = false;
+  }
 }
 
 // 學生課表的衝堂：只要時間重疊就算（學生不能同時上兩門課）
@@ -674,6 +771,20 @@ $('qKeyword').addEventListener('input', renderAll);
   $(id).addEventListener('change', renderAll);
 });
 $('clearSearch').addEventListener('click', clearSearch);
+
+// 開課審核：核准、退回（要寫原因）、編輯（先調整時段再核准）
+$('reviewRows').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const id = Number(button.dataset.approve || button.dataset.reject || button.dataset.edit);
+  const course = state.allCourses.find((c) => c.course_id === id);
+  if (!course) return;
+  if (button.dataset.approve) approveCourse(course);
+  else if (button.dataset.reject) openRejectDialog(course);
+  else startEdit(course);
+});
+$('rejectForm').addEventListener('submit', rejectCourse);
+$('rejectCancel').addEventListener('click', () => $('rejectDialog').close());
 
 // 找課清單：滑鼠移到哪門課就預覽哪門課，按「＋」加入
 $('pickerList').addEventListener('mouseover', (event) => {

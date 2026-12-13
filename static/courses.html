@@ -16,6 +16,27 @@
     <p id="message" class="message" role="status" hidden></p>
 
     <div id="workspace" hidden>
+      <!-- 開課審核（只有管理員）：老師送出的開課申請，核准後才會開課 -->
+      <section id="reviewCard" class="card" hidden>
+        <div class="card-head">
+          <h2>開課審核</h2>
+          <span id="reviewCount" class="muted"></span>
+        </div>
+        <p class="muted card-hint">核准後課程才會出現在學生的找課清單、占用教室；核准前會檢查有沒有和已開課的課衝堂。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>上課時間</th><th>課號</th><th>課程名稱</th><th>類別</th><th>學分</th>
+                <th>申請老師</th><th>教室</th><th>衝堂檢查</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="reviewRows"></tbody>
+          </table>
+        </div>
+        <p id="reviewEmpty" class="empty muted" hidden>目前沒有待審核的開課申請</p>
+      </section>
+
       <!-- 查詢列（所有身分）：老師、管理員篩選週課表和清單；學生篩選「找課」的結果 -->
       <section class="card">
         <div class="card-head">
@@ -126,6 +147,22 @@
       </section>
     </div>
   </main>
+
+  <!-- 退回開課申請：要寫原因 -->
+  <dialog id="rejectDialog" class="review-dialog" aria-labelledby="rejectTitle">
+    <form id="rejectForm" method="dialog">
+      <h2 id="rejectTitle">退回開課申請</h2>
+      <p id="rejectCourse" class="muted"></p>
+      <label>退回原因（老師會看到）
+        <textarea id="rejectComment" rows="4" maxlength="500" placeholder="例如：這個時段教室已經保留給演講，請改排其他時段"></textarea>
+      </label>
+      <p id="rejectError" class="message error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" id="rejectCancel">取消</button>
+        <button type="submit" class="danger" id="rejectConfirm">確定退回</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="/static/courses.js"></script>
 </body>

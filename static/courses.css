@@ -75,7 +75,8 @@ th { background: #fcfbfb; color: var(--muted); font-size: 13px; font-weight: 600
 td:nth-child(1) { white-space: nowrap; } /* 上課時間不換行 */
 /* 課號、類別、開課系所、授課老師不換行 */
 #courseRows td:nth-child(2), #courseRows td:nth-child(4),
-#courseRows td:nth-child(5), #courseRows td:nth-child(7) { white-space: nowrap; }
+#courseRows td:nth-child(5), #courseRows td:nth-child(7),
+#reviewRows td:nth-child(2), #reviewRows td:nth-child(4), #reviewRows td:nth-child(6) { white-space: nowrap; }
 tr.editing td { background: #f2fbfb; }
 .row-actions { white-space: nowrap; }
 .row-actions button { padding: 5px 12px; font-size: 13px; }
@@ -184,3 +185,32 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 
 /* ---------- 領域類別 ---------- */
 .category-tag { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: #e8f6f6; color: var(--teal-dark); font-size: 11px; font-weight: 600; vertical-align: 1px; }
+
+/* ---------- 開課審核（管理員） ---------- */
+.card-hint { margin: -6px 0 12px; font-size: 13px; }
+.clash-text { color: #a8323d; font-size: 13px; }
+.ok-text { color: #1f7a4d; font-size: 13px; }
+
+/* 退回原因視窗 */
+.review-dialog {
+  width: min(520px, calc(100% - 32px));
+  padding: 24px 26px;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 18px 50px rgba(39, 50, 71, .25);
+  color: var(--ink);
+}
+.review-dialog::backdrop { background: rgba(39, 50, 71, .45); }
+.review-dialog h2 { margin: 0 0 6px; color: var(--teal-dark); font-size: 20px; }
+.review-dialog p { margin: 0 0 14px; }
+.review-dialog label { display: flex; flex-direction: column; gap: 6px; color: #6b7280; font-size: 13px; }
+.review-dialog textarea {
+  padding: 8px 10px;
+  border: 1px solid #d8d1d3;
+  border-radius: 5px;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+.review-dialog .message { margin: 12px 0 0; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
