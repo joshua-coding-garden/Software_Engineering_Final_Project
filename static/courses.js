@@ -131,6 +131,7 @@ function toIsoDate(date) {
 async function loadCurrentUser() {
   state.user = await api('/api/me'); // 沒登入時 api() 會轉到登入頁
   $('userName').textContent = `${state.user.name}（${ROLE_NAMES[state.user.role]}）`;
+  $('manageEntry').hidden = state.user.role !== 'admin'; // 空間管理只有管理員看得到
 }
 
 
