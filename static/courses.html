@@ -50,6 +50,7 @@
           <label>星期<select id="qWeekday"></select></label>
           <label>老師<select id="filterTeacher"><option value="">全部老師</option></select></label>
           <label>教室<select id="filterSpace"><option value="">全部教室</option></select></label>
+          <label id="statusFilter">審核狀態<select id="qStatus"></select></label>
           <button type="button" class="secondary" id="clearSearch">清除條件</button>
         </div>
       </section>
@@ -69,7 +70,7 @@
             <h2 id="calendarTitle">週課表</h2>
             <span id="calendarNote" class="muted"></span>
           </div>
-          <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。</p>
+          <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。虛線框的是審核中的課；退回的課不會出現在週課表。</p>
           <div class="calendar-wrap">
             <table class="calendar">
               <thead id="calendarHead"></thead>
@@ -105,6 +106,8 @@
       <!-- 新增／編輯課程表單（學生看不到） -->
       <section id="editorCard" class="card">
         <h2 id="formTitle">新增課程</h2>
+        <p id="teacherReviewNote" class="muted card-hint" hidden>送出後由系辦審核，核准後才會開放學生選課、占用教室。已開課的課程修改時間、教室等內容也要重新審核（只改備註不用）。</p>
+        <p id="formReviewComment" class="review-box" hidden></p>
         <form id="courseForm">
           <label class="wide">課程名稱<input id="courseName" required maxlength="120" placeholder="例如：軟體工程"></label>
           <label>課號<input id="courseCode" maxlength="20" placeholder="例如：IM3011（選填）" autocomplete="off"></label>
@@ -137,7 +140,7 @@
             <thead>
               <tr>
                 <th>上課時間</th><th>課號</th><th>課程名稱</th><th>類別</th><th>開課系所</th><th>學分</th>
-                <th>授課老師</th><th>教室</th><th>備註</th><th>操作</th>
+                <th>授課老師</th><th>教室</th><th>狀態</th><th>備註</th><th>操作</th>
               </tr>
             </thead>
             <tbody id="courseRows"></tbody>

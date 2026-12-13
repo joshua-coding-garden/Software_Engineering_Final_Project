@@ -214,3 +214,18 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 }
 .review-dialog .message { margin: 12px 0 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+
+/* ---------- 審核狀態 ---------- */
+.status-tag { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.status-tag.approved { background: #e3f5ec; color: #1f7a4d; }
+.status-tag.pending { background: #fff4d6; color: #8a5a00; }
+.status-tag.rejected { background: #fdecee; color: #a8323d; }
+.status-cell { min-width: 90px; }
+.review-comment { display: block; margin-top: 4px; color: #a8323d; font-size: 12px; line-height: 1.4; }
+.review-box { margin: -4px 0 14px; padding: 10px 14px; border-radius: 6px; background: #fdecee; color: #a8323d; font-size: 14px; }
+
+/* 週課表上還沒開課的課：審核中是虛線框，退回（只會出現在學生已選的課）是灰色 */
+.chip.status-pending { border: 2px dashed #d9a400; background: #fffaf0; color: #6b4a00; }
+.chip.status-pending span { opacity: 1; }
+.chip.status-pending.conflict { border-color: var(--danger); background: #fdecee; color: #a8323d; box-shadow: none; }
+.chip.status-rejected { background: #9aa1ab; text-decoration: line-through; }
