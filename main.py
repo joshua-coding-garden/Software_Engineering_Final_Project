@@ -4,7 +4,7 @@ from typing import Optional
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -12,6 +12,7 @@ from psycopg.rows import dict_row
 from courses import router as courses_router
 from auth import require_admin, router as auth_router
 from modules.reservations.admin_app import router as reservations_admin_router
+from modules.reservations.controller import router as reservations_router
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -28,7 +29,18 @@ app.mount("/reservations/static", StaticFiles(directory=RESERVATIONS_DIR / "stat
           name="reservations_static")
 app.include_router(courses_router)
 app.include_router(auth_router)
-app.include_router(reservations_admin_router)
+app.include_router(reservations_admin_router)  # /reservations/admin/...（要放在申請者路由前面）
+app.include_router(reservations_router)        # /reservations/...
+
+
+@app.middleware("http")
+async def no_cache_reservation_pages(request: Request, call_next):
+    """借用預約的頁面含個人資料，不讓瀏覽器快取（沿用第二模組原本 dev_app.py 的設定）。"""
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/reservations") and not path.startswith("/reservations/static/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 class SpaceInput(BaseModel):
     room_code: str = Field(min_length=1, max_length=20)
