@@ -1,0 +1,259 @@
+
+
+const ROLE_NAMES = { admin: '管理員', teacher: '老師', student: '學生' };
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+const state = {
+  userId: localStorage.getItem('courseUserId') || '', // 記住上次選的身分
+  user: null,       // 目前使用者 { user_id, display_name, role }
+  courses: [],      // 清單上的課程
+  editingId: null,  // 正在編輯的課程編號；null 表示新增模式
+};
+
+const $ = (id) => document.getElementById(id);
+
+
+
+
+async function api(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (state.userId) headers['X-User-Id'] = state.userId;
+  if (options.body) headers['Content-Type'] = 'application/json';
+
+  const response = await fetch(url, { ...options, headers });
+  if (!response.ok) {
+    let message = `發生錯誤（HTTP ${response.status}）`;
+    try {
+      const data = await response.json();
+      if (typeof data.detail === 'string') message = data.detail;
+      else if (Array.isArray(data.detail)) message = '輸入資料格式不正確，請檢查每個欄位';
+    } catch {
+
+    }
+    throw new Error(message);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function showMessage(text, isError = false) {
+  const box = $('message');
+  box.textContent = text;
+  box.className = isError ? 'message error' : 'message';
+  box.hidden = !text;
+}
+
+
+function formatDate(isoDate) {
+  const day = new Date(`${isoDate}T00:00:00`).getDay();
+  return `${isoDate}（${WEEKDAYS[day]}）`;
+}
+
+
+const hhmm = (time) => time.slice(0, 5);
+
+
+
+async function loadUserOptions() {
+  const users = await api('/api/dev/users');
+  $('userSwitch').innerHTML = '<option value="">請選擇身分</option>' + users.map((u) =>
+    `<option value="${u.user_id}">${esc(u.display_name)}（${ROLE_NAMES[u.role]}）</option>`
+  ).join('');
+}
+
+
+async function loadSpaceOptions() {
+  const spaces = await api('/api/spaces');
+  $('space').innerHTML = '<option value="">（未指定）</option>' + spaces.map((s) =>
+    `<option value="${s.space_id}">${esc(s.room_code)} ${esc(s.room_name)}` +
+    `${s.capacity ? `（${s.capacity} 人）` : ''}</option>`
+  ).join('');
+}
+
+async function loadTeacherOptions() {
+  const teachers = await api('/api/teachers');
+  $('teacher').innerHTML = '<option value="">（尚未指派）</option>' + teachers.map((t) =>
+    `<option value="${t.user_id}">${esc(t.display_name)}</option>`
+  ).join('');
+}
+
+
+
+async function switchUser(userId) {
+  state.userId = userId;
+  state.user = null;
+  if (userId) localStorage.setItem('courseUserId', userId);
+  else localStorage.removeItem('courseUserId');
+  $('userSwitch').value = userId;
+  resetForm();
+
+  if (userId) {
+    try {
+      state.user = await api('/api/me');
+    } catch (error) {
+      await switchUser('');
+      showMessage(error.message, true);
+      return;
+    }
+  }
+  renderLayout();
+  if (!state.user) return;
+  if (state.user.role === 'admin') await loadTeacherOptions();
+  await loadCourses();
+}
+
+// 依身分決定要顯示哪些區塊
+function renderLayout() {
+  const user = state.user;
+  $('chooseHint').hidden = Boolean(user);
+  $('workspace').hidden = !user;
+  if (!user) return;
+
+  // 換身分時先清空清單，避免短暫看到上一個身分的課程
+  $('courseRows').innerHTML = '';
+  $('courseCount').textContent = '載入中…';
+  $('emptyHint').hidden = true;
+
+  const canEdit = user.role !== 'student';
+  $('editorCard').hidden = !canEdit;
+  $('studentHint').hidden = canEdit;
+  $('teacherField').hidden = user.role !== 'admin';
+  $('listTitle').textContent = user.role === 'teacher' ? '我的課程' : '所有課程';
+}
+
+
+
+async function loadCourses() {
+  const mine = state.user.role === 'teacher'; // 老師只看自己的課
+  state.courses = await api(`/api/courses?mine=${mine}`);
+  renderCourses();
+}
+
+function renderCourses() {
+  const canEdit = state.user.role !== 'student';
+  $('courseCount').textContent = `共 ${state.courses.length} 堂`;
+  $('emptyHint').hidden = state.courses.length > 0;
+  $('actionsHead').hidden = !canEdit;
+
+  $('courseRows').innerHTML = state.courses.map((c) => `
+    <tr class="${c.course_id === state.editingId ? 'editing' : ''}">
+      <td>${formatDate(c.course_date)}</td>
+      <td>${hhmm(c.start_time)}–${hhmm(c.end_time)}</td>
+      <td>${esc(c.course_name)}</td>
+      <td>${c.teacher_name ? esc(c.teacher_name) : '<span class="muted">尚未指派</span>'}</td>
+      <td>${c.room_code ? esc(`${c.room_code} ${c.room_name}`) : '<span class="muted">未指定</span>'}</td>
+      <td>${esc(c.notes)}</td>
+      ${canEdit ? `
+      <td class="row-actions">
+        <button type="button" data-edit="${c.course_id}">編輯</button>
+        <button type="button" class="danger" data-delete="${c.course_id}">刪除</button>
+      </td>` : ''}
+    </tr>`).join('');
+}
+
+
+
+function readForm() {
+  return {
+    course_name: $('courseName').value.trim(),
+    course_date: $('courseDate').value,
+    start_time: $('startTime').value,
+    end_time: $('endTime').value,
+    space_id: $('space').value ? Number($('space').value) : null,
+    teacher_id: $('teacher').value ? Number($('teacher').value) : null, // 老師身分時後端會忽略
+    notes: $('notes').value.trim() || null,
+  };
+}
+
+function startEdit(course) {
+  state.editingId = course.course_id;
+  $('courseName').value = course.course_name;
+  $('courseDate').value = course.course_date;
+  $('startTime').value = hhmm(course.start_time);
+  $('endTime').value = hhmm(course.end_time);
+  $('space').value = course.space_id ?? '';
+  $('teacher').value = course.teacher_id ?? '';
+  $('notes').value = course.notes ?? '';
+  $('formTitle').textContent = `編輯課程：${course.course_name}`;
+  $('submitButton').textContent = '儲存修改';
+  $('cancelButton').hidden = false;
+  renderCourses();
+  $('editorCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+function resetForm() {
+  state.editingId = null;
+  $('courseForm').reset();
+  $('formTitle').textContent = '新增課程';
+  $('submitButton').textContent = '新增課程';
+  $('cancelButton').hidden = true;
+}
+
+async function saveCourse(event) {
+  event.preventDefault();
+  const editingId = state.editingId;
+  try {
+    await api(editingId ? `/api/courses/${editingId}` : '/api/courses', {
+      method: editingId ? 'PUT' : 'POST',
+      body: JSON.stringify(readForm()),
+    });
+    resetForm();
+    await loadCourses();
+    showMessage(editingId ? '課程已更新' : '課程已新增');
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+async function deleteCourse(course) {
+  if (!confirm(`確定刪除「${course.course_name}」？`)) return;
+  try {
+    await api(`/api/courses/${course.course_id}`, { method: 'DELETE' });
+    if (state.editingId === course.course_id) resetForm();
+    await loadCourses();
+    showMessage('課程已刪除');
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+
+$('userSwitch').addEventListener('change', (event) => {
+  showMessage('');
+  switchUser(event.target.value).catch((error) => showMessage(error.message, true));
+});
+
+$('courseForm').addEventListener('submit', saveCourse);
+
+$('cancelButton').addEventListener('click', () => {
+  resetForm();
+  renderCourses();
+});
+
+
+$('courseRows').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const id = Number(button.dataset.edit || button.dataset.delete);
+  const course = state.courses.find((c) => c.course_id === id);
+  if (!course) return;
+  if (button.dataset.edit) startEdit(course);
+  else deleteCourse(course);
+});
+
+
+
+(async function init() {
+  try {
+    await Promise.all([loadUserOptions(), loadSpaceOptions()]);
+    await switchUser(state.userId);
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+})();
