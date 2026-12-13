@@ -189,6 +189,10 @@
             <div class="ncnu-account">
                 <a class="ncnu-link" href="/">空間查詢</a>
                 <a class="ncnu-link" href="/courses">課程排課</a>
+                {% if is_admin_page or user.role == '行政人員' %}
+                {# 空間管理只有管理員看得到（審核頁的使用者一定是管理員） #}
+                <a class="ncnu-link" href="/admin">空間管理</a>
+                {% endif %}
                 <div class="ncnu-user"><strong>{{ user.name }}</strong><small>{{ user.department }} · {{ user.role }}</small></div>
                 {% if is_admin_page %}
                 <a class="ncnu-switch" href="/reservations/">返回申請者網站</a>
