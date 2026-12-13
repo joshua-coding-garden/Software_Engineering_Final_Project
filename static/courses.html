@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>課程排課｜暨南大學</title>
+  <link rel="icon" href="/static/ncnu-seal.png">
+  <link rel="stylesheet" href="/static/courses.css">
+</head>
+<body>
+  <header class="topbar"><div class="top-inner">
+    <img class="header-logo" src="/static/ncnu-seal.png" alt="暨南國際大學校徽">
+    <div class="brand">國立暨南國際大學<small>管理學院課程排課系統</small></div>
+    <div class="top-actions">
+      <a href="/">空間查詢</a>
+      <label class="switcher">目前身分
+        <select id="userSwitch"><option value="">載入中…</option></select>
+      </label>
+    </div>
+  </div></header>
+
+  <main>
+    <p class="dev-note">開發中：正式登入功能完成前，先用右上角的「目前身分」切換老師、管理員或學生。</p>
+    <p id="message" class="message" role="status" hidden></p>
+
+    <section id="chooseHint" class="card empty">請先在右上角選擇身分。</section>
+
+        <div id="workspace" hidden>
+      <!-- 週曆：節次 × 星期，顯示這一週所有課程 -->
+      <section class="card">
+        <div class="card-head">
+          <h2>週曆</h2>
+          <span id="weekLabel" class="muted"></span>
+        </div>
+        <div class="calendar-toolbar">
+          <button type="button" class="secondary" id="prevWeek">← 上一週</button>
+          <button type="button" class="secondary" id="thisWeek">本週</button>
+          <button type="button" class="secondary" id="nextWeek">下一週 →</button>
+          <label>教室<select id="filterSpace"><option value="">全部教室</option></select></label>
+          <label>老師<select id="filterTeacher"><option value="">全部老師</option></select></label>
+        </div>
+        <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改日期與節次（節數不變）。</p>
+        <div class="calendar-wrap">
+          <table class="calendar">
+            <thead id="calendarHead"></thead>
+            <tbody id="calendarBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 衝堂清單（只有管理員看得到） -->
+      <section id="conflictCard" class="card" hidden>
+        <div class="card-head">
+          <h2>衝堂清單</h2>
+          <span id="conflictCount" class="muted"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>日期</th><th>原因</th><th>課程一</th><th>課程二</th></tr>
+            </thead>
+            <tbody id="conflictRows"></tbody>
+          </table>
+        </div>
+        <p id="noConflictHint" class="empty muted" hidden>目前沒有衝堂</p>
+      </section>
+
+      <!-- 新增／編輯課程表單（學生看不到） -->
+      <section id="editorCard" class="card">
+        <h2 id="formTitle">新增課程</h2>
+        <form id="courseForm">
+          <label class="wide">課程名稱<input id="courseName" required maxlength="120" placeholder="例如：軟體工程"></label>
+          <label>日期<input id="courseDate" type="date" required></label>
+          <label>希望教室<select id="space"></select></label>
+          <label>開始節次<select id="startPeriod" required></select></label>
+          <label>結束節次<select id="endPeriod" required></select></label>
+          <label id="teacherField">授課老師<select id="teacher"></select></label>
+          <label class="full">備註<input id="notes" maxlength="500" placeholder="選填"></label>
+          <div class="form-actions">
+            <button id="submitButton" type="submit">新增課程</button>
+            <button id="cancelButton" type="button" class="secondary" hidden>取消編輯</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 課程清單：老師看自己的課，管理員和學生看全部 -->
+      <section class="card">
+        <div class="card-head">
+          <h2 id="listTitle">我的課程</h2>
+          <span id="courseCount" class="muted"></span>
+        </div>
+        <p id="studentHint" class="muted" hidden>學生身分只能查看課程，不能新增或修改。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>日期</th><th>節次（時間）</th><th>課程名稱</th><th>授課老師</th>
+                <th>教室</th><th>備註</th><th id="actionsHead">操作</th>
+              </tr>
+            </thead>
+            <tbody id="courseRows"></tbody>
+          </table>
+        </div>
+        <p id="emptyHint" class="empty muted" hidden>目前沒有課程</p>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/courses.js"></script>
+</body>
+</html>
