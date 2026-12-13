@@ -464,6 +464,7 @@ def get_weekly_reservations(space_id, week_start, week_end):
 
 def get_space_courses(space_id=None):
     """使用教室的課程（課程排課模組的 courses 表），每週固定時段；時間另訂的課不列入。
+    只算已開課（status = 'approved'）的課；審核中、退回的課不占用教室。
 
     space_id 是 None 時，列出所有教室的課程（全部教室總表用）。
     """
@@ -484,6 +485,7 @@ def get_space_courses(space_id=None):
                     WHERE c.space_id IS NOT NULL
                       AND (%(space_id)s::bigint IS NULL OR c.space_id = %(space_id)s)
                       AND c.weekday IS NOT NULL
+                      AND c.status = 'approved'
                     ORDER BY c.weekday, c.start_time
                 """, {"space_id": space_id})
 
@@ -495,7 +497,9 @@ def get_space_courses(space_id=None):
 
 
 def get_course_conflict(space_id, reserve_date, start_time, end_time):
-    """借用時段和這間教室每週固定的課程重疊時，回傳那門課；沒有重疊回傳 None。"""
+    """借用時段和這間教室每週固定的課程重疊時，回傳那門課；沒有重疊回傳 None。
+    只算已開課（status = 'approved'）的課。
+    """
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
@@ -503,6 +507,7 @@ def get_course_conflict(space_id, reserve_date, start_time, end_time):
                     SELECT course_name, start_time, end_time
                     FROM public.courses
                     WHERE space_id = %s
+                      AND status = 'approved'
                       AND weekday = %s
                       AND start_time < %s
                       AND %s < end_time
