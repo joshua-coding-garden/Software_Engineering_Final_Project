@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture
 def login():
-    """用 schema_users.sql 的示範帳號實際登入，回傳登入者資料。"""
+    """用示範資料（seeds/demo.sql）的帳號實際登入，回傳登入者資料。"""
 
     def do_login(client, username, password):
         response = client.post(

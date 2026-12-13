@@ -10,14 +10,14 @@ from modules.reservations import model, admin_app
 from modules.reservations.db import get_connection
 
 # 實際連到資料庫的整合測試：設定 RESERVATION_INTEGRATION_TESTS=1 才會執行。
-# 需要先執行 schema_users.sql（示範帳號）與第二模組的 sql/schema.sql、sql/seed.sql。
+# 需要先執行 alembic upgrade head 與 python scripts/seed_demo.py（專案根目錄）。
 # 測試新增的借用資料最後會全部 rollback。
 pytestmark = pytest.mark.skipif(
     os.getenv("RESERVATION_INTEGRATION_TESTS") != "1",
     reason="Local database integration tests"
 )
 
-# schema_users.sql 的示範帳號
+# seeds/demo.sql 的示範帳號
 STUDENT = ("student1", "student123")
 TEACHER = ("wang", "teacher123")
 ADMIN = ("admin", "admin123")

@@ -16,25 +16,43 @@
 - `static/admin.html`：管理員空間資料維護頁（新增、修改、刪除）。
 - `static/maps/`：B1、1F 至 5F 六張平面圖。
 - `static/ncnu-seal.png`：頁首右上角使用的暨南校徽。
-- `schema.sql`：空間資料表與示範資料。
-- `.env.example`：資料庫連線範例。實際密碼請留在本機 `.env`，不要提交到 GitHub。
+- `alembic.ini`、`migrations/`：資料庫遷移（Alembic），三個模組的資料表都在這裡。
+- `seeds/demo.sql`、`scripts/seed_demo.py`：全組共用的示範資料與匯入程式。
+- `.env.example`：資料庫連線範例。
 
 ## 啟動方式
 
-1. 在 PostgreSQL 建立資料庫，使用 pgAdmin 的 Query Tool 執行 `schema.sql`。
-2. 複製 `.env.example` 為 `.env`，填入 PostgreSQL 連線字串。
-   同時設定 `ADMIN_USERNAME` 與 `ADMIN_PASSWORD` 作為管理員登入帳密。
-3. 在此資料夾開啟終端機，安裝並啟動：
+1. 在 pgAdmin 建立空白資料庫 `management_spaces`，`.env` 的 `DATABASE_URL` 指向它。
+2. 在此資料夾開啟終端機，安裝套件、建立資料表、匯入示範資料：
 
    ```powershell
    pip install -r requirements.txt
+   alembic upgrade head
+   python scripts/seed_demo.py
+   ```
+
+3. 啟動並開啟 `http://127.0.0.1:8001`：
+
+   ```powershell
    uvicorn main:app --reload --port 8001
    ```
 
-4. 開啟 `http://127.0.0.1:8001`。
-   管理員可由頁首「管理員」或 `http://127.0.0.1:8001/admin` 登入維護空間資料。
+空間類型與查詢頁選項一致。圖釘位置依樓層平面圖上的房號標記設定，作為導覽示意。正式使用前請確認空間名稱、類型、容量與借用狀態。
 
-空間類型與查詢頁選項一致。`schema.sql` 可重複執行以建立或更新表格、轉換舊類別並整理示範資料。圖釘位置依樓層平面圖上的房號標記設定，作為導覽示意。正式使用前請確認空間名稱、類型、容量與借用狀態。
+## 資料庫遷移（Alembic）
+
+資料表的每一次變更是 `migrations/versions/` 裡的一個檔案，依編號套用；資料庫裡的 `alembic_version` 表記錄目前套用到哪一版，`alembic upgrade head` 只會執行還沒套用的檔案。
+
+| 指令 | 用途 |
+| --- | --- |
+| `alembic upgrade head` | 套用所有還沒套用的遷移 |
+| `alembic current` | 查看資料庫目前在哪一版 |
+| `alembic history` | 列出所有遷移 |
+| `alembic downgrade -1` | 退回上一版 |
+
+要改資料表時，不修改已經 commit 的遷移檔，而是新增下一個編號：`alembic revision -m "說明" --rev-id 0005`，再把 SQL 寫進新檔案的 `UPGRADE` 和 `DOWNGRADE`。
+
+示範資料放在 `seeds/demo.sql`，和資料表結構分開；可以重複執行，已經有的資料不會重複新增。
 
 ## 課程排課模組
 
@@ -54,15 +72,15 @@
 
 ### 檔案
 
-- `schema_courses.sql`：`users`（帳號，含角色 admin／teacher／student）與 `courses`（課程排程）資料表，以及示範資料。可重複執行。
+- `migrations/versions/`：`courses`（課程排程）與 `course_enrollments`（學生選課）資料表。
 - `courses.py`：課程排課 API（FastAPI `APIRouter`，由 `main.py` 載入）。
 - `static/courses.html`、`static/courses.css`、`static/courses.js`：課程排課頁前端。
 
 ### 啟動方式
 
-1. 先依上方步驟執行 `schema.sql`，再用 pgAdmin 的 Query Tool 執行 `schema_courses.sql`（`courses` 表參照 `spaces`，所以順序不能顛倒）。
-2. 照上方方式啟動伺服器後，開啟 `http://127.0.0.1:8001/courses`，或點首頁頁首的「課程排課」。
-3. 示範資料有 4 個帳號（1 位管理員、2 位老師、1 位學生）與 8 堂課，課程放在第一次執行 `schema_courses.sql` 的那一週，其中刻意安排 2 組衝堂。若要重新產生示範課程，可先執行 `TRUNCATE courses RESTART IDENTITY;` 再執行一次 `schema_courses.sql`。
+1. 依上方「啟動方式」建立資料表、匯入示範資料並啟動伺服器。
+2. 開啟 `http://127.0.0.1:8001/courses`，或點頁首的「課程排課」。
+3. 示範資料有 4 個帳號（1 位管理員、2 位老師、1 位學生）與 19 門課，其中刻意安排 2 組衝堂。
 
 > 目前尚未接上正式登入：頁首的「切換身分」選單會在每個請求加上 `X-User-Id` header，供開發與測試使用。之後改成正式登入時，只需要替換 `courses.py` 的 `get_current_user()`，並移除 `/api/dev/users`。
 

@@ -72,7 +72,7 @@ Python 3.13、FastAPI、APIRouter、Jinja2、HTML/CSS/JavaScript、PostgreSQL、
 | check_db.py | 資料庫檢查 |
 | templates/ | 申請者、管理員、登入及週表模板 |
 | static/ | CSS、JavaScript、校徽及 ncnu-theme.css |
-| sql/ | 建表、種子資料、升級檔 |
+| （專案根目錄）migrations/ | 資料表改由全組共用的 Alembic 遷移管理 |
 | test_reservations.py / test_admin.py / test_unified.py | 原有功能測試 |
 | test_stage2.py | 第二階段本機整合測試 |
 | conftest.py / test_admin_auth.py / test_user_auth.py | 測試登入配置及權限測試 |
@@ -110,30 +110,9 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 python -m pip install -r modules/reservations/requirements.txt
 ```
 
-### 新資料庫
+### 建立資料庫
 
-建立空白 PostgreSQL 資料庫：
-
-```sql
-CREATE DATABASE campus_reservation_integration WITH TEMPLATE template0;
-```
-
-切換至新資料庫後，依序執行：
-
-1. 第一模組相容版本的 `schema.sql`（先建置 spaces；前次整合驗證使用 5f2f4a3）。
-2. `modules/reservations/sql/schema.sql`。
-3. `modules/reservations/sql/seed.sql`。
-
-最新版 schema 已含審核欄位、時段衝突限制及借出歸還欄位，不必再執行升級檔。需有安裝 `btree_gist` 的資料庫權限。
-
-### 既有資料庫升級
-
-先備份並確認目前資料庫版本，禁止重複執行已套用的升級。
-
-- 已完成第一階段（Version 1.2）且尚未安裝衝突限制者：依序執行 `003_space_time_conflict.sql`、`004_borrow_return.sql`。
-- 已安裝 003 者：僅執行 004。
-- 若存在重疊預約或舊版實際儲存的「已借用」狀態，須先人工確認及處理；不可直接假定歷史紀錄已借出或已歸還。
-- `002_admin_review.sql` 僅供相應舊版審核結構升級；舊 `reservation_dev` 的 rooms 資料需另行規劃遷移，不可直接套用上述流程。
+借用模組的資料表（items、reservations、reservation_items，含時段衝突限制及借出歸還欄位）已併入專案根目錄的 Alembic 遷移，借用物品併入 `seeds/demo.sql`。請依專案根目錄 README 的「啟動方式」執行 `alembic upgrade head` 與 `python scripts/seed_demo.py`。需有安裝 `btree_gist` 的資料庫權限。
 
 ### 設定連線及測試帳號
 

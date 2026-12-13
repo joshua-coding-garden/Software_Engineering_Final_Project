@@ -490,7 +490,7 @@ def get_space_courses(space_id=None):
                 return cur.fetchall()
 
     except psycopg.errors.UndefinedTable:
-        # 資料庫還沒執行 schema_courses.sql：週表只顯示借用紀錄
+        # 資料庫還沒有 courses 表（還沒執行 alembic upgrade head）：週表只顯示借用紀錄
         return []
 
 
