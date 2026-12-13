@@ -77,6 +77,11 @@ def admin_page():
 def courses_page():
     return FileResponse(STATIC_DIR / "courses.html")
 
+
+@app.get("/login")
+def login_page():
+    return FileResponse(STATIC_DIR / "login.html")
+
 @app.get("/api/spaces")
 def list_spaces(
     q: Optional[str] = Query(default=None, description="空間編號或名稱"),

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登入｜暨南大學管理學院</title>
+  <link rel="icon" href="/static/ncnu-seal.png">
+  <link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+  <header class="topbar"><div class="top-inner">
+    <img class="header-logo" src="/static/ncnu-seal.png" alt="暨南國際大學校徽">
+    <div class="brand">國立暨南國際大學<small>管理學院空間與課程管理系統</small></div>
+    <div class="top-actions"><a href="/">空間查詢</a></div>
+  </div></header>
+
+  <main>
+    <form id="loginForm" class="login-card">
+      <h1>登入</h1>
+      <p class="muted">空間查詢、借用預約、課程排課共用同一組帳號。</p>
+      <p id="message" class="message error" role="alert" hidden></p>
+      <label>帳號
+        <input id="username" autocomplete="username" maxlength="50" required autofocus>
+      </label>
+      <label>密碼
+        <input id="password" type="password" autocomplete="current-password" maxlength="100" required>
+      </label>
+      <button id="loginButton" type="submit">登入</button>
+    </form>
+  </main>
+
+  <script src="/static/login.js"></script>
+</body>
+</html>

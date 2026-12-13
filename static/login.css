@@ -1,0 +1,79 @@
+:root {
+  --navy: #3c425a;
+  --teal: #62b9bd;
+  --teal-dark: #319da5;
+  --ink: #273247;
+  --muted: #78808c;
+  --line: #e5e1e2;
+  --bg: #fbf9fa;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  line-height: 1.55;
+}
+button, input { font: inherit; }
+
+
+/* 頁首：和課程排課頁相同 */
+.topbar { background: var(--navy); color: #fff; }
+.top-inner {
+  width: min(1200px, calc(100% - 40px));
+  min-height: 80px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.header-logo {
+  width: 50px;
+  height: 50px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #fff;
+  object-fit: contain;
+}
+.brand { font-family: serif; font-weight: 750; font-size: 22px; letter-spacing: .04em; }
+.brand small { display: block; font-family: inherit; font-size: 12px; font-weight: 400; }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.top-actions a { color: #fff; text-decoration: none; font-size: 14px; }
+.top-actions a:hover { color: #a6e0df; }
+
+
+/* 登入表單 */
+main { width: min(1200px, calc(100% - 40px)); margin: 48px auto; }
+.login-card {
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 28px 30px;
+  display: grid;
+  gap: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.login-card h1 { margin: 0; color: var(--teal-dark); font-size: 22px; font-weight: 600; }
+.login-card label { display: grid; gap: 6px; font-size: 14px; }
+.login-card input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.login-card input:focus { outline: 2px solid var(--teal); border-color: transparent; }
+.login-card button {
+  margin-top: 6px;
+  padding: 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--teal-dark);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.login-card button:disabled { opacity: .6; cursor: wait; }
+.muted { margin: 0; color: var(--muted); font-size: 14px; }
+.message { margin: 0; padding: 10px 14px; border-radius: 6px; }
+.message.error { background: #fdecee; color: #a8323d; }
