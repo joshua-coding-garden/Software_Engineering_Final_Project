@@ -542,14 +542,20 @@ function calendarWeekdays(courses) {
   return hasWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
 }
 
+// 週課表上要標示衝堂的課（畫面和下載的圖片共用）
+//   學生：自己課表上時間重疊的課
+//   老師、管理員用「全部課程」判斷，就算對方被篩選掉，這堂課還是會標示衝堂（退回的課不算）
+function calendarConflictIds(courses) {
+  return isStudent()
+    ? findTimeClashIds(courses)
+    : findConflictIds(state.allCourses.filter((c) => !isRejected(c)));
+}
+
 // 畫出週課表：每一列是一個節次，每一欄是星期幾；課程跨幾節就出現在幾格
 function renderCalendar() {
   const student = isStudent();
   const courses = calendarCourses();
-  // 老師、管理員用「全部課程」判斷衝堂，就算對方被篩選掉，這堂課還是會標示衝堂（退回的課不算）
-  const conflictIds = student
-    ? findTimeClashIds(courses)
-    : findConflictIds(state.allCourses.filter((c) => !isRejected(c)));
+  const conflictIds = calendarConflictIds(courses);
   const canDrag = state.user.role === 'admin'; // 只有管理員可以拖曳
   const mine = enrolledIds();
   const weekdays = calendarWeekdays(student ? courses : state.allCourses);
@@ -584,6 +590,11 @@ function renderCalendar() {
   const tbaCourses = courses.filter(isTba);
   $('tbaList').innerHTML = tbaCourses.map((c) => chip(c)).join('');
   $('tbaEmpty').hidden = tbaCourses.length > 0;
+
+  // 課表上沒有課時，沒有東西可以下載
+  const empty = timetableCourses().length === 0;
+  $('downloadTimetable').disabled = empty;
+  $('downloadTimetable').title = empty ? '課表上沒有課程' : '把目前看到的課表下載成 PNG 圖檔';
 }
 
 
@@ -803,9 +814,310 @@ async function deleteCourse(course) {
 
 
 
+// ---------- 下載課表圖片 ----------
+
+// 圖片的版面（CSS 像素）；輸出時放大 scale 倍，字和線條比較清楚
+const IMAGE = {
+  scale: 2,
+  margin: 28,
+  headerHeight: 76,  // 標題和說明
+  dayHeight: 40,     // 星期那一列
+  periodWidth: 96,   // 節次那一欄
+  dayWidth: 150,     // 每天一欄
+  rowHeight: 66,     // 每節一列
+  footerHeight: 44,  // 下載時間
+  font: '"Noto Sans TC", "Microsoft JhengHei", sans-serif',
+};
+
+// 圖片裡的課：和畫面上的課表一樣，但不含學生在找課清單上預覽的課
+function timetableCourses() {
+  return isStudent() ? state.enrolled : calendarCourses();
+}
+
+// 圖片標題：學生是「某某某的課表」，老師、管理員是「週課表」
+function timetableTitle() {
+  return isStudent() ? `${state.user.name}的課表` : $('calendarTitle').textContent;
+}
+
+// 2026-12-14；withTime 時是 2026-12-14 15:30
+function dateText(date, withTime = false) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return withTime ? `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}` : day;
+}
+
+// 課程在週課表上佔的列（PERIODS 的索引）：和畫面一樣，時間碰到哪幾節就佔哪幾列；不在任何一節裡回傳 null
+function coveredRows(course) {
+  const rows = PERIODS.map((p, i) => i)
+    .filter((i) => hhmm(course.start_time) < PERIODS[i].end && PERIODS[i].start < hhmm(course.end_time));
+  return rows.length ? { first: rows[0], last: rows[rows.length - 1] } : null;
+}
+
+// 同一天的課排版：跨好幾節的課畫成一個長方塊；時間重疊的課並排
+//   lane：排在第幾條，lanes：和它重疊的那一群課總共排成幾條
+function layoutDay(courses) {
+  const items = [];
+  courses.forEach((course) => {
+    const rows = coveredRows(course);
+    if (rows) items.push({ course, ...rows });
+  });
+  items.sort((a, b) => a.first - b.first || b.last - a.last);
+
+  let group = [];
+  let groupEnd = -1;
+  const finishGroup = () => {
+    const lanes = Math.max(...group.map((item) => item.lane)) + 1;
+    group.forEach((item) => { item.lanes = lanes; });
+  };
+
+  items.forEach((item) => {
+    if (item.first > groupEnd && group.length) {
+      finishGroup();
+      group = [];
+    }
+    // 放進第一條已經空出來的位置
+    const laneEnds = [];
+    group.forEach((g) => { laneEnds[g.lane] = Math.max(laneEnds[g.lane] ?? -1, g.last); });
+    let lane = 0;
+    while (laneEnds[lane] !== undefined && laneEnds[lane] >= item.first) lane += 1;
+    item.lane = lane;
+    group.push(item);
+    groupEnd = Math.max(groupEnd, item.last);
+  });
+  if (group.length) finishGroup();
+  return items;
+}
+
+// 課程方塊的配色，和週課表的 .chip 一樣
+function chipColors(course, conflict) {
+  if (course.status === 'rejected') return { fill: '#9aa1ab', text: '#fff' };
+  if (course.status === 'pending') {
+    return conflict
+      ? { fill: '#fdecee', text: '#a8323d', dash: '#c74d56' }
+      : { fill: '#fffaf0', text: '#6b4a00', dash: '#d9a400' };
+  }
+  return { fill: conflict ? '#c74d56' : '#3c425a', text: '#fff' };
+}
+
+function roundRectPath(ctx, x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + width, y, x + width, y + height, radius);
+  ctx.arcTo(x + width, y + height, x, y + height, radius);
+  ctx.arcTo(x, y + height, x, y, radius);
+  ctx.arcTo(x, y, x + width, y, radius);
+  ctx.closePath();
+}
+
+// 依寬度把文字斷成幾行（中文沒有空格，逐字量寬度）；超過 maxLines 行時，最後一行結尾改成「…」
+function wrapText(ctx, text, maxWidth, maxLines) {
+  if (maxLines < 1) return [];
+  const lines = [];
+  let line = '';
+  for (const char of text) {
+    if (line && ctx.measureText(line + char).width > maxWidth) {
+      lines.push(line);
+      line = char;
+    } else {
+      line += char;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length <= maxLines) return lines;
+
+  const kept = lines.slice(0, maxLines);
+  let last = kept[maxLines - 1];
+  while (last && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+  kept[maxLines - 1] = `${last}…`;
+  return kept;
+}
+
+// 一個課程方塊：課程名稱（最多兩行），下面依序是老師、教室、審核狀態、衝堂，放不下的就省略
+function drawCourseBlock(ctx, course, conflict, x, y, width, height) {
+  const colors = chipColors(course, conflict);
+  const pad = 6;
+  const nameHeight = 17;
+  const detailHeight = 15;
+
+  ctx.save();
+  roundRectPath(ctx, x, y, width, height, 6);
+  ctx.fillStyle = colors.fill;
+  ctx.fill();
+  if (colors.dash) {
+    ctx.setLineDash([5, 3]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colors.dash;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.clip(); // 字超出方塊的部分不畫
+
+  const details = [course.teacher_name || '尚未指派', course.room_code || '未指定教室'];
+  if (course.status !== 'approved') details.push(`（${STATUS_LABELS[course.status]}）`);
+  if (conflict) details.push('⚠ 衝堂');
+
+  const innerWidth = width - pad * 2;
+  const innerHeight = height - pad * 2;
+  ctx.fillStyle = colors.text;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  ctx.font = `600 13px ${IMAGE.font}`;
+  const nameLines = wrapText(ctx, course.course_name, innerWidth,
+    innerHeight >= nameHeight * 2 + detailHeight ? 2 : 1);
+  let lineY = y + pad;
+  nameLines.forEach((line) => {
+    ctx.fillText(line, x + pad, lineY);
+    if (course.status === 'rejected') { // 退回的課：課名加刪除線，和畫面一樣
+      const lineWidth = ctx.measureText(line).width;
+      ctx.fillRect(x + pad, lineY + 8, lineWidth, 1);
+    }
+    lineY += nameHeight;
+  });
+
+  ctx.font = `12px ${IMAGE.font}`;
+  const room = Math.floor((y + height - pad - lineY) / detailHeight);
+  details.slice(0, Math.max(room, 0)).forEach((text) => {
+    ctx.fillText(wrapText(ctx, text, innerWidth, 1)[0] ?? '', x + pad, lineY);
+    lineY += detailHeight;
+  });
+  ctx.restore();
+}
+
+// 把目前看到的課表畫在一張 canvas 上
+function drawTimetable() {
+  const courses = timetableCourses();
+  const conflictIds = calendarConflictIds(courses);
+  const weekdays = calendarWeekdays(isStudent() ? courses : state.allCourses);
+  const S = IMAGE;
+
+  const gridLeft = S.margin;
+  const gridTop = S.margin + S.headerHeight;
+  const gridWidth = S.periodWidth + S.dayWidth * weekdays.length;
+  const gridHeight = S.dayHeight + S.rowHeight * PERIODS.length;
+  const width = S.margin * 2 + gridWidth;
+  const height = gridTop + gridHeight + S.footerHeight;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width * S.scale;
+  canvas.height = height * S.scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(S.scale, S.scale);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.textBaseline = 'top';
+
+  // 標題、說明
+  ctx.fillStyle = '#319da5';
+  ctx.font = `700 24px ${S.font}`;
+  ctx.fillText(timetableTitle(), gridLeft, S.margin);
+  ctx.fillStyle = '#78808c';
+  ctx.font = `14px ${S.font}`;
+  ctx.fillText($('calendarNote').textContent, gridLeft, S.margin + 38);
+
+  // 表頭（星期）和節次欄的底色
+  ctx.fillStyle = '#fcfbfb';
+  ctx.fillRect(gridLeft, gridTop, gridWidth, S.dayHeight);
+  ctx.fillRect(gridLeft, gridTop, S.periodWidth, gridHeight);
+
+  // 格線
+  ctx.strokeStyle = '#e5e1e2';
+  ctx.lineWidth = 1;
+  for (let col = 0; col <= weekdays.length; col += 1) {
+    const x = gridLeft + S.periodWidth + col * S.dayWidth;
+    ctx.beginPath();
+    ctx.moveTo(x, gridTop);
+    ctx.lineTo(x, gridTop + gridHeight);
+    ctx.stroke();
+  }
+  for (let row = 0; row <= PERIODS.length; row += 1) {
+    const y = gridTop + S.dayHeight + row * S.rowHeight;
+    ctx.beginPath();
+    ctx.moveTo(gridLeft, y);
+    ctx.lineTo(gridLeft + gridWidth, y);
+    ctx.stroke();
+  }
+  ctx.strokeRect(gridLeft, gridTop, gridWidth, gridHeight);
+
+  // 星期
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#78808c';
+  ctx.font = `600 13px ${S.font}`;
+  ctx.fillText('節次＼星期', gridLeft + S.periodWidth / 2, gridTop + S.dayHeight / 2);
+  weekdays.forEach((w, col) => {
+    const x = gridLeft + S.periodWidth + col * S.dayWidth + S.dayWidth / 2;
+    ctx.fillText(`星期${WEEKDAY_NAMES[w]}`, x, gridTop + S.dayHeight / 2);
+  });
+
+  // 節次：代碼和時間
+  PERIODS.forEach((p, row) => {
+    const centerY = gridTop + S.dayHeight + row * S.rowHeight + S.rowHeight / 2;
+    ctx.fillStyle = '#273247';
+    ctx.font = `600 14px ${S.font}`;
+    ctx.fillText(p.code, gridLeft + S.periodWidth / 2, centerY - 9);
+    ctx.fillStyle = '#78808c';
+    ctx.font = `11px ${S.font}`;
+    ctx.fillText(`${p.start}–${p.end}`, gridLeft + S.periodWidth / 2, centerY + 9);
+  });
+
+  // 課程方塊
+  weekdays.forEach((w, col) => {
+    const dayLeft = gridLeft + S.periodWidth + col * S.dayWidth;
+    layoutDay(courses.filter((c) => c.weekday === w)).forEach((item) => {
+      const laneWidth = (S.dayWidth - 6) / item.lanes;
+      drawCourseBlock(
+        ctx,
+        item.course,
+        conflictIds.has(item.course.course_id),
+        dayLeft + 3 + item.lane * laneWidth,
+        gridTop + S.dayHeight + item.first * S.rowHeight + 3,
+        laneWidth - (item.lanes > 1 ? 3 : 0),
+        (item.last - item.first + 1) * S.rowHeight - 6,
+      );
+    });
+  });
+
+  // 下載時間
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#78808c';
+  ctx.font = `12px ${S.font}`;
+  ctx.fillText(`下載時間：${dateText(new Date(), true)}`, gridLeft, gridTop + gridHeight + 16);
+  ctx.textAlign = 'right';
+  ctx.fillText('暨南大學 課程排課', gridLeft + gridWidth, gridTop + gridHeight + 16);
+
+  return canvas;
+}
+
+async function downloadTimetable() {
+  try {
+    await document.fonts.ready; // 等字型載入，避免畫出來的字是備用字型
+    const canvas = drawTimetable();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('課表圖片產生失敗，請再試一次');
+
+    const filename = `${timetableTitle()}_${dateText(new Date())}.png`;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showMessage(`已下載課表圖片：${filename}`);
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+
+
 // ---------- 事件 ----------
 
 $('courseForm').addEventListener('submit', saveCourse);
+$('downloadTimetable').addEventListener('click', downloadTimetable);
 $('weekday').addEventListener('change', updatePeriodFields);
 
 // 查詢列：一邊輸入一邊篩選

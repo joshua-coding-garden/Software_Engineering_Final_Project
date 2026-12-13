@@ -68,7 +68,11 @@
         <section class="card">
           <div class="card-head">
             <h2 id="calendarTitle">週課表</h2>
-            <span id="calendarNote" class="muted"></span>
+            <div class="card-tools">
+              <span id="calendarNote" class="muted"></span>
+              <!-- 把目前看到的課表畫成 PNG 圖檔下載 -->
+              <button type="button" class="secondary" id="downloadTimetable">下載課表圖片</button>
+            </div>
           </div>
           <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。虛線框的是審核中的課；退回的課不會出現在週課表。</p>
           <div class="calendar-wrap">

@@ -229,3 +229,9 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .chip.status-pending span { opacity: 1; }
 .chip.status-pending.conflict { border-color: var(--danger); background: #fdecee; color: #a8323d; box-shadow: none; }
 .chip.status-rejected { background: #9aa1ab; text-decoration: line-through; }
+
+/* ---------- 下載課表圖片 ---------- */
+.card-tools { display: flex; align-items: center; gap: 12px; }
+.card-tools button { padding: 6px 14px; font-size: 13px; white-space: nowrap; }
+#downloadTimetable:disabled { color: #a0a6ae; cursor: not-allowed; }
+#downloadTimetable:disabled:hover { background: #eef0f3; }
