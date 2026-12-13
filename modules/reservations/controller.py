@@ -91,6 +91,7 @@ ERROR_MESSAGES = {
     "submit_failed": "此草稿無法送出，請確認申請狀態。",
     "space_unavailable": "此空間目前未開放借用，請重新選擇。",
     "time_conflict": "此教室在該時段已有其他預約，請選擇其他時間。",
+    "course_conflict": "此教室在該時段有課程，請修改借用時間後再送出。",
     "db_failed": "資料庫操作失敗，請稍後再試。"
 }
 
@@ -332,6 +333,15 @@ def validate_booking_time(
         )
 
 
+def course_conflict_message(course, booking_date):
+    weekday = "一二三四五六日"[booking_date.weekday()]
+    return (
+        f"這個時段是「{course['course_name']}」的上課時間"
+        f"（每週{weekday} {course['start_time'].strftime('%H:%M')}"
+        f"–{course['end_time'].strftime('%H:%M')}），請選擇其他時間"
+    )
+
+
 def validate_applicant(data):
 
     applicant = {}
@@ -443,6 +453,20 @@ def validate_form(data):
         booking_start,
         booking_end
     )
+
+    # 課程排課和借用共用同一份教室資料：上課時間不能再借
+    course = model.get_course_conflict(
+        space_id,
+        booking_date,
+        booking_start,
+        booking_end
+    )
+
+    if course is not None:
+
+        raise ValueError(
+            course_conflict_message(course, booking_date)
+        )
 
     if count < 1 or count > 1000:
 
@@ -803,6 +827,16 @@ def submit_draft(
 
             return redirect_home("expired")
 
+        # 草稿存好之後，這個時段可能被排了課
+        if model.get_course_conflict(
+            record["space_id"],
+            record["reserve_date"],
+            record["start_time"],
+            record["end_time"]
+        ) is not None:
+
+            return redirect_home("course_conflict")
+
         submitted = model.submit_draft(
             reservation_id,
             user_id
@@ -1044,15 +1078,25 @@ def weekly_schedule(
         ]
 
     if space_id == 0:
+        courses = model.get_space_courses()
+
         for space in spaces:
             cells = []
 
+            # 每一格：那間教室那天的課程（每週固定）和借用紀錄
             for day in days:
-                cells.append([
-                    r for r in records
-                    if r["space_id"] == space["space_id"]
-                    and r["reserve_date"] == day["date"]
-                ])
+                cells.append({
+                    "courses": [
+                        c for c in courses
+                        if c["space_id"] == space["space_id"]
+                        and c["weekday"] == day["date"].isoweekday()
+                    ],
+                    "records": [
+                        r for r in records
+                        if r["space_id"] == space["space_id"]
+                        and r["reserve_date"] == day["date"]
+                    ]
+                })
 
             overview.append({
                 "space": space,

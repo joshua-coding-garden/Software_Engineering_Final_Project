@@ -462,13 +462,17 @@ def get_weekly_reservations(space_id, week_start, week_end):
 
 
 
-def get_space_courses(space_id):
-    """使用這間教室的課程（課程排課模組的 courses 表），每週固定時段；時間另訂的課不列入。"""
+def get_space_courses(space_id=None):
+    """使用教室的課程（課程排課模組的 courses 表），每週固定時段；時間另訂的課不列入。
+
+    space_id 是 None 時，列出所有教室的課程（全部教室總表用）。
+    """
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("""
                     SELECT
+                        c.space_id,
                         c.course_name,
                         c.weekday,
                         c.start_time,
@@ -477,16 +481,39 @@ def get_space_courses(space_id):
                     FROM public.courses c
                     LEFT JOIN public.users u
                         ON u.id = c.teacher_id
-                    WHERE c.space_id = %s
+                    WHERE c.space_id IS NOT NULL
+                      AND (%(space_id)s::bigint IS NULL OR c.space_id = %(space_id)s)
                       AND c.weekday IS NOT NULL
                     ORDER BY c.weekday, c.start_time
-                """, (space_id,))
+                """, {"space_id": space_id})
 
                 return cur.fetchall()
 
     except psycopg.errors.UndefinedTable:
         # 資料庫還沒執行 schema_courses.sql：週表只顯示借用紀錄
         return []
+
+
+def get_course_conflict(space_id, reserve_date, start_time, end_time):
+    """借用時段和這間教室每週固定的課程重疊時，回傳那門課；沒有重疊回傳 None。"""
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT course_name, start_time, end_time
+                    FROM public.courses
+                    WHERE space_id = %s
+                      AND weekday = %s
+                      AND start_time < %s
+                      AND %s < end_time
+                    ORDER BY start_time
+                    LIMIT 1
+                """, (space_id, reserve_date.isoweekday(), end_time, start_time))
+
+                return cur.fetchone()
+
+    except psycopg.errors.UndefinedTable:
+        return None
 
 
 def get_all_weekly_reservations(week_start, week_end):

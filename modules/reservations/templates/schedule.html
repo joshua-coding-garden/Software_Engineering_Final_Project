@@ -154,6 +154,12 @@
         font-size: 13px;
     }
 
+    .week-booking.course {
+        background: #3c425a;
+        border-left-color: #273247;
+        color: #ffffff;
+    }
+
     .week-booking.pending {
         background: #fff4dc;
         border-left-color: #c18b32;
@@ -326,7 +332,7 @@
 
     </div>
 
-    <p>本週共 {{ total }} 筆借用紀錄{% if space_id != 0 and course_count %}，另有 {{ course_count }} 門課程固定使用這間教室{% endif %}</p>
+    <p>本週共 {{ total }} 筆借用紀錄{% if course_count %}，另有 {{ course_count }} 門課程{{ '固定使用這間教室' if space_id != 0 else '每週固定上課' }}{% endif %}</p>
 
     <div class="week-scroll">
         {% if space_id == 0 %}
@@ -371,7 +377,23 @@
 
                     <td>
 
-                        {% for record in cell %}
+                        {% for course in cell.courses %}
+
+                        <div class="week-booking course" title="課程（每週固定上課）">
+
+                            <strong class="week-time">
+                                {{ course.start_time.strftime('%H:%M') }}
+                                ～
+                                {{ course.end_time.strftime('%H:%M') }}
+                            </strong>
+
+                            {{ course.course_name }}
+
+                        </div>
+
+                        {% endfor %}
+
+                        {% for record in cell.records %}
 
                         <div class="week-booking
                              {% if record.status in ['已申請', '審核中'] %}pending{% endif %}">
@@ -386,11 +408,11 @@
 
                         </div>
 
-                        {% else %}
-
-                        <div class="overview-empty">—</div>
-
                         {% endfor %}
+
+                        {% if not cell.courses and not cell.records %}
+                        <div class="overview-empty">—</div>
+                        {% endif %}
 
                     </td>
 
@@ -502,6 +524,7 @@
 
     {% if space_id == 0 %}
     <p style="margin-top:18px;">
+        深藍色：課程（每週固定上課）；
         藍色：已核准、已借出或已歸還；
         黃色：已申請或審核中。
     </p>
