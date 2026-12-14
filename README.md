@@ -24,10 +24,16 @@
 
 在一台新電腦上從頭架設：
 
-1. 安裝 **Python 3.10 以上**（安裝時勾選「Add Python to PATH」）和 **PostgreSQL**（含 pgAdmin），記住安裝時設定的 `postgres` 密碼。
+1. 安裝 **Python 3.10 以上**（安裝時勾選「Add Python to PATH」）和 **PostgreSQL**（含 pgAdmin）。安裝 PostgreSQL 時會要求設定 `postgres` 帳號的密碼：**建議直接設成和專案 `.env` 裡一樣的密碼**，第 4 步就不用改。
 2. 下載專案：在 GitHub 專案首頁按 **Code** → **Download ZIP**，解壓縮。之後要在這台電腦 commit、push 的話，改用 `git clone`。
 3. 在 pgAdmin 建一個資料庫：在 Databases 上按右鍵 → Create → Database，名稱填 `management_spaces`。
-4. 打開專案資料夾裡的 `.env`，確認 `DATABASE_URL` 裡的密碼和這台電腦的 `postgres` 密碼一樣；不一樣就改成這台的密碼。
+4. **一定要檢查資料庫密碼**：打開專案資料夾裡的 `.env`，找到這一行：
+
+   ```
+   DATABASE_URL=postgresql://postgres:密碼@localhost:5432/management_spaces
+   ```
+
+   `postgres:` 和 `@localhost` 中間那一段就是密碼，必須和這台電腦安裝 PostgreSQL 時設定的密碼**一模一樣**；不一樣就把那一段改成這台的密碼，存檔。沒改的話，第 6 步會出現 `password authentication failed`。用 `git clone` 下載的電腦，改過的 `.env` 不要 commit，以免改到全組的設定。
 5. 在專案資料夾開 PowerShell，安裝套件：
 
    ```powershell
