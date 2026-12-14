@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from logging_config import setup_logging
 from accounts import router as accounts_router
+from google_login import router as google_router
 from courses import router as courses_router
 from auth import require_admin, require_admin_page, router as auth_router
 from modules.reservations.admin_app import router as reservations_admin_router
@@ -35,6 +36,7 @@ app.mount("/reservations/static", StaticFiles(directory=RESERVATIONS_DIR / "stat
           name="reservations_static")
 app.include_router(courses_router)
 app.include_router(auth_router)
+app.include_router(google_router)
 app.include_router(accounts_router)
 app.include_router(reservations_admin_router)  # /reservations/admin/...（要放在申請者路由前面）
 app.include_router(reservations_items_router)  # /reservations/admin/items：物品管理

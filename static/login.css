@@ -95,3 +95,8 @@ main { width: min(1200px, calc(100% - 40px)); margin: 48px auto; }
 .dialog-actions button { padding: 9px 18px; border: 0; border-radius: 7px; background: var(--teal-dark); color: #fff; font-weight: 600; cursor: pointer; }
 .dialog-actions button.secondary { background: #eef0f3; color: var(--ink); }
 .dialog-actions button:disabled { opacity: .6; cursor: wait; }
+
+/* Google sign-in */
+.google-separator { text-align: center; color: var(--muted); font-size: 13px; }
+.google-login-button, .login-card .google-link-button { display: block; text-align: center; text-decoration: none; padding: 10px; border: 1px solid #dadce0; border-radius: 7px; background: #fff; color: var(--ink); font-weight: 600; }
+.google-login-button:hover, .login-card .google-link-button:hover { background: #f1f5f6; }
