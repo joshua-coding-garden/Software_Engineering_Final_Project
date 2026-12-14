@@ -22,7 +22,7 @@ const STATUS_LABELS = { approved: '已開課', pending: '審核中', rejected: '
 const state = {
   user: null,       // 目前登入的使用者 { id, username, name, role, department, ... }
   allCourses: [],   // 看得到的所有課程（查詢、週課表、找課都從這裡篩選）
-                    //   學生：已開課的課；老師：已開課的課＋自己申請的課；管理員：全部
+                    //   學生：已開課的課；老師：自己教的課（含審核中、退回）；管理員：全部
   enrolled: [],     // 學生自己選的課（我的課表）
   preview: null,    // 學生滑鼠停在找課清單上的那門課，在課表上預覽
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
@@ -253,12 +253,13 @@ function renderLayout() {
   $('mainGrid').classList.toggle('with-picker', student);
   $('studentHint').hidden = !student;
   $('statusFilter').hidden = student;             // 學生只看得到已開課的課
+  $('teacherFilter').hidden = role === 'teacher'; // 老師只看得到自己的課，不用選老師
   $('teacherReviewNote').hidden = role !== 'teacher';
   $('teacherField').hidden = role !== 'admin';
   $('reviewCard').hidden = role !== 'admin';
   $('conflictCard').hidden = role !== 'admin';
   $('dragHint').hidden = role !== 'admin';
-  $('calendarTitle').textContent = student ? '我的課表' : '週課表';
+  $('calendarTitle').textContent = { admin: '週課表', teacher: '我的課表', student: '我的課表' }[role];
   $('listTitle').textContent = { admin: '所有課程', teacher: '我的課程', student: '我選的課' }[role];
 }
 
@@ -318,10 +319,10 @@ async function loadCourses() {
 }
 
 // 下方清單：學生是自己選的課；老師是自己教的課、管理員是全部課程（都套用查詢條件）
+//   老師從後端拿到的本來就只有自己的課
 function listCourses() {
   if (isStudent()) return state.enrolled;
-  return state.allCourses.filter((c) =>
-    matchesQuery(c) && (state.user.role !== 'teacher' || c.teacher_id === state.user.id));
+  return state.allCourses.filter(matchesQuery);
 }
 
 function renderCourses() {
@@ -544,7 +545,9 @@ function calendarWeekdays(courses) {
 
 // 週課表上要標示衝堂的課（畫面和下載的圖片共用）
 //   學生：自己課表上時間重疊的課
-//   老師、管理員用「全部課程」判斷，就算對方被篩選掉，這堂課還是會標示衝堂（退回的課不算）
+//   老師：只比對自己的課（老師看不到別的老師的課，所以不會標出和別人衝堂）
+//   管理員用「全部課程」判斷，就算對方被篩選掉，這堂課還是會標示衝堂
+//   退回的課都不算
 function calendarConflictIds(courses) {
   return isStudent()
     ? findTimeClashIds(courses)
@@ -861,11 +864,11 @@ function timetableFilters() {
   return filters;
 }
 
-// 圖片標題：學生是「某某某的課表」；老師、管理員是「週課表」，有查詢條件時接在後面，
-// 例如「週課表（老師：王大明老師）」，看圖的人才知道這張圖只有部分課程
+// 圖片標題：學生是「某某某的課表」；老師是「某某老師的課表」、管理員是「週課表」，
+// 有查詢條件時接在後面，例如「週課表（老師：王大明老師）」，看圖的人才知道這張圖只有部分課程
 function timetableTitle() {
   if (isStudent()) return `${state.user.name}的課表`;
-  const title = $('calendarTitle').textContent;
+  const title = state.user.role === 'teacher' ? `${state.user.name}的課表` : $('calendarTitle').textContent;
   const filters = timetableFilters();
   return filters.length ? `${title}（${filters.join('、')}）` : title;
 }

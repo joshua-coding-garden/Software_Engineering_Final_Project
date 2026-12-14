@@ -193,7 +193,7 @@ def list_teachers(_: dict = Depends(get_current_user)):
 @router.get("/courses")
 def list_courses(mine: bool = False, user: dict = Depends(get_current_user)):
     """列出課程。
-    學生只看得到已開課的課；老師看得到已開課的課，加上自己申請的課（審核中、退回）；
+    學生只看得到已開課的課；老師只看得到自己教的課（已開課、審核中、退回），看不到別的老師的課；
     管理員看得到全部。mine=true：只列出自己教的課。
     """
     conditions = []
@@ -201,7 +201,7 @@ def list_courses(mine: bool = False, user: dict = Depends(get_current_user)):
     if user["role"] == "student":
         conditions.append("c.status = 'approved'")
     elif user["role"] == "teacher":
-        conditions.append("(c.status = 'approved' OR c.teacher_id = %s)")
+        conditions.append("c.teacher_id = %s")
         params.append(user["id"])
     if mine:
         conditions.append("c.teacher_id = %s")
