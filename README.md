@@ -140,3 +140,29 @@
 | GET | `/api/enrollments` | 我選的課（限學生） |
 | POST | `/api/enrollments` | 加選（限學生） |
 | DELETE | `/api/enrollments/{course_id}` | 退選（限學生） |
+## Google 第三方登入設定
+
+本系統支援 Google OAuth 2.0 / OpenID Connect 登入，保留原有帳密登入、帳號審核及角色權限管理。
+
+### 安裝與設定
+
+1. 安裝依賴套件：`python -m pip install -r requirements.txt`
+2. 複製 `.env.google.example` 為 `.env.google.local`。
+3. 自行填寫 Google Client ID 及 Client Secret。
+4. Google OAuth 重新導向 URI 設定為 `http://127.0.0.1:8001/auth/google/callback`。
+5. 執行資料庫遷移：`python -m alembic upgrade head`
+6. 啟動網站：`python -m uvicorn main:app --reload --port 8001`
+
+### 使用方式
+
+- 首次使用時，輸入已核准的學生或教師帳密，點選首次綁定 Google 帳號。
+- 綁定成功後，即可直接使用 Google 帳號登入。
+- 管理員維持原有帳密登入方式。
+- 一般使用者不需要自行建立 Google Cloud 專案。
+
+### 安全及費用注意事項
+
+- 不得將 `.env`、`.env.google.local` 或真實金鑰提交至 GitHub。
+- 設定範本不包含私人憑證。
+- 使用標準 Google OAuth 登入，不需要啟用 Google Cloud 計費功能。
+- 合併前請各組員先備份自己的 `.env`，因新版將不再追蹤此檔案。

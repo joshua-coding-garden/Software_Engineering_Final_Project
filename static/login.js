@@ -55,3 +55,37 @@ $('loginForm').addEventListener('submit', async (event) => {
     $('loginButton').disabled = false;
   }
 });
+
+// Google sign-in errors use fixed messages, never provider token or error contents.
+const googleErrors = {
+  state: 'Google 登入請求已失效，請重新操作。',
+  cancelled: '已取消 Google 登入。',
+  verification: 'Google 身分驗證失敗，請重新操作。',
+  blocked: '帳號未核准、已停用或不適用 Google 登入。',
+  unavailable: '此 Google 帳號尚未綁定可登入的帳號，請先使用原帳密綁定。',
+  linked: 'Google 或系統帳號已綁定，不會覆蓋原綁定。',
+  database: '資料庫暫時無法處理登入，請稍後再試。',
+};
+const googleError = new URLSearchParams(location.search).get('google_error');
+if (Object.hasOwn(googleErrors, googleError)) showError(googleErrors[googleError]);
+$('googleLinkButton').addEventListener('click', async () => {
+  if (!$('loginForm').reportValidity()) return;
+  $('googleLinkButton').disabled = true;
+  $('message').hidden = true;
+  try {
+    const response = await fetch('/auth/google/link', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('username').value.trim(), password: $('password').value }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '綁定失敗');
+    const url = new URL(result.url);
+    if (url.origin !== 'https://accounts.google.com') throw new Error('登入網址無效');
+    location.href = url.href;
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    $('password').value = '';
+    $('googleLinkButton').disabled = false;
+  }
+});
