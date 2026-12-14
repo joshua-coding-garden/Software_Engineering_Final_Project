@@ -22,20 +22,52 @@
 
 ## 啟動方式
 
-1. 在 pgAdmin 建立空白資料庫 `management_spaces`，`.env` 的 `DATABASE_URL` 指向它。
-2. 在此資料夾開啟終端機，安裝套件、建立資料表、匯入示範資料：
+在一台新電腦上從頭架設：
+
+1. 安裝 **Python 3.10 以上**（安裝時勾選「Add Python to PATH」）和 **PostgreSQL**（含 pgAdmin），記住安裝時設定的 `postgres` 密碼。
+2. 下載專案：在 GitHub 專案首頁按 **Code** → **Download ZIP**，解壓縮。之後要在這台電腦 commit、push 的話，改用 `git clone`。
+3. 在 pgAdmin 建一個資料庫：在 Databases 上按右鍵 → Create → Database，名稱填 `management_spaces`。
+4. 打開專案資料夾裡的 `.env`，確認 `DATABASE_URL` 裡的密碼和這台電腦的 `postgres` 密碼一樣；不一樣就改成這台的密碼。
+5. 在專案資料夾開 PowerShell，安裝套件：
 
    ```powershell
    pip install -r requirements.txt
+   pip install tzdata
+   ```
+
+   `tzdata` 是台灣時區資料，Windows 沒有內建，借用預約模組需要它。
+
+6. 建立資料表、匯入示範資料，看到「示範資料匯入完成」就好了：
+
+   ```powershell
    alembic upgrade head
    python scripts/seed_demo.py
    ```
 
-3. 啟動並開啟 `http://127.0.0.1:8001`：
+7. 啟動伺服器，然後打開 `http://127.0.0.1:8001`：
 
    ```powershell
    uvicorn main:app --reload --port 8001
    ```
+
+### 示範帳號
+
+三個模組（空間查詢、借用預約、課程排課）共用同一套帳號：
+
+| 帳號 | 密碼 | 身分 |
+| --- | --- | --- |
+| `admin` | `admin123` | 系辦管理員 |
+| `wang`、`lee`、`lin` | `teacher123` | 老師 |
+| `student1` | `student123` | 學生 |
+
+### 常見錯誤
+
+| 看到的錯誤 | 解決方法 |
+| --- | --- |
+| `uvicorn` 或 `alembic` 不是可辨識的命令 | 改用 `python -m uvicorn main:app --reload --port 8001`、`python -m alembic upgrade head` |
+| `password authentication failed` | `.env` 的密碼和這台電腦的 PostgreSQL 密碼不一樣（第 4 步） |
+| `database "management_spaces" does not exist` | 還沒建資料庫（第 3 步） |
+| `No time zone found with key Asia/Taipei` | 還沒安裝 `tzdata`（第 5 步） |
 
 空間類型與查詢頁選項一致。圖釘位置依樓層平面圖上的房號標記設定，作為導覽示意。正式使用前請確認空間名稱、類型、容量與借用狀態。
 
@@ -56,44 +88,47 @@
 
 ## 課程排課模組
 
-讓老師登記想上課的時段與教室，並由系上行政人員（管理員）統一檢查與調整排課。本模組只處理課程的排程與時段安排，不處理課程大綱、週次或參考書。
+讓老師申請開課的時段與教室，由系上行政人員（管理員）審核、統一檢查與調整排課；學生從已開課的課程中選課。本模組只處理課程的排程與時段安排，不處理課程大綱、週次或參考書。
 
 ### 功能
 
 | 身分 | 可以做的事 |
 | --- | --- |
-| 老師 | 登記課程（課程名稱、日期、節次、教室），新增、修改、刪除自己的課程；在清單中檢視自己的課程；在週曆檢視全部課程的排課狀況 |
-| 管理員（系辦） | 新增、修改、刪除所有老師的課程，並指派授課老師；在週曆檢視全部排課；列出所有課程與衝堂清單；在週曆上拖曳課程修改日期與節次 |
-| 學生 | 只能檢視週曆與課程清單 |
+| 老師 | 申請開課（課號、課程名稱、領域類別、開課系所、學分、星期與節次或「時間另訂」、教室），送系辦審核；修改、刪除自己的課程（已開課的課改到時間、教室等內容要重新審核，只改備註不用）；被退回時看得到原因 |
+| 管理員（系辦） | 審核開課申請（核准前檢查有沒有和已開課的課衝堂，退回要寫原因）；新增、修改、刪除所有課程並指派授課老師；衝堂清單；在週課表上拖曳課程修改星期與節次 |
+| 學生 | 找課（預設列出自己系所的已開課課程）、滑過預覽、加選與退選（衝堂或已選的課不能加）、學分合計；只看得到自己的課表 |
+| 所有人 | 查詢課程（名稱或課號、類別、系所、星期、老師、教室、審核狀態）；把目前看到的課表下載成 PNG 圖片 |
 
-- 週曆以學校節次 a～g（08:10～16:20，含中午 z 節）排列，可切換上一週、本週、下一週，並依教室或授課老師篩選。節次時間定義在 `static/courses.js` 的 `PERIODS`。
-- 衝堂規則：同一天、時間重疊，而且「同教室」或「同老師」。衝堂的課程在週曆上以紅色標示。
-- 權限檢查都在後端：老師只能修改自己建立的課程，拖曳排課與衝堂清單限管理員使用。
+- 課程是每週固定時段（星期＋節次，整學期每週相同）。週課表以學校節次 a～g（08:10～16:20，含中午 z 節）排列，有週末的課才顯示星期六、日；「時間另訂」的課列在「時間未定」。節次時間定義在 `static/courses.js` 的 `PERIODS`。
+- 衝堂規則：同一個星期、時間重疊，而且「同教室」或「同老師」；審核中的課也算，退回的課不算。衝堂的課程在週課表上以紅色標示。學生選課只看時間有沒有重疊。
+- 課程和借用預約共用教室資料：已開課的課程時段，那間教室不能再借。
+- 權限檢查都在後端：老師只能修改自己的課程；審核、拖曳排課與衝堂清單限管理員；選課限學生。
 
 ### 檔案
 
-- `migrations/versions/`：`courses`（課程排程）與 `course_enrollments`（學生選課）資料表。
+- `migrations/versions/`：`courses`（課程）與 `course_enrollments`（學生選課）資料表；`0003_course_review.py` 加上課號、領域類別與審核欄位。
 - `courses.py`：課程排課 API（FastAPI `APIRouter`，由 `main.py` 載入）。
-- `static/courses.html`、`static/courses.css`、`static/courses.js`：課程排課頁前端。
+- `static/courses.html`、`static/courses.css`、`static/courses.js`：課程排課頁前端（含課表圖片下載）。
 
-### 啟動方式
+### 使用方式
 
 1. 依上方「啟動方式」建立資料表、匯入示範資料並啟動伺服器。
-2. 開啟 `http://127.0.0.1:8001/courses`，或點頁首的「課程排課」。
-3. 示範資料有 4 個帳號（1 位管理員、2 位老師、1 位學生）與 19 門課，其中刻意安排 2 組衝堂。
-
-> 目前尚未接上正式登入：頁首的「切換身分」選單會在每個請求加上 `X-User-Id` header，供開發與測試使用。之後改成正式登入時，只需要替換 `courses.py` 的 `get_current_user()`，並移除 `/api/dev/users`。
+2. 開啟 `http://127.0.0.1:8001/courses`，或點頁首的「課程排課」。帳號見上方「示範帳號」。
+3. 示範資料有 23 門課：1 門審核中（國際行銷）、1 門被退回（區塊鏈應用）、1 門時間另訂（專題（一）），並刻意安排 2 組衝堂（星期三的資料庫系統和統計學同教室、星期四的程式設計和系統分析同老師）。
 
 ### API 一覽
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
-| GET | `/api/me` | 目前身分 |
+| GET | `/api/me` | 目前登入的帳號 |
 | GET | `/api/teachers` | 老師清單 |
-| GET | `/api/courses` | 課程清單；`mine=true` 只列自己的課，`start`／`end` 指定日期範圍 |
-| POST | `/api/courses` | 新增課程（老師、管理員） |
+| GET | `/api/courses` | 課程清單（學生只看已開課；老師看已開課和自己的課；管理員看全部） |
+| POST | `/api/courses` | 新增課程（老師送出後是審核中；管理員新增直接開課） |
 | PUT | `/api/courses/{course_id}` | 修改課程（老師只能改自己的） |
 | DELETE | `/api/courses/{course_id}` | 刪除課程（老師只能刪自己的） |
+| POST | `/api/courses/{course_id}/review` | 核准或退回開課申請（限管理員） |
+| PATCH | `/api/courses/{course_id}/schedule` | 拖曳排課，只改星期與節次（限管理員） |
 | GET | `/api/courses/conflicts` | 衝堂清單（限管理員） |
-| PATCH | `/api/courses/{course_id}/schedule` | 拖曳排課，只改日期與時間（限管理員） |
-| GET | `/api/dev/users` | 切換身分用的帳號清單（暫時，正式登入後移除） |
+| GET | `/api/enrollments` | 我選的課（限學生） |
+| POST | `/api/enrollments` | 加選（限學生） |
+| DELETE | `/api/enrollments/{course_id}` | 退選（限學生） |
