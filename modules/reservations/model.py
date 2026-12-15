@@ -686,6 +686,7 @@ def get_space_courses(space_id=None):
                     SELECT
                         c.space_id,
                         c.course_name,
+                        c.course_name_en,
                         c.weekday,
                         c.start_time,
                         c.end_time,
@@ -715,7 +716,7 @@ def get_course_conflict(space_id, reserve_date, start_time, end_time):
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("""
-                    SELECT course_name, start_time, end_time
+                    SELECT course_name, course_name_en, start_time, end_time
                     FROM public.courses
                     WHERE space_id = %s
                       AND status = 'approved'

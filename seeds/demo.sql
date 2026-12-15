@@ -137,6 +137,36 @@ WHERE c.course_name = d.course_name
   AND c.course_code IS NULL
   AND NOT EXISTS (SELECT 1 FROM courses x WHERE x.course_code = d.course_code);
 
+UPDATE courses c
+SET course_name_en = v.course_name_en, updated_at = NOW()
+FROM (VALUES
+    ('IM3011', 'Software Engineering'),
+    ('MG1001', 'Accounting'),
+    ('IM2021', 'Management Information Systems'),
+    ('IM5011', 'Seminar on Information Management (Master''s)'),
+    ('FN2011', 'Financial Management'),
+    ('MG2031', 'Organizational Behavior'),
+    ('MG2021', 'Marketing Management'),
+    ('IM2041', 'Database Systems'),
+    ('MG1011', 'Statistics'),
+    ('IM1011', 'Programming'),
+    ('IM3021', 'Systems Analysis'),
+    ('MG1021', 'Economics'),
+    ('IB5021', 'Research Methods in International Business (Master''s)'),
+    ('IM3031', 'Operations Research'),
+    ('FN3021', 'Investments'),
+    ('IB2011', 'International Business Management'),
+    ('MG7011', 'Strategic Management (Executive Program)'),
+    ('MG7021', 'Innovation and Entrepreneurship Lectures (Executive Program)'),
+    ('IM4011', 'Capstone Project (I)'),
+    ('GE1021', 'General Education: AI and Society'),
+    ('PE1011', 'Physical Education: Badminton'),
+    ('IB3031', 'International Marketing'),
+    ('IM4031', 'Blockchain Applications')
+) AS v (course_code, course_name_en)
+WHERE c.course_code = v.course_code
+  AND c.course_name_en IS NULL;
+
 INSERT INTO course_enrollments (user_id, course_id)
 SELECT u.id, c.course_id
 FROM (VALUES

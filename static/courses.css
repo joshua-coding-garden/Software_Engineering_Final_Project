@@ -118,6 +118,10 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .chip span { opacity: .85; }
 /* 方塊裡的中英雙語（bi）：外層已經淡過一次，裡面的中文不要再淡 */
 .chip span span { opacity: 1; }
+/* 方塊上的課名（中文＋英文課名）不淡化 */
+.chip strong .bi { opacity: 1; }
+/* 粗體課名下面的英文課名用一般字重 */
+strong .bi > small { font-weight: 400; }
 
 /* 時間未定：時間另訂的課排成一列方塊 */
 .tba { margin-top: 16px; }

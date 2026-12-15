@@ -122,10 +122,11 @@
       <!-- 新增／編輯課程表單（學生看不到） -->
       <section id="editorCard" class="card">
         <h2 id="formTitle"><span class="bi"><span>新增課程</span><small lang="en">Add Course</small></span></h2>
-        <p id="teacherReviewNote" class="muted card-hint" hidden>送出後由系辦審核，核准後才會開放學生選課、占用教室。已開課的課程修改時間、教室等內容也要重新審核（只改備註不用）。<span class="english">The department office reviews your request. Students can enroll and the room is reserved only after it is approved. Changing the time, room or other details of an open course also needs a new review (changing only the notes does not).</span></p>
+        <p id="teacherReviewNote" class="muted card-hint" hidden>送出後由系辦審核，核准後才會開放學生選課、占用教室。已開課的課程修改時間、教室等內容也要重新審核（只改備註或英文課名不用）。<span class="english">The department office reviews your request. Students can enroll and the room is reserved only after it is approved. Changing the time, room or other details of an open course also needs a new review (changing only the notes or the English name does not).</span></p>
         <p id="formReviewComment" class="review-box" hidden></p>
         <form id="courseForm">
           <label class="wide"><span class="bi"><span>課程名稱</span><small lang="en">Course Name</small></span><input id="courseName" required maxlength="120" placeholder="例如：軟體工程 / e.g. Software Engineering"></label>
+          <label class="wide"><span class="bi"><span>英文課名</span><small lang="en">English Course Name</small></span><input id="courseNameEn" maxlength="200" placeholder="選填，例如 Software Engineering / Optional" autocomplete="off"></label>
           <label><span class="bi"><span>課號</span><small lang="en">Course No.</small></span><input id="courseCode" maxlength="20" placeholder="例如：IM3011（選填） / e.g. IM3011 (optional)" autocomplete="off"></label>
           <label><span class="bi"><span>領域類別</span><small lang="en">Category</small></span><select id="category" required></select></label>
           <label><span class="bi"><span>開課系所</span><small lang="en">Department</small></span><input id="department" list="departmentOptions" required maxlength="60" placeholder="例如：資訊管理學系 / e.g. Information Management"></label>

@@ -184,16 +184,20 @@ function creditsText() {
 
 const enrolledIds = () => new Set(state.enrolled.map((c) => c.course_id));
 
+// 課名：中文一行、英文課名小字一行（沒填英文課名就只有中文）
+const courseNameHTML = (course) => bi(course.course_name, course.course_name_en);
+// 英文訊息裡的課名：有英文課名就用英文，沒有就用中文
+const courseNameEn = (course) => course.course_name_en || course.course_name;
+
 const statusTag = (course) =>
   `<span class="status-tag ${course.status}">${statusHTML(course.status)}</span>`;
 
-// 衝堂的說明，中英兩行，例如「⚠ 和「統計學」衝堂（同教室）」「Conflicts with "統計學" (same room)」
+// 衝堂的說明，中英兩行，例如「⚠ 和「統計學」衝堂（同教室）」「Conflicts with "Statistics" (same room)」
 //   x 是 findConflicts 的一筆：{ course: 對方的課, sameRoom, sameTeacher }
 function clashHTML(x) {
-  const name = x.course.course_name;
   const reason = conflictReason(x);
-  return bi(`⚠ 和「${name}」衝堂${reason ? `（${reason}）` : ''}`,
-    `Conflicts with "${name}"${reason ? ` (${conflictReason(x, true)})` : ''}`);
+  return bi(`⚠ 和「${x.course.course_name}」衝堂${reason ? `（${reason}）` : ''}`,
+    `Conflicts with "${courseNameEn(x.course)}"${reason ? ` (${conflictReason(x, true)})` : ''}`);
 }
 
 // 清單的「狀態」欄：
@@ -339,8 +343,9 @@ function matchesQuery(c) {
   const teacher = $('filterTeacher').value;
   const space = $('filterSpace').value;
   const status = $('qStatus').value;
-  // 關鍵字比對課程名稱和課號（不分大小寫）
+  // 關鍵字比對課程名稱、英文課名和課號（不分大小寫）
   return (!keyword || c.course_name.toLowerCase().includes(keyword)
+      || (c.course_name_en ?? '').toLowerCase().includes(keyword)
       || (c.course_code ?? '').toLowerCase().includes(keyword))
     && (!category || c.category === category)
     && (!status || c.status === status)
@@ -406,7 +411,7 @@ function renderCourses() {
     <tr class="${c.course_id === state.editingId ? 'editing' : ''}">
       <td>${scheduleHTML(c)}</td>
       <td>${codeText(c)}</td>
-      <td>${esc(c.course_name)}</td>
+      <td>${courseNameHTML(c)}</td>
       <td>${categoryHTML(c.category)}</td>
       <td>${esc(c.department)}</td>
       <td>${c.credits}</td>
@@ -437,7 +442,7 @@ function conflictCourseText(c) {
   const teacher = (en) => c.teacher_name || (en ? 'Unassigned' : '尚未指派');
   const room = (en) => c.room_code || (en ? 'No room' : '未指定教室');
   return `
-    <strong>${esc(c.course_name)}</strong>${c.status === 'pending' ? ` ${statusTag(c)}` : ''}<br>
+    <strong>${courseNameHTML(c)}</strong>${c.status === 'pending' ? ` ${statusTag(c)}` : ''}<br>
     <span class="muted">${bi(`${periodLabel(c)}・${teacher(false)}・${room(false)}`,
       `${periodLabel(c, true)} · ${teacher(true)} · ${room(true)}`)}</span>`;
 }
@@ -503,11 +508,12 @@ const conflictReason = (x, en = false) => [
   x.sameTeacher && (en ? 'same teacher' : '同老師'),
 ].filter(Boolean).join(en ? ', ' : '、');
 
-// 衝堂對象，例如「統計學（同教室）」（en：「統計學 (same room)」）；沒有原因時只有課名
+// 衝堂對象，例如「統計學（同教室）」（en：「Statistics (same room)」）；沒有原因時只有課名
 function conflictPartnerText(x, en = false) {
   const reason = conflictReason(x, en);
-  if (!reason) return x.course.course_name;
-  return en ? `${x.course.course_name} (${reason})` : `${x.course.course_name}（${reason}）`;
+  const name = en ? courseNameEn(x.course) : x.course.course_name;
+  if (!reason) return name;
+  return en ? `${name} (${reason})` : `${name}（${reason}）`;
 }
 
 // 和這門課同時段、而且同教室或同老師的「已開課」課程（規則和後端核准前的檢查一樣）
@@ -537,7 +543,7 @@ function renderReviewList() {
       <tr>
         <td>${scheduleHTML(c)}</td>
         <td>${codeText(c)}</td>
-        <td>${esc(c.course_name)}${c.notes ? `<br><small class="muted">${esc(c.notes)}</small>` : ''}</td>
+        <td>${courseNameHTML(c)}${c.notes ? `<br><small class="muted">${esc(c.notes)}</small>` : ''}</td>
         <td>${categoryHTML(c.category)}</td>
         <td>${c.credits}</td>
         <td>${teacherText(c)}</td>
@@ -562,7 +568,7 @@ async function approveCourse(course) {
     });
     await refreshAll();
     showMessage(`已核准「${course.course_name}」，學生現在可以選這門課\n`
-      + `Approved "${course.course_name}". Students can enroll in it now.`);
+      + `Approved "${courseNameEn(course)}". Students can enroll in it now.`);
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -572,7 +578,7 @@ function openRejectDialog(course) {
   state.rejecting = course;
   setBi($('rejectCourse'),
     `${course.course_name}（${course.teacher_name ?? '尚未指派老師'}・${scheduleLabel(course)}）\n`
-    + `${course.course_name} (${course.teacher_name ?? 'no teacher assigned'} · ${scheduleLabel(course, true)})`);
+    + `${courseNameEn(course)} (${course.teacher_name ?? 'no teacher assigned'} · ${scheduleLabel(course, true)})`);
   $('rejectComment').value = '';
   $('rejectError').hidden = true;
   $('rejectDialog').showModal();
@@ -596,7 +602,7 @@ async function rejectCourse(event) {
     $('rejectDialog').close();
     state.rejecting = null;
     await refreshAll();
-    showMessage(`已退回「${course.course_name}」\nRejected "${course.course_name}".`);
+    showMessage(`已退回「${course.course_name}」\nRejected "${courseNameEn(course)}".`);
   } catch (error) {
     setBi($('rejectError'), error.message);
     $('rejectError').hidden = false;
@@ -620,15 +626,15 @@ function courseChip(c, {
   const notOpen = c.status !== 'approved';
   const classes = ['chip', conflict && 'conflict', draggable && 'draggable', preview && 'preview',
     notOpen && `status-${c.status}`].filter(Boolean).join(' ');
-  // 衝堂對象：有原因時下面一行是英文；學生的課表沒有原因，只有課名，不用再寫一次
+  // 衝堂對象：下面一行是英文；學生的課表沒有原因，只有課名，沒有英文課名就只寫中文
   const partner = (x) => (conflictReason(x)
     ? bi(`・${conflictPartnerText(x)}`, conflictPartnerText(x, true))
-    : esc(`・${x.course.course_name}`));
+    : bi(`・${x.course.course_name}`, x.course.course_name_en));
   return `
     <div class="${classes}"
       ${draggable ? `draggable="true" data-course-id="${c.course_id}" data-period="${dragPeriod}"` : ''}>
       ${removable ? `<button type="button" class="chip-remove" data-drop="${c.course_id}" title="從我的課表移除 / Remove from my timetable">×</button>` : ''}
-      <strong>${esc(c.course_name)}</strong>
+      <strong>${courseNameHTML(c)}</strong>
       ${c.teacher_name ? `<span>${esc(c.teacher_name)}</span>` : bi('尚未指派', 'Unassigned')}
       ${c.room_code ? `<span>${esc(c.room_code)}</span>` : bi('未指定教室', 'No room')}
       ${notOpen ? bi(`（${STATUS_LABELS[c.status]}）`, `(${STATUS_EN[c.status]})`) : ''}
@@ -728,7 +734,7 @@ function enrollBlocker(course) {
   if (enrolledIds().has(course.course_id)) return { clash: false, html: bi('已選', 'Enrolled') };
   const clash = state.enrolled.find((c) => overlaps(c, course));
   return clash
-    ? { clash: true, html: bi(`衝堂：${clash.course_name}`, `Conflicts with ${clash.course_name}`) }
+    ? { clash: true, html: bi(`衝堂：${clash.course_name}`, `Conflicts with ${courseNameEn(clash)}`) }
     : null;
 }
 
@@ -744,7 +750,7 @@ function renderPicker() {
     return `
       <div class="pick-item" data-course-id="${c.course_id}">
         <div class="pick-info">
-          <strong>${esc(c.course_name)} <span class="category-tag">${esc(category)}</span></strong>
+          <strong>${courseNameHTML(c)} <span class="category-tag">${esc(category)}</span></strong>
           <span class="muted">${bi(`${shortSchedule(c)}・${c.credits} 學分`,
             `${shortSchedule(c, true)} · ${plural(c.credits, 'credit')}`)}</span>
           <span class="muted">${c.course_code ? `${esc(c.course_code)}・` : ''}${c.teacher_name ? esc(c.teacher_name) : '尚未指派 Unassigned'}・${esc(c.department)}</span>
@@ -771,7 +777,7 @@ async function enrollCourse(course) {
     });
     state.preview = null;
     await loadCourses();
-    showMessage(`已將「${course.course_name}」加入我的課表\nAdded "${course.course_name}" to your timetable.`);
+    showMessage(`已將「${course.course_name}」加入我的課表\nAdded "${courseNameEn(course)}" to your timetable.`);
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -781,7 +787,7 @@ async function dropCourse(course) {
   try {
     await api(`/api/enrollments/${course.course_id}`, { method: 'DELETE' });
     await loadCourses();
-    showMessage(`已將「${course.course_name}」從我的課表移除\nRemoved "${course.course_name}" from your timetable.`);
+    showMessage(`已將「${course.course_name}」從我的課表移除\nRemoved "${courseNameEn(course)}" from your timetable.`);
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -831,7 +837,7 @@ async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
     if (state.editingId === course.course_id) resetForm(); // 表單裡的舊資料已經過時
     await refreshAll();
     showMessage(`已將「${course.course_name}」移到星期${WEEKDAY_NAMES[newWeekday]} ${codesText(newFirst, newLast)} 節\n`
-      + `Moved "${course.course_name}" to ${WEEKDAY_EN[newWeekday]}, ${periodsEn(newFirst, newLast)}.`);
+      + `Moved "${courseNameEn(course)}" to ${WEEKDAY_EN[newWeekday]}, ${periodsEn(newFirst, newLast)}.`);
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -846,6 +852,7 @@ function readForm() {
   return {
     course_code: $('courseCode').value.trim() || null, // 後端會轉成大寫
     course_name: $('courseName').value.trim(),
+    course_name_en: $('courseNameEn').value.trim() || null,
     category: $('category').value,
     department: $('department').value.trim(),
     credits: Number($('credits').value),
@@ -861,6 +868,7 @@ function readForm() {
 function startEdit(course) {
   state.editingId = course.course_id;
   $('courseName').value = course.course_name;
+  $('courseNameEn').value = course.course_name_en ?? '';
   $('courseCode').value = course.course_code ?? '';
   $('category').value = course.category;
   $('department').value = course.department;
@@ -884,8 +892,8 @@ function startEdit(course) {
   $('formReviewComment').innerHTML = rejected
     ? `${bi('系辦退回原因：', 'Reason for rejection from the department office:')}<br>${esc(course.review_comment)}` : '';
   $('formReviewComment').hidden = !rejected;
-  // 標題是「編輯課程 Edit Course」，課名接在後面（課名是資料，不翻譯）
-  $('formTitle').innerHTML = `${bi('編輯課程', 'Edit Course')} <span class="form-title-name">${esc(course.course_name)}</span>`;
+  // 標題是「編輯課程 Edit Course」，課名接在後面（有英文課名時下面一行是英文）
+  $('formTitle').innerHTML = `${bi('編輯課程', 'Edit Course')} <span class="form-title-name">${courseNameHTML(course)}</span>`;
   $('submitButton').innerHTML = state.user.role === 'teacher' && course.status !== 'approved'
     ? bi('修改後重新送審', 'Save and Resubmit') : bi('儲存修改', 'Save Changes');
   $('cancelButton').hidden = false;
@@ -909,11 +917,12 @@ function resetForm() {
 // 儲存後的訊息（「中文\nEnglish」）：老師送出的課要等審核
 function savedMessage(course, edited) {
   const name = course.course_name;
+  const nameEn = courseNameEn(course);
   if (state.user.role === 'teacher' && course.status === 'pending') {
     return edited
-      ? `已修改「${name}」，重新送交系辦審核\nUpdated "${name}" and sent it to the department office for review again.`
+      ? `已修改「${name}」，重新送交系辦審核\nUpdated "${nameEn}" and sent it to the department office for review again.`
       : `已送出「${name}」的開課申請，系辦核准後才會開放選課\n`
-        + `Submitted the request for "${name}". Students can enroll after the department office approves it.`;
+        + `Submitted the request for "${nameEn}". Students can enroll after the department office approves it.`;
   }
   return edited ? '課程已更新\nCourse updated.' : '課程已新增\nCourse added.';
 }
@@ -940,7 +949,7 @@ async function saveCourse(event) {
 }
 
 async function deleteCourse(course) {
-  if (!confirm(`確定刪除「${course.course_name}」？\nDelete "${course.course_name}"?`)) return;
+  if (!confirm(`確定刪除「${course.course_name}」？\nDelete "${courseNameEn(course)}"?`)) return;
   try {
     await api(`/api/courses/${course.course_id}`, { method: 'DELETE' });
     if (state.editingId === course.course_id) resetForm();

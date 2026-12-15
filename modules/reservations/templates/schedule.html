@@ -86,6 +86,11 @@
         color: inherit;
     }
 
+    /* 粗體課名下面的英文課名用一般字重 */
+    .slot strong .bi small {
+        font-weight: 400;
+    }
+
     .slot-course {
         background: #3c425a;
         color: #ffffff;
@@ -163,6 +168,11 @@
         background: #3c425a;
         border-left-color: #273247;
         color: #ffffff;
+    }
+
+    /* 深色課程色塊裡的英文課名跟著白字，不用預設的灰色 */
+    .week-booking.course .bi small {
+        color: inherit;
     }
 
     .week-booking.pending {
@@ -403,7 +413,7 @@
                                 {{ course.end_time.strftime('%H:%M') }}
                             </strong>
 
-                            {{ course.course_name }}
+                            {{ bi(course.course_name, course.course_name_en) }}
 
                         </div>
 
@@ -484,7 +494,7 @@
 
                         {% for course in cell.courses %}
                         <div class="slot slot-course" title="課程（每週固定上課） Course (every week)">
-                            <strong>{{ course.course_name }}</strong>
+                            <strong>{{ bi(course.course_name, course.course_name_en) }}</strong>
                             <small>{{ course.teacher_name or '尚未指派老師 Unassigned' }}</small>
                         </div>
                         {% endfor %}

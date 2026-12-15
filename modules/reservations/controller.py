@@ -424,10 +424,12 @@ def course_conflict_message(course, booking_date):
         f"{course['start_time'].strftime('%H:%M')}"
         f"–{course['end_time'].strftime('%H:%M')}"
     )
+    # 英文行用英文課名；沒有英文課名（或測試資料沒有這個欄位）就用中文課名
+    course_en = course.get("course_name_en") or course["course_name"]
     return (
         f"這個時段是「{course['course_name']}」的上課時間"
         f"（每週{weekday} {hours}），請選擇其他時間\n"
-        f"This time overlaps the class “{course['course_name']}”"
+        f"This time overlaps the class “{course_en}”"
         f" (every {weekday_en} {hours}). Please choose another time."
     )
 

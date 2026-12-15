@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 # 每門課是「每週固定時段」：weekday 1 = 星期一 … 7 = 星期日；
 # 時間另訂的課 weekday、start_time、end_time 都是 None
 COURSE_SELECT = """
-    SELECT c.course_id, c.course_code, c.course_name, c.category, c.department, c.credits,
+    SELECT c.course_id, c.course_code, c.course_name, c.course_name_en,
+           c.category, c.department, c.credits,
            c.weekday, c.start_time, c.end_time,
            c.teacher_id, u.name AS teacher_name,
            c.space_id, s.room_code, s.room_name, c.notes,
@@ -33,14 +34,16 @@ COURSE_CODE = re.compile(r"[A-Z0-9-]{2,20}")
 
 # 開課審核：pending = 審核中、approved = 已開課、rejected = 退回。
 # 只有 approved 的課會占用教室、讓學生選。
-# 老師改了這些欄位就要重新審核；只改備註不用。
+# 老師改了這些欄位就要重新審核；只改備註或英文課名不用。
 REVIEW_FIELDS = ("course_code", "course_name", "category", "department", "credits",
                  "teacher_id", "weekday", "start_time", "end_time", "space_id")
+NO_REVIEW_FIELDS = ("course_name_en", "notes")
 
 
 class CourseInput(BaseModel):
     course_code: Optional[str] = Field(default=None, max_length=20)  # 選填；有填就不能和別門課重複
     course_name: str = Field(min_length=1, max_length=120)
+    course_name_en: Optional[str] = Field(default=None, max_length=200)  # 選填；空白就只顯示中文
     category: Literal["必修", "選修", "通識", "體育"] = "選修"
     department: str = Field(min_length=1, max_length=60)
     credits: int = Field(ge=0, le=12)
@@ -125,6 +128,7 @@ def prepare_course(cursor, course: CourseInput, user: dict) -> dict:
     return {
         "course_code": normalize_code(course.course_code),
         "course_name": course.course_name,
+        "course_name_en": (course.course_name_en or "").strip() or None,
         "category": course.category,
         "department": course.department,
         "credits": course.credits,
@@ -153,7 +157,7 @@ def find_approved_conflict(cursor, course: dict):
     if course["weekday"] is None:
         return None
     cursor.execute(
-        """SELECT course_name, COALESCE(space_id = %(space_id)s, FALSE) AS same_room
+        """SELECT course_name, course_name_en, COALESCE(space_id = %(space_id)s, FALSE) AS same_room
            FROM courses
            WHERE course_id <> %(course_id)s
              AND status = 'approved'
@@ -269,11 +273,12 @@ def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_a
         with db_connection() as connection, connection.cursor() as cursor:
             values = prepare_course(cursor, course, user)
             cursor.execute(
-                """INSERT INTO courses (course_code, course_name, category, department, credits,
+                """INSERT INTO courses (course_code, course_name, course_name_en, category,
+                                        department, credits,
                                         teacher_id, weekday, start_time, end_time, space_id,
                                         notes, status, reviewed_at)
-                   VALUES (%(course_code)s, %(course_name)s, %(category)s, %(department)s,
-                           %(credits)s, %(teacher_id)s, %(weekday)s, %(start_time)s,
+                   VALUES (%(course_code)s, %(course_name)s, %(course_name_en)s, %(category)s,
+                           %(department)s, %(credits)s, %(teacher_id)s, %(weekday)s, %(start_time)s,
                            %(end_time)s, %(space_id)s, %(notes)s, %(status)s,
                            CASE WHEN %(reviewed)s THEN NOW() END)
                    RETURNING course_id""",
@@ -292,14 +297,15 @@ def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_a
 @router.put("/courses/{course_id}")
 def update_course(course_id: int, course: CourseInput,
                   user: dict = Depends(require_teacher_or_admin)):
-    """修改課程。老師修改後要重新審核（已開課的課只改備註不用）；管理員修改不影響審核狀態。"""
+    """修改課程。老師修改後要重新審核（已開課的課只改備註或英文課名不用）；管理員修改不影響審核狀態。"""
     try:
         with db_connection() as connection, connection.cursor() as cursor:
             current = fetch_course(cursor, course_id, lock=True)
             check_can_edit(current, user)
             values = prepare_course(cursor, course, user)
-            changed = [field for field in (*REVIEW_FIELDS, "notes") if values[field] != current[field]]
-            needs_review = any(field != "notes" for field in changed)
+            changed = [field for field in (*REVIEW_FIELDS, *NO_REVIEW_FIELDS)
+                       if values[field] != current[field]]
+            needs_review = any(field in REVIEW_FIELDS for field in changed)
 
             resubmit = user["role"] == "teacher" and (current["status"] != "approved" or needs_review)
             if resubmit:
@@ -310,7 +316,7 @@ def update_course(course_id: int, course: CourseInput,
             cursor.execute(
                 """UPDATE courses
                    SET course_code = %(course_code)s, course_name = %(course_name)s,
-                       category = %(category)s, department = %(department)s,
+                       course_name_en = %(course_name_en)s, category = %(category)s, department = %(department)s,
                        credits = %(credits)s, teacher_id = %(teacher_id)s,
                        weekday = %(weekday)s, start_time = %(start_time)s,
                        end_time = %(end_time)s, space_id = %(space_id)s, notes = %(notes)s,
@@ -351,7 +357,7 @@ def review_course(course_id: int, review: ReviewInput, admin: dict = Depends(req
                 raise HTTPException(
                     status_code=409,
                     detail=f"和已開課的「{clash['course_name']}」衝堂（{reason}），請先調整時間或教室再核准\n"
-                           f"Conflicts with the open course \"{clash['course_name']}\" ({reason_en}). "
+                           f"Conflicts with the open course \"{clash['course_name_en'] or clash['course_name']}\" ({reason_en}). "
                            "Please change the time or room before approving.",
                 )
         cursor.execute(
@@ -446,7 +452,7 @@ def enroll_course(data: EnrollmentInput, user: dict = Depends(require_student)):
             if clash is not None:
                 raise HTTPException(status_code=409,
                                     detail=f"和已選的「{clash['course_name']}」衝堂\n"
-                                           f"Conflicts with \"{clash['course_name']}\", which you already enrolled in.")
+                                           f"Conflicts with \"{clash['course_name_en'] or clash['course_name']}\", which you already enrolled in.")
 
         cursor.execute(
             """INSERT INTO course_enrollments (user_id, course_id) VALUES (%s, %s)

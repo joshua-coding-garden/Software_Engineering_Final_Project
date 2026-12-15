@@ -1,7 +1,8 @@
+{# 中文一行、英文小字一行；英文是空的（例如資料沒有填英文名稱）就只顯示中文 #}
 {% macro bi(zh, en) %}
 <span class="bi">
     <span>{{ zh }}</span>
-    <small lang="en">{{ en }}</small>
+    {% if en %}<small lang="en">{{ en }}</small>{% endif %}
 </span>
 {% endmacro %}
 
