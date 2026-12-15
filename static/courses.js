@@ -91,9 +91,9 @@ function esc(value) {
 }
 
 // 下拉選單的選項：<option> 不能換行，中英放同一行
-//   data-zh 留下中文，給課表圖片的標題用（圖片目前只有中文）
+//   data-zh、data-en 分別留下中文和英文，給課表圖片的標題用（沒有英文時，例如老師的名字，data-en 就是中文）
 function option(value, zh, en = '') {
-  return `<option value="${esc(value)}" data-zh="${esc(zh)}">${esc(en ? `${zh} ${en}` : zh)}</option>`;
+  return `<option value="${esc(value)}" data-zh="${esc(zh)}" data-en="${esc(en || zh)}">${esc(en ? `${zh} ${en}` : zh)}</option>`;
 }
 
 // 訊息是「中文\nEnglish」：中文一行、英文小字一行（setBi 在 site-header.js）
@@ -288,13 +288,15 @@ async function loadCurrentUser() {
 
 async function loadSpaceOptions() {
   const spaces = await api('/api/spaces');
-  // 例如「427 一般教室 Classroom（40 人／40 seats）」；data-zh 只留中文
+  // 例如「427 一般教室 Classroom（40 人／40 seats）」；data-zh 只留中文、data-en 只留英文（課表圖片的標題用）
   const options = spaces.map((s) => {
     const room = `${s.room_code} ${s.room_name}`;
+    const roomEn = `${s.room_code} ${s.room_name_en || s.room_name}`;
     const roomBoth = s.room_name_en ? `${room} ${s.room_name_en}` : room;
     const zh = s.capacity ? `${room}（${s.capacity} 人）` : room;
+    const en = s.capacity ? `${roomEn} (${s.capacity} seats)` : roomEn;
     const text = s.capacity ? `${roomBoth}（${s.capacity} 人／${s.capacity} seats）` : roomBoth;
-    return `<option value="${s.space_id}" data-zh="${esc(zh)}">${esc(text)}</option>`;
+    return `<option value="${s.space_id}" data-zh="${esc(zh)}" data-en="${esc(en)}">${esc(text)}</option>`;
   }).join('');
   $('space').innerHTML = '<option value="">（未指定 Not set）</option>' + options;
   $('filterSpace').innerHTML = option('', '全部教室', 'All rooms') + options; // 查詢列
@@ -306,7 +308,7 @@ async function loadTeacherOptions() {
   $('teacher').innerHTML = '<option value="">（尚未指派 Unassigned）</option>' + options;
   // 查詢列：多一個「尚未指派」選項
   $('filterTeacher').innerHTML = option('', '全部老師', 'All teachers') + options +
-    '<option value="none" data-zh="（尚未指派）">（尚未指派 Unassigned）</option>';
+    '<option value="none" data-zh="（尚未指派）" data-en="Unassigned">（尚未指派 Unassigned）</option>';
 }
 
 
@@ -971,22 +973,26 @@ async function deleteCourse(course) {
 // ---------- 下載課表圖片 ----------
 
 // 圖片的版面（CSS 像素）；輸出時放大 scale 倍，字和線條比較清楚
+//   圖片和畫面一樣中英雙語：中文一行，下面英文小字一行；只能寫一行的地方（圖例、方塊裡的細節）中英放同一行
 const IMAGE = {
   scale: 2,
   margin: 28,
-  titleLineHeight: 32, // 標題每一行的高度；查詢條件很多時標題最多斷成兩行
-  noteHeight: 44,    // 標題下面的說明，到週課表上緣的距離
-  dayHeight: 40,     // 星期那一列
+  titleLineHeight: 32, // 中文標題每一行的高度；查詢條件很多時標題最多斷成兩行
+  titleEnLineHeight: 22, // 英文標題每一行的高度，也是最多兩行
+  noteHeight: 60,    // 標題下面的說明（中英兩行），到週課表上緣的距離
+  dayHeight: 46,     // 星期那一列（中英兩行）
   periodWidth: 96,   // 節次那一欄
   dayWidth: 150,     // 每天一欄
   rowHeight: 66,     // 每節一列
   sectionGap: 20,    // 週課表和「時間未定」「衝堂」區之間的距離
   tbaTitleHeight: 30, // 「時間未定」「衝堂」區標題的高度
-  clashLineHeight: 20, // 「衝堂」區每一行的高度
+  clashLineHeight: 19, // 「衝堂」區中文每一行的高度
+  clashEnLineHeight: 17, // 「衝堂」區英文每一行的高度
+  clashGap: 6,       // 「衝堂」區每一組之間多空一點
   tbaWidth: 160,     // 時間未定的課：方塊大小和間距（畫面上也是 160 寬）
-  tbaHeight: 78,
+  tbaHeight: 92,     // 比畫面高一點，放得下英文課名
   tbaGap: 8,
-  footerHeight: 44,  // 圖例和下載時間
+  footerHeight: 58,  // 圖例和下載時間（中英兩行）
   swatch: 14,        // 圖例的色塊大小
   font: '"Noto Sans TC", "Microsoft JhengHei", sans-serif',
 };
@@ -996,35 +1002,42 @@ function timetableCourses() {
   return isStudent() ? state.enrolled : calendarCourses();
 }
 
-// 查詢列目前的條件，例如 ['老師：王大明老師', '教室：427 一般教室（40 人）']
+// 查詢列目前的條件，中英各一份，例如
+//   [{ zh: '老師：王大明老師', en: 'Teacher: 王大明老師' }, { zh: '教室：427 一般教室（40 人）', en: 'Room: 427 Classroom (40 seats)' }]
 //   學生的課表是自己選的課，不受查詢列影響，所以學生一律回傳空陣列
-//   圖片目前只有中文：選項的字用 data-zh（畫面上的選項是中英同一行）
+//   選項的字用 data-zh、data-en（畫面上的選項是中英同一行）
 function timetableFilters() {
   if (isStudent()) return [];
   const filters = [];
   const keyword = $('qKeyword').value.trim();
-  if (keyword) filters.push(`關鍵字：「${keyword}」`);
+  if (keyword) filters.push({ zh: `關鍵字：「${keyword}」`, en: `Keyword: "${keyword}"` });
   [
-    ['qCategory', '領域類別'], ['qDepartment', '開課系所'], ['qWeekday', '星期'],
-    ['filterTeacher', '老師'], ['filterSpace', '教室'], ['qStatus', '審核狀態'],
-  ].forEach(([id, label]) => {
+    ['qCategory', '領域類別', 'Category'], ['qDepartment', '開課系所', 'Department'], ['qWeekday', '星期', 'Day'],
+    ['filterTeacher', '老師', 'Teacher'], ['filterSpace', '教室', 'Room'], ['qStatus', '審核狀態', 'Review Status'],
+  ].forEach(([id, label, labelEn]) => {
     const select = $(id);
     if (!select.value) return;
     // 「（尚未指派）」這種整個包在括號裡的選項，去掉括號，避免標題出現兩層括號
     const chosen = select.selectedOptions[0];
     const text = (chosen.dataset.zh ?? chosen.textContent).replace(/^（(.*)）$/, '$1');
-    filters.push(`${label}：${text}`);
+    filters.push({ zh: `${label}：${text}`, en: `${labelEn}: ${chosen.dataset.en ?? text}` });
   });
   return filters;
 }
 
 // 圖片標題：學生是「某某某的課表」；老師是「某某老師的課表」、管理員是「週課表」，
 // 有查詢條件時接在後面，例如「週課表（老師：王大明老師）」，看圖的人才知道這張圖只有部分課程
-function timetableTitle() {
-  if (isStudent()) return `${state.user.name}的課表`;
-  const title = state.user.role === 'teacher' ? `${state.user.name}的課表` : '週課表';
+//   en 時是英文標題，例如「Weekly Timetable (Teacher: 王大明老師)」；名字沒有英文，維持中文
+function timetableTitle(en = false) {
+  const name = state.user.name;
+  const mine = en ? `Timetable of ${name}` : `${name}的課表`;
+  if (isStudent()) return mine;
+  const title = state.user.role === 'teacher' ? mine : (en ? 'Weekly Timetable' : '週課表');
   const filters = timetableFilters();
-  return filters.length ? `${title}（${filters.join('、')}）` : title;
+  if (!filters.length) return title;
+  return en
+    ? `${title} (${filters.map((f) => f.en).join('; ')})`
+    : `${title}（${filters.map((f) => f.zh).join('、')}）`;
 }
 
 // 2026-12-14；withTime 時是 2026-12-14 15:30
@@ -1088,15 +1101,17 @@ function chipColors(course, conflict) {
 }
 
 // 圖例：只列出這張圖裡有出現的顏色（衝堂的色塊用已開課衝堂的紅色；審核中又衝堂的課是淡紅色虛線框）
+//   說明中英放同一行，例如「已開課 Open」
 function legendItems(courses, conflicts) {
   const conflict = (c) => conflicts.has(c.course_id);
   const has = (test) => courses.some(test);
   const item = (label, status, isConflict) => ({ label, ...chipColors({ status }, isConflict) });
+  const statusLabel = (status) => `${STATUS_LABELS[status]} ${STATUS_EN[status]}`;
   return [
-    has((c) => c.status === 'approved' && !conflict(c)) && item(STATUS_LABELS.approved, 'approved', false),
-    has((c) => c.status === 'pending' && !conflict(c)) && item(STATUS_LABELS.pending, 'pending', false),
-    has((c) => c.status !== 'rejected' && conflict(c)) && item('衝堂', 'approved', true),
-    has((c) => c.status === 'rejected') && item(STATUS_LABELS.rejected, 'rejected', false),
+    has((c) => c.status === 'approved' && !conflict(c)) && item(statusLabel('approved'), 'approved', false),
+    has((c) => c.status === 'pending' && !conflict(c)) && item(statusLabel('pending'), 'pending', false),
+    has((c) => c.status !== 'rejected' && conflict(c)) && item('衝堂 Conflict', 'approved', true),
+    has((c) => c.status === 'rejected') && item(statusLabel('rejected'), 'rejected', false),
   ].filter(Boolean);
 }
 
@@ -1110,47 +1125,72 @@ function roundRectPath(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
-// 依寬度把文字斷成幾行（中文沒有空格，逐字量寬度）；超過 maxLines 行時，最後一行結尾改成「…」
+// 依寬度把文字斷成幾行；超過 maxLines 行時，最後一行結尾改成「…」
+//   中文和全形標點一個字一個字排（中文沒有空格，哪裡都能斷）；英文以單字為單位，在空白處斷行，
+//   單一個英文字比整行還寬時（並排的窄方塊）才從中間切開，切開的地方加連字號，例如「Programm-」「ing」
+const WRAP_TOKENS = /\s+|[^\s⺀-鿿豈-﫿＀-￯]+|./gu;
 function wrapText(ctx, text, maxWidth, maxLines) {
   if (maxLines < 1) return [];
+  const fits = (s) => ctx.measureText(s).width <= maxWidth;
   const lines = [];
   let line = '';
-  for (const char of text) {
-    if (line && ctx.measureText(line + char).width > maxWidth) {
-      lines.push(line);
-      line = char;
-    } else {
-      line += char;
+  (text.match(WRAP_TOKENS) ?? []).forEach((token) => {
+    const space = /^\s+$/.test(token);
+    if (!line && space) return; // 行首不留空白
+    if (fits(line + token)) {
+      line += token;
+      return;
     }
-  }
-  if (line) lines.push(line);
+    if (line) lines.push(line.trimEnd());
+    line = '';
+    if (space) return; // 在空白處斷行，空白本身不畫
+    let rest = [...token];
+    while (rest.length > 1 && !fits(rest.join(''))) {
+      let cut = rest.length - 1; // 前面留幾個字：盡量多，但加上「-」還要放得下，至少留一個字
+      while (cut > 1 && !fits(`${rest.slice(0, cut).join('')}-`)) cut -= 1;
+      lines.push(`${rest.slice(0, cut).join('')}-`);
+      rest = rest.slice(cut);
+    }
+    line = rest.join('');
+  });
+  if (line.trim()) lines.push(line.trimEnd());
   if (lines.length <= maxLines) return lines;
 
+  // 最後一行是切開的半個英文字時，去掉連字號，直接接「…」
   const kept = lines.slice(0, maxLines);
-  let last = kept[maxLines - 1];
+  let last = kept[maxLines - 1].replace(/-$/, '');
   while (last && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
   kept[maxLines - 1] = `${last}…`;
   return kept;
 }
 
-// 課程方塊上的衝堂文字，最多 room 行：「⚠ 衝堂」，下面每個衝堂對象一行
-//   放不下時最後一行改成「…還有 N 門」；只放得下一行時只寫「⚠ 衝堂」（完整的清單在圖片下方的「衝堂」區）
+// 課程方塊上的衝堂文字，最多 room 行：「⚠ 衝堂 Conflict」，下面每個衝堂對象一行（中英同一行，寫不下的部分變成「…」）
+//   放不下時最後一行改成「…還有 N 門 N more」；只放得下一行時只寫「⚠ 衝堂 Conflict」
+//   （完整的中英清單在圖片下方的「衝堂」區）
 function clashLines(conflicts, room) {
   if (!conflicts.length || room < 1) return [];
-  const partners = conflicts.map((x) => `・${conflictPartnerText(x)}`);
-  if (partners.length + 1 <= room) return ['⚠ 衝堂', ...partners];
-  if (room === 1) return ['⚠ 衝堂'];
+  const head = '⚠ 衝堂 Conflict';
+  const partners = conflicts.map((x) => {
+    const zh = conflictPartnerText(x);
+    const en = conflictPartnerText(x, true);
+    return `・${zh}${en !== zh ? ` ${en}` : ''}`; // 沒有英文課名、也沒有原因時，英文和中文一樣，就不重複
+  });
+  if (partners.length + 1 <= room) return [head, ...partners];
+  if (room === 1) return [head];
   const shown = room - 2;
   const rest = partners.length - shown;
-  return ['⚠ 衝堂', ...partners.slice(0, shown), shown ? `…還有 ${rest} 門` : `・共 ${rest} 門`];
+  return [head, ...partners.slice(0, shown),
+    shown ? `…還有 ${rest} 門 ${rest} more` : `・共 ${rest} 門 ${plural(rest, 'course')}`];
 }
 
-// 一個課程方塊：課程名稱（最多兩行），下面依序是老師、教室、審核狀態、衝堂對象，放不下的就省略
+// 一個課程方塊：課程名稱（最多兩行）、英文課名小字（最多兩行），
+// 下面依序是老師、教室、審核狀態、衝堂對象，放不下的就省略
 //   conflicts：和這門課衝堂的課（findConflicts 的結果）
 function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
   const colors = chipColors(course, conflicts.length > 0);
   const pad = 6;
   const nameHeight = 17;
+  const nameEnHeight = 14;
   const detailHeight = 15;
 
   ctx.save();
@@ -1166,30 +1206,41 @@ function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
   }
   ctx.clip(); // 字超出方塊的部分不畫
 
-  const details = [course.teacher_name || '尚未指派', course.room_code || '未指定教室'];
-  if (course.status !== 'approved') details.push(`（${STATUS_LABELS[course.status]}）`);
+  // 老師的名字只有中文；其他細節中英放同一行
+  const details = [course.teacher_name || '尚未指派 Unassigned', course.room_code || '未指定教室 No room'];
+  if (course.status !== 'approved') details.push(`（${STATUS_LABELS[course.status]} ${STATUS_EN[course.status]}）`);
 
   const innerWidth = width - pad * 2;
   const innerHeight = height - pad * 2;
+  const bottom = y + height - pad;
   ctx.fillStyle = colors.text;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  ctx.font = `600 13px ${IMAGE.font}`;
-  const nameLines = wrapText(ctx, course.course_name, innerWidth,
-    innerHeight >= nameHeight * 2 + detailHeight ? 2 : 1);
   let lineY = y + pad;
-  nameLines.forEach((line) => {
+  const drawName = (lines, lineHeight, strikeY) => lines.forEach((line) => {
     ctx.fillText(line, x + pad, lineY);
     if (course.status === 'rejected') { // 退回的課：課名加刪除線，和畫面一樣
-      const lineWidth = ctx.measureText(line).width;
-      ctx.fillRect(x + pad, lineY + 8, lineWidth, 1);
+      ctx.fillRect(x + pad, lineY + strikeY, ctx.measureText(line).width, 1);
     }
-    lineY += nameHeight;
+    lineY += lineHeight;
   });
 
+  const nameEn = course.course_name_en;
+  ctx.font = `600 13px ${IMAGE.font}`;
+  drawName(wrapText(ctx, course.course_name, innerWidth,
+    innerHeight >= nameHeight * 2 + (nameEn ? nameEnHeight : 0) + detailHeight ? 2 : 1), nameHeight, 8);
+
+  // 英文課名：空間夠（還放得下兩行細節）才斷成兩行；沒有英文課名就不畫這一行
+  if (nameEn) {
+    const left = bottom - lineY;
+    ctx.font = `11px ${IMAGE.font}`;
+    drawName(wrapText(ctx, nameEn, innerWidth,
+      left >= nameEnHeight * 2 + detailHeight * 2 ? 2 : Math.min(1, Math.floor(left / nameEnHeight))), nameEnHeight, 7);
+  }
+
   ctx.font = `12px ${IMAGE.font}`;
-  const room = Math.floor((y + height - pad - lineY) / detailHeight);
+  const room = Math.floor((bottom - lineY) / detailHeight);
   const lines = [...details, ...clashLines(conflicts, room - details.length)];
   lines.slice(0, Math.max(room, 0)).forEach((text) => {
     ctx.fillText(wrapText(ctx, text, innerWidth, 1)[0] ?? '', x + pad, lineY);
@@ -1199,7 +1250,9 @@ function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
 }
 
 // 圖片下方「衝堂」區的內容：圖裡的課和它的衝堂對象組成的每一組（對方被篩選掉也列出），依星期、時間排序
-//   例如「星期三｜資料庫系統（e–g 節）↔ 統計學（e–f 節）｜同教室」
+//   每一組中英各一份，例如
+//   zh：「星期三｜資料庫系統（e–g 節）↔ 統計學（e–f 節）｜同教室」
+//   en：「Wednesday | Database Systems (periods e–g) ↔ Statistics (periods e–f) | Same room」
 function conflictPairLines(courses, conflicts) {
   const seen = new Set();
   const pairs = [];
@@ -1210,14 +1263,36 @@ function conflictPairLines(courses, conflicts) {
       if (seen.has(key)) return;
       seen.add(key);
       const [first, second] = a.start_time <= b.start_time ? [a, b] : [b, a]; // 先開始的課放前面
-      pairs.push({ first, second, reason: conflictReason(x) });
+      pairs.push({ first, second, x });
     });
   });
   pairs.sort((p, q) => p.first.weekday - q.first.weekday
     || p.first.start_time.localeCompare(q.first.start_time));
-  return pairs.map(({ first, second, reason }) => `星期${WEEKDAY_NAMES[first.weekday]}｜`
-    + `${first.course_name}（${shortPeriod(first)}）↔ ${second.course_name}（${shortPeriod(second)}）`
-    + `${reason ? `｜${reason}` : ''}`);
+  return pairs.map(({ first, second, x }) => {
+    const reason = conflictReason(x);
+    const reasonEn = conflictReason(x, true);
+    return {
+      zh: `星期${WEEKDAY_NAMES[first.weekday]}｜`
+        + `${first.course_name}（${shortPeriod(first)}）↔ ${second.course_name}（${shortPeriod(second)}）`
+        + `${reason ? `｜${reason}` : ''}`,
+      en: `${WEEKDAY_EN[first.weekday]} | `
+        + `${courseNameEn(first)} (${shortPeriod(first, true)}) ↔ ${courseNameEn(second)} (${shortPeriod(second, true)})`
+        + `${reasonEn ? ` | ${reasonEn[0].toUpperCase()}${reasonEn.slice(1)}` : ''}`,
+    };
+  });
+}
+
+// 區塊標題：中文粗體，英文小字接在同一行後面，例如「時間未定 Time TBA」
+function drawSectionTitle(ctx, zh, en, x, y) {
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#273247';
+  ctx.font = `600 15px ${IMAGE.font}`;
+  ctx.fillText(zh, x, y);
+  const enX = x + ctx.measureText(zh).width + 8;
+  ctx.fillStyle = '#78808c';
+  ctx.font = `13px ${IMAGE.font}`;
+  ctx.fillText(en, enX, y + 2);
 }
 
 // 把目前看到的課表畫在一張 canvas 上
@@ -1231,12 +1306,15 @@ function drawTimetable() {
   const gridWidth = S.periodWidth + S.dayWidth * weekdays.length;
   const gridHeight = S.dayHeight + S.rowHeight * PERIODS.length;
 
-  // 先量標題要斷成幾行（最多兩行），才知道週課表要從多高的地方開始畫
+  // 先量中英標題各要斷成幾行（各最多兩行），才知道週課表要從多高的地方開始畫
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   ctx.font = `700 24px ${S.font}`;
   const titleLines = wrapText(ctx, timetableTitle(), gridWidth, 2);
-  const gridTop = S.margin + titleLines.length * S.titleLineHeight + S.noteHeight;
+  ctx.font = `600 15px ${S.font}`;
+  const titleEnLines = wrapText(ctx, timetableTitle(true), gridWidth, 2);
+  const titleHeight = titleLines.length * S.titleLineHeight + titleEnLines.length * S.titleEnLineHeight;
+  const gridTop = S.margin + titleHeight + S.noteHeight;
 
   // 時間另訂的課排在週課表下方，一排放不下就換行；沒有這種課就不畫這一區
   const tbaCourses = courses.filter(isTba);
@@ -1246,12 +1324,25 @@ function drawTimetable() {
     ? S.sectionGap + S.tbaTitleHeight + tbaRows * (S.tbaHeight + S.tbaGap) - S.tbaGap
     : 0;
 
-  // 衝堂：每一組一行（太長就斷成兩行），方塊太小寫不下衝堂對象時看這裡；沒有衝堂就不畫這一區
+  // 衝堂：每一組中文一行、下面英文小字一行（太長就各斷成兩行），方塊太小寫不下衝堂對象時看這裡；
+  // 沒有衝堂就不畫這一區。每一行先算好離區塊標題下緣多遠（top）
   const clashPairs = conflictPairLines(courses, conflicts);
-  ctx.font = `13px ${S.font}`;
-  const clashTexts = clashPairs.flatMap((text) => wrapText(ctx, text, gridWidth, 2));
+  let clashHeight = 0;
+  const clashTexts = clashPairs.flatMap(({ zh, en }) => {
+    const lines = [];
+    const add = (text, isEn, lineHeight) => {
+      lines.push({ text, en: isEn, top: clashHeight });
+      clashHeight += lineHeight;
+    };
+    ctx.font = `13px ${S.font}`;
+    wrapText(ctx, zh, gridWidth, 2).forEach((text) => add(text, false, S.clashLineHeight));
+    ctx.font = `12px ${S.font}`;
+    wrapText(ctx, en, gridWidth, 2).forEach((text) => add(text, true, S.clashEnLineHeight));
+    clashHeight += S.clashGap;
+    return lines;
+  });
   const clashSectionHeight = clashPairs.length
-    ? S.sectionGap + S.tbaTitleHeight + clashTexts.length * S.clashLineHeight
+    ? S.sectionGap + S.tbaTitleHeight + clashHeight
     : 0;
 
   const footerTop = gridTop + gridHeight + tbaSectionHeight + clashSectionHeight;
@@ -1266,14 +1357,22 @@ function drawTimetable() {
   ctx.fillRect(0, 0, width, height);
   ctx.textBaseline = 'top';
 
-  // 標題（含查詢條件）、說明
+  // 標題（含查詢條件）：中文，下面是英文
   ctx.fillStyle = '#319da5';
   ctx.font = `700 24px ${S.font}`;
   titleLines.forEach((line, i) => ctx.fillText(line, gridLeft, S.margin + i * S.titleLineHeight));
+  const titleEnTop = S.margin + titleLines.length * S.titleLineHeight;
+  ctx.font = `600 15px ${S.font}`;
+  titleEnLines.forEach((line, i) => ctx.fillText(line, gridLeft, titleEnTop + i * S.titleEnLineHeight));
+
+  // 說明：和畫面上一樣是「中文\nEnglish」，中文一行、英文小字一行
+  const [noteZh, noteEn = ''] = calendarNoteText().split('\n');
+  const noteTop = S.margin + titleHeight + 6;
   ctx.fillStyle = '#78808c';
   ctx.font = `14px ${S.font}`;
-  const note = calendarNoteText().split('\n')[0]; // 圖片目前只放中文
-  ctx.fillText(note, gridLeft, S.margin + titleLines.length * S.titleLineHeight + 6);
+  ctx.fillText(noteZh, gridLeft, noteTop);
+  ctx.font = `12px ${S.font}`;
+  ctx.fillText(noteEn, gridLeft, noteTop + 20);
 
   // 表頭（星期）和節次欄的底色
   ctx.fillStyle = '#fcfbfb';
@@ -1299,15 +1398,21 @@ function drawTimetable() {
   }
   ctx.strokeRect(gridLeft, gridTop, gridWidth, gridHeight);
 
-  // 星期
+  // 星期：中文一行、英文小字一行（和畫面上的表頭一樣）
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#78808c';
-  ctx.font = `600 13px ${S.font}`;
-  ctx.fillText('節次＼星期', gridLeft + S.periodWidth / 2, gridTop + S.dayHeight / 2);
+  const headY = gridTop + S.dayHeight / 2;
+  const drawHead = (zh, en, x) => {
+    ctx.font = `600 13px ${S.font}`;
+    ctx.fillText(zh, x, headY - 8);
+    ctx.font = `11px ${S.font}`;
+    ctx.fillText(en, x, headY + 9);
+  };
+  drawHead('節次＼星期', 'Period / Day', gridLeft + S.periodWidth / 2);
   weekdays.forEach((w, col) => {
     const x = gridLeft + S.periodWidth + col * S.dayWidth + S.dayWidth / 2;
-    ctx.fillText(`星期${WEEKDAY_NAMES[w]}`, x, gridTop + S.dayHeight / 2);
+    drawHead(`星期${WEEKDAY_NAMES[w]}`, WEEKDAY_EN[w], x);
   });
 
   // 節次：代碼和時間
@@ -1341,11 +1446,7 @@ function drawTimetable() {
   // 時間未定
   if (tbaCourses.length) {
     const tbaTop = gridTop + gridHeight + S.sectionGap;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#273247';
-    ctx.font = `600 15px ${S.font}`;
-    ctx.fillText('時間未定', gridLeft, tbaTop);
+    drawSectionTitle(ctx, '時間未定', 'Time TBA', gridLeft, tbaTop);
     tbaCourses.forEach((course, i) => {
       drawCourseBlock(
         ctx,
@@ -1362,25 +1463,23 @@ function drawTimetable() {
   // 衝堂
   if (clashPairs.length) {
     const clashTop = gridTop + gridHeight + tbaSectionHeight + S.sectionGap;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#273247';
-    ctx.font = `600 15px ${S.font}`;
-    ctx.fillText(`衝堂（${clashPairs.length} 組）`, gridLeft, clashTop);
-    ctx.fillStyle = '#a8323d';
-    ctx.font = `13px ${S.font}`;
-    clashTexts.forEach((line, i) => {
-      ctx.fillText(line, gridLeft, clashTop + S.tbaTitleHeight + i * S.clashLineHeight);
+    drawSectionTitle(ctx, `衝堂（${clashPairs.length} 組）`, plural(clashPairs.length, 'conflict'), gridLeft, clashTop);
+    clashTexts.forEach((line) => {
+      ctx.fillStyle = line.en ? '#b8616a' : '#a8323d'; // 英文小字顏色淡一點
+      ctx.font = `${line.en ? 12 : 13}px ${S.font}`;
+      ctx.fillText(line.text, gridLeft, clashTop + S.tbaTitleHeight + line.top);
     });
   }
 
-  // 頁尾：左邊是圖例（色塊＋說明），右邊是下載時間
-  const footerY = footerTop + 22; // 這一行的垂直中心
+  // 頁尾：左邊是圖例（色塊＋說明），右邊是下載時間（中英兩行）
+  const footerY = footerTop + 22;   // 中文那一行的垂直中心
+  const footerEnY = footerY + 17;   // 英文那一行
+  const legendY = (footerY + footerEnY) / 2; // 圖例只有一行，放在兩行中間
   ctx.textBaseline = 'middle';
   ctx.font = `12px ${S.font}`;
   let legendX = gridLeft;
   legendItems(courses, conflicts).forEach((legend) => {
-    roundRectPath(ctx, legendX, footerY - S.swatch / 2, S.swatch, S.swatch, 3);
+    roundRectPath(ctx, legendX, legendY - S.swatch / 2, S.swatch, S.swatch, 3);
     ctx.fillStyle = legend.fill;
     ctx.fill();
     if (legend.dash) {
@@ -1392,12 +1491,15 @@ function drawTimetable() {
     }
     ctx.textAlign = 'left';
     ctx.fillStyle = '#273247';
-    ctx.fillText(legend.label, legendX + S.swatch + 6, footerY);
+    ctx.fillText(legend.label, legendX + S.swatch + 6, legendY);
     legendX += S.swatch + 6 + ctx.measureText(legend.label).width + 18;
   });
+  const downloadedAt = dateText(new Date(), true);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#78808c';
-  ctx.fillText(`下載時間：${dateText(new Date(), true)}　暨南大學 課程排課`, gridLeft + gridWidth, footerY);
+  ctx.fillText(`下載時間：${downloadedAt}　暨南大學 課程排課`, gridLeft + gridWidth, footerY);
+  ctx.font = `11px ${S.font}`;
+  ctx.fillText(`Downloaded ${downloadedAt} · National Chi Nan University Course Scheduling`, gridLeft + gridWidth, footerEnY);
 
   return canvas;
 }
