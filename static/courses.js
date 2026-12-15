@@ -122,14 +122,17 @@ function scheduleLabel(course) {
   return isTba(course) ? '時間另訂' : `星期${WEEKDAY_NAMES[course.weekday]} ${periodLabel(course)}`;
 }
 
-// 簡短的上課時間（找課清單用），例如「星期一 b–d 節」
-function shortSchedule(course) {
-  if (isTba(course)) return '時間另訂';
+// 簡短的節次，例如「b–d 節」；時間沒有對齊節次時是「09:10–12:00」
+function shortPeriod(course) {
   const range = periodRange(course);
-  const when = range
+  return range
     ? `${codesText(range.first, range.last)} 節`
     : `${hhmm(course.start_time)}–${hhmm(course.end_time)}`;
-  return `星期${WEEKDAY_NAMES[course.weekday]} ${when}`;
+}
+
+// 簡短的上課時間（找課清單用），例如「星期一 b–d 節」
+function shortSchedule(course) {
+  return isTba(course) ? '時間另訂' : `星期${WEEKDAY_NAMES[course.weekday]} ${shortPeriod(course)}`;
 }
 
 // 學生已選的學分和門數，例如「已選 9 學分・3 門課」
@@ -386,20 +389,35 @@ async function loadConflicts() {
     </tr>`).join('');
 }
 
-// 排課的衝堂：同一個星期幾、時間重疊，而且同教室或同老師（規則和後端一樣）
-function findConflictIds(courses) {
-  const ids = new Set();
+// 每門課和哪些課衝堂：Map（課程編號 → [{ course: 對方的課, sameRoom, sameTeacher }]），沒有衝堂的課不在裡面
+//   排課的衝堂：同一個星期幾、時間重疊，而且同教室或同老師（規則和後端一樣）
+//   timeOnly（學生的課表）：只要時間重疊就算，學生不能同時上兩門課；這時不記原因
+function findConflicts(courses, { timeOnly = false } = {}) {
+  const conflicts = new Map();
+  const add = (course, other, sameRoom, sameTeacher) => {
+    if (!conflicts.has(course.course_id)) conflicts.set(course.course_id, []);
+    conflicts.get(course.course_id).push({ course: other, sameRoom, sameTeacher });
+  };
   courses.forEach((a, i) => {
     courses.slice(i + 1).forEach((b) => {
-      const sameRoom = a.space_id !== null && a.space_id === b.space_id;
-      const sameTeacher = a.teacher_id !== null && a.teacher_id === b.teacher_id;
-      if (overlaps(a, b) && (sameRoom || sameTeacher)) {
-        ids.add(a.course_id);
-        ids.add(b.course_id);
-      }
+      if (!overlaps(a, b)) return;
+      const sameRoom = !timeOnly && a.space_id !== null && a.space_id === b.space_id;
+      const sameTeacher = !timeOnly && a.teacher_id !== null && a.teacher_id === b.teacher_id;
+      if (!timeOnly && !sameRoom && !sameTeacher) return;
+      add(a, b, sameRoom, sameTeacher);
+      add(b, a, sameRoom, sameTeacher);
     });
   });
-  return ids;
+  return conflicts;
+}
+
+// 衝堂原因：「同教室」「同老師」或「同教室、同老師」；學生的課表只看時間，沒有原因
+const conflictReason = (x) => [x.sameRoom && '同教室', x.sameTeacher && '同老師'].filter(Boolean).join('、');
+
+// 衝堂對象，例如「統計學（同教室）」；沒有原因時只有課名
+function conflictPartnerText(x) {
+  const reason = conflictReason(x);
+  return reason ? `${x.course.course_name}（${reason}）` : x.course.course_name;
 }
 
 // 和這門課同時段、而且同教室或同老師的「已開課」課程（規則和後端核准前的檢查一樣）
@@ -492,27 +510,18 @@ async function rejectCourse(event) {
   }
 }
 
-// 學生課表的衝堂：只要時間重疊就算（學生不能同時上兩門課）
-function findTimeClashIds(courses) {
-  const ids = new Set();
-  courses.forEach((a, i) => {
-    courses.slice(i + 1).forEach((b) => {
-      if (overlaps(a, b)) {
-        ids.add(a.course_id);
-        ids.add(b.course_id);
-      }
-    });
-  });
-  return ids;
-}
-
 // 課程方塊：課程名稱、老師、教室
-//   conflict：衝堂，顯示成紅色
+//   conflicts：和這門課衝堂的課（findConflicts 的結果），有的話方塊是紅色
+//   listConflicts：在「⚠ 衝堂」下面列出每一個衝堂對象和原因，全部列出；
+//     跨好幾節的課只在第一節那一格列出，後面幾格只寫「⚠ 衝堂」，避免同一份清單重複好幾次
 //   dragPeriod：不是 null 時（管理員）方塊可以拖曳，並記住它在第幾節那一格
 //   preview：學生在找課清單上預覽的課（虛線框）
 //   removable：學生課表上的課，右上角有「×」可以移除
 //   還沒開課的課（審核中、退回）加上狀態標示
-function courseChip(c, { conflict = false, dragPeriod = null, preview = false, removable = false } = {}) {
+function courseChip(c, {
+  conflicts = [], listConflicts = false, dragPeriod = null, preview = false, removable = false,
+} = {}) {
+  const conflict = conflicts.length > 0;
   const draggable = dragPeriod !== null;
   const notOpen = c.status !== 'approved';
   const classes = ['chip', conflict && 'conflict', draggable && 'draggable', preview && 'preview',
@@ -526,6 +535,8 @@ function courseChip(c, { conflict = false, dragPeriod = null, preview = false, r
       <span>${c.room_code ? esc(c.room_code) : '未指定教室'}</span>
       ${notOpen ? `<span>（${STATUS_LABELS[c.status]}）</span>` : ''}
       ${conflict ? '<span>⚠ 衝堂</span>' : ''}
+      ${conflict && listConflicts
+        ? conflicts.map((x) => `<span class="chip-clash">・${esc(conflictPartnerText(x))}</span>`).join('') : ''}
       ${preview ? '<span>（預覽）</span>' : ''}
     </div>`;
 }
@@ -543,29 +554,31 @@ function calendarWeekdays(courses) {
   return hasWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
 }
 
-// 週課表上要標示衝堂的課（畫面和下載的圖片共用）
+// 週課表上每門課和哪些課衝堂（畫面和下載的圖片共用），回傳 findConflicts 的 Map
 //   學生：自己課表上時間重疊的課
 //   老師：只比對自己的課（老師看不到別的老師的課，所以不會標出和別人衝堂）
-//   管理員用「全部課程」判斷，就算對方被篩選掉，這堂課還是會標示衝堂
+//   管理員用「全部課程」判斷，就算對方被篩選掉，這堂課還是會標示衝堂，也會列出對方
 //   退回的課都不算
-function calendarConflictIds(courses) {
+function calendarConflicts(courses) {
   return isStudent()
-    ? findTimeClashIds(courses)
-    : findConflictIds(state.allCourses.filter((c) => !isRejected(c)));
+    ? findConflicts(courses, { timeOnly: true })
+    : findConflicts(state.allCourses.filter((c) => !isRejected(c)));
 }
 
 // 畫出週課表：每一列是一個節次，每一欄是星期幾；課程跨幾節就出現在幾格
 function renderCalendar() {
   const student = isStudent();
   const courses = calendarCourses();
-  const conflictIds = calendarConflictIds(courses);
+  const conflicts = calendarConflicts(courses);
   const canDrag = state.user.role === 'admin'; // 只有管理員可以拖曳
   const mine = enrolledIds();
   const weekdays = calendarWeekdays(student ? courses : state.allCourses);
   const today = ((new Date().getDay() + 6) % 7) + 1; // 今天是星期幾（1～7），標示出來
 
+  // periodIndex 是 null 時是「時間未定」區的方塊
   const chip = (c, periodIndex = null) => courseChip(c, {
-    conflict: conflictIds.has(c.course_id),
+    conflicts: conflicts.get(c.course_id) ?? [],
+    listConflicts: periodIndex === null || coveredRows(c)?.first === periodIndex,
     dragPeriod: canDrag ? periodIndex : null,
     preview: student && !mine.has(c.course_id),
     removable: student && mine.has(c.course_id),
@@ -829,8 +842,9 @@ const IMAGE = {
   periodWidth: 96,   // 節次那一欄
   dayWidth: 150,     // 每天一欄
   rowHeight: 66,     // 每節一列
-  sectionGap: 20,    // 週課表和「時間未定」之間的距離
-  tbaTitleHeight: 30,
+  sectionGap: 20,    // 週課表和「時間未定」「衝堂」區之間的距離
+  tbaTitleHeight: 30, // 「時間未定」「衝堂」區標題的高度
+  clashLineHeight: 20, // 「衝堂」區每一行的高度
   tbaWidth: 160,     // 時間未定的課：方塊大小和間距（畫面上也是 160 寬）
   tbaHeight: 78,
   tbaGap: 8,
@@ -934,8 +948,8 @@ function chipColors(course, conflict) {
 }
 
 // 圖例：只列出這張圖裡有出現的顏色（衝堂的色塊用已開課衝堂的紅色；審核中又衝堂的課是淡紅色虛線框）
-function legendItems(courses, conflictIds) {
-  const conflict = (c) => conflictIds.has(c.course_id);
+function legendItems(courses, conflicts) {
+  const conflict = (c) => conflicts.has(c.course_id);
   const has = (test) => courses.some(test);
   const item = (label, status, isConflict) => ({ label, ...chipColors({ status }, isConflict) });
   return [
@@ -979,9 +993,22 @@ function wrapText(ctx, text, maxWidth, maxLines) {
   return kept;
 }
 
-// 一個課程方塊：課程名稱（最多兩行），下面依序是老師、教室、審核狀態、衝堂，放不下的就省略
-function drawCourseBlock(ctx, course, conflict, x, y, width, height) {
-  const colors = chipColors(course, conflict);
+// 課程方塊上的衝堂文字，最多 room 行：「⚠ 衝堂」，下面每個衝堂對象一行
+//   放不下時最後一行改成「…還有 N 門」；只放得下一行時只寫「⚠ 衝堂」（完整的清單在圖片下方的「衝堂」區）
+function clashLines(conflicts, room) {
+  if (!conflicts.length || room < 1) return [];
+  const partners = conflicts.map((x) => `・${conflictPartnerText(x)}`);
+  if (partners.length + 1 <= room) return ['⚠ 衝堂', ...partners];
+  if (room === 1) return ['⚠ 衝堂'];
+  const shown = room - 2;
+  const rest = partners.length - shown;
+  return ['⚠ 衝堂', ...partners.slice(0, shown), shown ? `…還有 ${rest} 門` : `・共 ${rest} 門`];
+}
+
+// 一個課程方塊：課程名稱（最多兩行），下面依序是老師、教室、審核狀態、衝堂對象，放不下的就省略
+//   conflicts：和這門課衝堂的課（findConflicts 的結果）
+function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
+  const colors = chipColors(course, conflicts.length > 0);
   const pad = 6;
   const nameHeight = 17;
   const detailHeight = 15;
@@ -1001,7 +1028,6 @@ function drawCourseBlock(ctx, course, conflict, x, y, width, height) {
 
   const details = [course.teacher_name || '尚未指派', course.room_code || '未指定教室'];
   if (course.status !== 'approved') details.push(`（${STATUS_LABELS[course.status]}）`);
-  if (conflict) details.push('⚠ 衝堂');
 
   const innerWidth = width - pad * 2;
   const innerHeight = height - pad * 2;
@@ -1024,17 +1050,40 @@ function drawCourseBlock(ctx, course, conflict, x, y, width, height) {
 
   ctx.font = `12px ${IMAGE.font}`;
   const room = Math.floor((y + height - pad - lineY) / detailHeight);
-  details.slice(0, Math.max(room, 0)).forEach((text) => {
+  const lines = [...details, ...clashLines(conflicts, room - details.length)];
+  lines.slice(0, Math.max(room, 0)).forEach((text) => {
     ctx.fillText(wrapText(ctx, text, innerWidth, 1)[0] ?? '', x + pad, lineY);
     lineY += detailHeight;
   });
   ctx.restore();
 }
 
+// 圖片下方「衝堂」區的內容：圖裡的課和它的衝堂對象組成的每一組（對方被篩選掉也列出），依星期、時間排序
+//   例如「星期三｜資料庫系統（e–g 節）↔ 統計學（e–f 節）｜同教室」
+function conflictPairLines(courses, conflicts) {
+  const seen = new Set();
+  const pairs = [];
+  courses.forEach((a) => {
+    (conflicts.get(a.course_id) ?? []).forEach((x) => {
+      const b = x.course;
+      const key = [a.course_id, b.course_id].sort((m, n) => m - n).join('-');
+      if (seen.has(key)) return;
+      seen.add(key);
+      const [first, second] = a.start_time <= b.start_time ? [a, b] : [b, a]; // 先開始的課放前面
+      pairs.push({ first, second, reason: conflictReason(x) });
+    });
+  });
+  pairs.sort((p, q) => p.first.weekday - q.first.weekday
+    || p.first.start_time.localeCompare(q.first.start_time));
+  return pairs.map(({ first, second, reason }) => `星期${WEEKDAY_NAMES[first.weekday]}｜`
+    + `${first.course_name}（${shortPeriod(first)}）↔ ${second.course_name}（${shortPeriod(second)}）`
+    + `${reason ? `｜${reason}` : ''}`);
+}
+
 // 把目前看到的課表畫在一張 canvas 上
 function drawTimetable() {
   const courses = timetableCourses();
-  const conflictIds = calendarConflictIds(courses);
+  const conflicts = calendarConflicts(courses);
   const weekdays = calendarWeekdays(isStudent() ? courses : state.allCourses);
   const S = IMAGE;
 
@@ -1057,7 +1106,15 @@ function drawTimetable() {
     ? S.sectionGap + S.tbaTitleHeight + tbaRows * (S.tbaHeight + S.tbaGap) - S.tbaGap
     : 0;
 
-  const footerTop = gridTop + gridHeight + tbaSectionHeight;
+  // 衝堂：每一組一行（太長就斷成兩行），方塊太小寫不下衝堂對象時看這裡；沒有衝堂就不畫這一區
+  const clashPairs = conflictPairLines(courses, conflicts);
+  ctx.font = `13px ${S.font}`;
+  const clashTexts = clashPairs.flatMap((text) => wrapText(ctx, text, gridWidth, 2));
+  const clashSectionHeight = clashPairs.length
+    ? S.sectionGap + S.tbaTitleHeight + clashTexts.length * S.clashLineHeight
+    : 0;
+
+  const footerTop = gridTop + gridHeight + tbaSectionHeight + clashSectionHeight;
   const width = S.margin * 2 + gridWidth;
   const height = footerTop + S.footerHeight;
 
@@ -1131,7 +1188,7 @@ function drawTimetable() {
       drawCourseBlock(
         ctx,
         item.course,
-        conflictIds.has(item.course.course_id),
+        conflicts.get(item.course.course_id) ?? [],
         dayLeft + 3 + item.lane * laneWidth,
         gridTop + S.dayHeight + item.first * S.rowHeight + 3,
         laneWidth - (item.lanes > 1 ? 3 : 0),
@@ -1152,7 +1209,7 @@ function drawTimetable() {
       drawCourseBlock(
         ctx,
         course,
-        conflictIds.has(course.course_id),
+        conflicts.get(course.course_id) ?? [],
         gridLeft + (i % tbaPerRow) * (S.tbaWidth + S.tbaGap),
         tbaTop + S.tbaTitleHeight + Math.floor(i / tbaPerRow) * (S.tbaHeight + S.tbaGap),
         S.tbaWidth,
@@ -1161,12 +1218,27 @@ function drawTimetable() {
     });
   }
 
+  // 衝堂
+  if (clashPairs.length) {
+    const clashTop = gridTop + gridHeight + tbaSectionHeight + S.sectionGap;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#273247';
+    ctx.font = `600 15px ${S.font}`;
+    ctx.fillText(`衝堂（${clashPairs.length} 組）`, gridLeft, clashTop);
+    ctx.fillStyle = '#a8323d';
+    ctx.font = `13px ${S.font}`;
+    clashTexts.forEach((line, i) => {
+      ctx.fillText(line, gridLeft, clashTop + S.tbaTitleHeight + i * S.clashLineHeight);
+    });
+  }
+
   // 頁尾：左邊是圖例（色塊＋說明），右邊是下載時間
   const footerY = footerTop + 22; // 這一行的垂直中心
   ctx.textBaseline = 'middle';
   ctx.font = `12px ${S.font}`;
   let legendX = gridLeft;
-  legendItems(courses, conflictIds).forEach((legend) => {
+  legendItems(courses, conflicts).forEach((legend) => {
     roundRectPath(ctx, legendX, footerY - S.swatch / 2, S.swatch, S.swatch, 3);
     ctx.fillStyle = legend.fill;
     ctx.fill();

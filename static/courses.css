@@ -124,6 +124,8 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 
 /* ---------- 衝堂 ---------- */
 .chip.conflict { background: var(--danger); box-shadow: 0 0 0 2px #f6c1c6; }
+/* 方塊上的衝堂對象：一個對象一行，課名太長換行時和「・」後面的字對齊 */
+.chip .chip-clash { padding-left: 1em; text-indent: -1em; font-size: 11px; opacity: 1; }
 .conflict-tag {
   display: inline-block;
   margin-right: 4px;
