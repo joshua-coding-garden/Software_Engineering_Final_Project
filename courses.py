@@ -75,7 +75,7 @@ def fetch_course(cursor, course_id: int, lock: bool = False):
     cursor.execute(sql, (course_id,))
     course = cursor.fetchone()
     if course is None:
-        raise HTTPException(status_code=404, detail="找不到這堂課程")
+        raise HTTPException(status_code=404, detail="找不到這堂課程\nCourse not found.")
     return course
 
 
@@ -86,9 +86,10 @@ def check_schedule(weekday, start_time, end_time):
         return
     if any(value is None for value in values):
         raise HTTPException(status_code=422,
-                            detail="星期、開始時間、結束時間要一起填；時間另訂就三個都不填")
+                            detail="星期、開始時間、結束時間要一起填；時間另訂就三個都不填\n"
+                                   "Fill in the day, start time and end time together, or leave all three blank if the time is TBA.")
     if end_time <= start_time:
-        raise HTTPException(status_code=422, detail="結束時間必須晚於開始時間")
+        raise HTTPException(status_code=422, detail="結束時間必須晚於開始時間\nThe end time must be later than the start time.")
 
 
 def normalize_code(code: Optional[str]) -> Optional[str]:
@@ -97,7 +98,8 @@ def normalize_code(code: Optional[str]) -> Optional[str]:
         return None
     if not COURSE_CODE.fullmatch(code):
         raise HTTPException(status_code=422,
-                            detail="課號只能用英文字母、數字和「-」，長度 2 到 20 個字")
+                            detail="課號只能用英文字母、數字和「-」，長度 2 到 20 個字\n"
+                                   "Course numbers may only use letters, digits and \"-\", 2 to 20 characters long.")
     return code
 
 
@@ -107,7 +109,7 @@ def prepare_course(cursor, course: CourseInput, user: dict) -> dict:
     if course.space_id is not None:
         cursor.execute("SELECT 1 FROM spaces WHERE space_id = %s", (course.space_id,))
         if cursor.fetchone() is None:
-            raise HTTPException(status_code=422, detail="找不到這間教室")
+            raise HTTPException(status_code=422, detail="找不到這間教室\nRoom not found.")
 
     if user["role"] == "teacher":
         teacher_id = user["id"]
@@ -118,7 +120,7 @@ def prepare_course(cursor, course: CourseInput, user: dict) -> dict:
             cursor.execute("SELECT role FROM users WHERE id = %s", (teacher_id,))
             row = cursor.fetchone()
             if row is None or row["role"] != "teacher":
-                raise HTTPException(status_code=422, detail="指派的對象不是老師")
+                raise HTTPException(status_code=422, detail="指派的對象不是老師\nThe assigned person is not a teacher.")
 
     return {
         "course_code": normalize_code(course.course_code),
@@ -137,13 +139,13 @@ def prepare_course(cursor, course: CourseInput, user: dict) -> dict:
 
 def unique_error(error: psycopg.errors.UniqueViolation) -> HTTPException:
     if error.diag.constraint_name == "courses_course_code_key":
-        return HTTPException(status_code=409, detail="這個課號已經有其他課程使用")
-    return HTTPException(status_code=409, detail="資料重複，請檢查後再送出")
+        return HTTPException(status_code=409, detail="這個課號已經有其他課程使用\nThis course number is already used by another course.")
+    return HTTPException(status_code=409, detail="資料重複，請檢查後再送出\nThis duplicates existing data. Please check and try again.")
 
 
 def check_can_edit(course: dict, user: dict):
     if user["role"] == "teacher" and course["teacher_id"] != user["id"]:
-        raise HTTPException(status_code=403, detail="老師只能調整自己的課程")
+        raise HTTPException(status_code=403, detail="老師只能調整自己的課程\nTeachers can only change their own courses.")
 
 
 def find_approved_conflict(cursor, course: dict):
@@ -170,13 +172,13 @@ def find_approved_conflict(cursor, course: dict):
 
 def require_teacher_or_admin(user: dict = Depends(get_current_user)):
     if user["role"] not in ("teacher", "admin"):
-        raise HTTPException(status_code=403, detail="只有老師或管理員可以編輯課程")
+        raise HTTPException(status_code=403, detail="只有老師或管理員可以編輯課程\nOnly teachers and administrators can edit courses.")
     return user
 
 
 def require_student(user: dict = Depends(get_current_user)):
     if user["role"] != "student":
-        raise HTTPException(status_code=403, detail="只有學生可以選課")
+        raise HTTPException(status_code=403, detail="只有學生可以選課\nOnly students can enroll in courses.")
     return user
 
 
@@ -334,19 +336,23 @@ def review_course(course_id: int, review: ReviewInput, admin: dict = Depends(req
     """
     comment = (review.comment or "").strip() or None
     if review.decision == "rejected" and comment is None:
-        raise HTTPException(status_code=422, detail="退回時請寫原因，老師才知道要怎麼修改")
+        raise HTTPException(status_code=422, detail="退回時請寫原因，老師才知道要怎麼修改\n"
+                                                    "Please give a reason so the teacher knows what to change.")
 
     with db_connection() as connection, connection.cursor() as cursor:
         course = fetch_course(cursor, course_id, lock=True)
         if course["status"] != "pending":
-            raise HTTPException(status_code=409, detail="這門課不是審核中，不能審核")
+            raise HTTPException(status_code=409, detail="這門課不是審核中，不能審核\nThis course is not pending review, so it cannot be reviewed.")
         if review.decision == "approved":
             clash = find_approved_conflict(cursor, course)
             if clash is not None:
-                reason = "同教室" if clash["same_room"] else "同老師"
+                reason, reason_en = (("同教室", "same room") if clash["same_room"]
+                                     else ("同老師", "same teacher"))
                 raise HTTPException(
                     status_code=409,
-                    detail=f"和已開課的「{clash['course_name']}」衝堂（{reason}），請先調整時間或教室再核准",
+                    detail=f"和已開課的「{clash['course_name']}」衝堂（{reason}），請先調整時間或教室再核准\n"
+                           f"Conflicts with the open course \"{clash['course_name']}\" ({reason_en}). "
+                           "Please change the time or room before approving.",
                 )
         cursor.execute(
             """UPDATE courses
@@ -419,14 +425,14 @@ def enroll_course(data: EnrollmentInput, user: dict = Depends(require_student)):
     with db_connection() as connection, connection.cursor() as cursor:
         course = fetch_course(cursor, data.course_id)
         if course["status"] != "approved":
-            raise HTTPException(status_code=409, detail="這門課還沒通過開課審核，不能選")
+            raise HTTPException(status_code=409, detail="這門課還沒通過開課審核，不能選\nThis course has not been approved yet, so you cannot enroll in it.")
 
         cursor.execute(
             "SELECT 1 FROM course_enrollments WHERE user_id = %s AND course_id = %s",
             (user["id"], data.course_id),
         )
         if cursor.fetchone() is not None:
-            raise HTTPException(status_code=409, detail="這門課已經在你的課表裡")
+            raise HTTPException(status_code=409, detail="這門課已經在你的課表裡\nThis course is already in your timetable.")
 
         # 時間另訂的課不會和其他課衝堂
         if course["weekday"] is not None:
@@ -439,7 +445,8 @@ def enroll_course(data: EnrollmentInput, user: dict = Depends(require_student)):
             clash = cursor.fetchone()
             if clash is not None:
                 raise HTTPException(status_code=409,
-                                    detail=f"和已選的「{clash['course_name']}」衝堂")
+                                    detail=f"和已選的「{clash['course_name']}」衝堂\n"
+                                           f"Conflicts with \"{clash['course_name']}\", which you already enrolled in.")
 
         cursor.execute(
             """INSERT INTO course_enrollments (user_id, course_id) VALUES (%s, %s)
@@ -461,6 +468,6 @@ def drop_course(course_id: int, user: dict = Depends(require_student)):
             (user["id"], course_id),
         )
         if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="你的課表裡沒有這門課")
+            raise HTTPException(status_code=404, detail="你的課表裡沒有這門課\nThis course is not in your timetable.")
 
     logger.info("學生 user_id=%s 退選 course_id=%s", user["id"], course_id)
