@@ -117,8 +117,9 @@
 {% endmacro %}
 
 
-{% macro status_badge(status) %}
-{% set english = {
+{# 申請狀態的中英文：預設輸出 bi()；inline=true 時輸出一行「審核通過 Approved」，給 title 這類只能放純文字的地方 #}
+{% macro status_name(status, inline=false) -%}
+{%- set names = {
     '待申請': 'Draft',
     '已申請': 'Submitted',
     '審核中': 'Under Review',
@@ -126,13 +127,38 @@
     '已借出': 'Checked Out',
     '已歸還': 'Returned',
     '退件': 'Rejected'
-} %}
+} -%}
+{%- set english = names.get(status, '') -%}
+{%- if inline -%}
+{{ status }}{% if english %} {{ english }}{% endif %}
+{%- else -%}
+{{ bi(status, english or 'Unknown') }}
+{%- endif -%}
+{%- endmacro %}
 
+
+{# 申請人身分（學生、教師、行政人員）的中英文；inline=true 時輸出一行，給 <option> 用 #}
+{% macro role_name(role, inline=false) -%}
+{%- set names = {
+    '學生': 'Student',
+    '教師': 'Teacher',
+    '行政人員': 'Staff'
+} -%}
+{%- set english = names.get(role, '') -%}
+{%- if inline or not english -%}
+{{ role }}{% if english %} {{ english }}{% endif %}
+{%- else -%}
+{{ bi(role, english) }}
+{%- endif -%}
+{%- endmacro %}
+
+
+{% macro status_badge(status) %}
 <span class="status-badge status-{{ '已借用' if status == '已借出' else '審核通過' if status == '已歸還' else status }}"
       {% if status == '退件' %}
       style="background:#fee2e2; color:#b91c1c; border-color:#fecaca;"
       {% endif %}>
-    {{ bi(status, english.get(status, 'Unknown')) }}
+    {{ status_name(status) }}
 </span>
 {% endmacro %}
 
@@ -166,7 +192,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>{% block title %}校園借用系統{% endblock %}</title>
+    <title>{% block title %}校園借用系統 Campus Reservations{% endblock %}</title>
 
     <link rel="stylesheet"
           href="{{ request.url_for('reservations_static', path='css/style.css') }}">
@@ -187,7 +213,7 @@
     <header id="siteHeader" class="site-header"></header>
     <script src="/static/site-header.js"></script>
     <div class="ncnu-nav-band">
-        <nav class="ncnu-nav" aria-label="主要導覽">
+        <nav class="ncnu-nav" aria-label="主要導覽 Main navigation">
             {% if is_admin_page %}
             <a href="/reservations/admin/" class="{{ 'active' if request.url.path == '/reservations/admin/' else '' }}">{{ icon('dashboard') }}{{ bi('借用審核管理', 'Review Management') }}</a>
             <a href="/reservations/admin/items" class="{{ 'active' if request.url.path == '/reservations/admin/items' else '' }}">{{ icon('box') }}{{ bi('物品管理', 'Equipment') }}</a>
@@ -201,7 +227,7 @@
         </nav>
     </div>
     <main class="main">
-        <div class="ncnu-crumb">{{ '管理員專區' if is_admin_page else '校園服務' }} <span aria-hidden="true">/</span> <span>{{ '借用審核管理' if is_admin_page else '空間與物品預約借用' }}</span></div>
+        <div class="ncnu-crumb">{{ bi('管理員專區', 'Admin Area') if is_admin_page else bi('校園服務', 'Campus Services') }} <span aria-hidden="true">/</span> <span>{{ bi('借用審核管理', 'Review Management') if is_admin_page else bi('空間與物品預約借用', 'Space & Equipment Reservations') }}</span></div>
         <section class="content">
 
             {% block content %}{% endblock %}
@@ -229,10 +255,14 @@
         </div>
 
         <div class="toast-content">
-            <strong>{{ success or error }}</strong>
+            {# 訊息格式是「中文\nEnglish」：第一行中文，換行後面是英文；沒有英文時顯示通用的英文說明 #}
+            {% set message = (success or error).splitlines() %}
+
+            <strong>{{ message[0] }}</strong>
 
             <small lang="en">
-                {{ 'Operation completed successfully.'
+                {{ message[1:]|join(' ') if message|length > 1
+                   else 'Operation completed successfully.'
                    if success else
                    'Please check your reservation details.' }}
             </small>

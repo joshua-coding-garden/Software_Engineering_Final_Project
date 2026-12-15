@@ -32,12 +32,15 @@
 
 <!-- 錯誤訊息 -->
 {% if error %}
+{# 訊息格式是「中文\nEnglish」：第一行中文，換行後面是英文；沒有英文時顯示通用的英文說明 #}
+{% set message = error.splitlines() %}
 <div class="error-message" role="alert">
     {{ icon('alert') }}
     <div>
-        <strong>{{ error }}</strong>
+        <strong>{{ message[0] }}</strong>
         <small class="english">
-            Please check your information.
+            {{ message[1:]|join(' ') if message|length > 1
+               else 'Please check your information.' }}
         </small>
     </div>
 </div>
@@ -95,7 +98,7 @@
                             selected
                         {% endif %}>
 
-                        {{ role }}
+                        {{ role_name(role, true) }}
 
                     </option>
 
@@ -222,11 +225,11 @@
 
 
                         {% if space.is_active is not sameas true %}
-                            ｜未啟用
+                            ｜未啟用 Inactive
                         {% elif space.is_bookable is sameas false %}
-                            ｜不開放借用
+                            ｜不開放借用 Not open for booking
                         {% elif space.is_bookable is none %}
-                            ｜借用資格未確認
+                            ｜借用資格未確認 Booking status unconfirmed
                         {% endif %}
 
                     </option>
@@ -234,21 +237,21 @@
                     {% else %}
 
                     <option value="" disabled>
-                        目前沒有空間資料
+                        目前沒有空間資料 No spaces available
                     </option>
 
                     {% endfor %}
 
                 </select>
 
-                <small class="english">
-                    Space information is provided by the shared
-                    campus space database.
-                </small>
-
                 <small>
                     空間資料與第一模組共用，
                     僅開放借用的空間可以選擇。
+                </small>
+
+                <small class="english">
+                    Spaces are shared with the space module;
+                    only spaces open for booking can be selected.
                 </small>
 
             </div>
@@ -338,7 +341,7 @@
                        name="event_name"
                        maxlength="150"
                        value="{{ values.get('event_name', '') }}"
-                       placeholder="例如：專題成果發表"
+                       placeholder="例如：專題成果發表 / e.g. Project Showcase"
                        required>
 
             </div>
@@ -354,7 +357,7 @@
                        name="event_host"
                        maxlength="100"
                        value="{{ values.get('event_host', '') }}"
-                       placeholder="請輸入主持人姓名"
+                       placeholder="請輸入主持人姓名 / Host name"
                        required>
 
             </div>
@@ -370,7 +373,7 @@
                        name="participants"
                        maxlength="150"
                        value="{{ values.get('participants', '') }}"
-                       placeholder="例如：資管系學生"
+                       placeholder="例如：資管系學生 / e.g. IM students"
                        required>
 
             </div>
@@ -402,7 +405,7 @@
                 <textarea id="description"
                           name="description"
                           rows="4"
-                          placeholder="請簡述本次活動的目的與內容">{{ values.get('description') or '' }}</textarea>
+                          placeholder="請簡述本次活動的目的與內容 / Briefly describe the purpose and content">{{ values.get('description') or '' }}</textarea>
 
             </div>
 
@@ -457,11 +460,11 @@
 
                 {% if not item.is_active %}
 
-                <small class="item-note">已停用，請取消勾選</small>
+                <small class="item-note">已停用，請取消勾選<small class="english" lang="en">Disabled. Please uncheck it.</small></small>
 
                 {% elif item.quantity == 0 %}
 
-                <small class="item-note">目前沒有可借的數量，請取消勾選</small>
+                <small class="item-note">目前沒有可借的數量，請取消勾選<small class="english" lang="en">None available. Please uncheck it.</small></small>
 
                 {% elif item.quantity is not none %}
 
@@ -472,10 +475,11 @@
                            max="{{ item.quantity }}"
                            step="1"
                            value="{{ selected_quantities.get(item.id|string) or 1 }}"
-                           aria-label="{{ item.item_name }}借用數量">
+                           aria-label="{{ item.item_name }}借用數量 Quantity">
+                    {# 中文一行、英文小字一行；填好日期和時間後由 app.js 換成這個時段還剩幾個 #}
                     <small class="item-left"
                            data-item-left="{{ item.id }}"
-                           data-total="{{ item.quantity }}">共 {{ item.quantity }} 個</small>
+                           data-total="{{ item.quantity }}">共 {{ item.quantity }} 個<small class="english" lang="en">{{ item.quantity }} in total</small></small>
                 </span>
 
                 {% endif %}

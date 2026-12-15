@@ -91,7 +91,11 @@
             <h2>
                 {{ bi('申請人資訊', 'Applicant Information') }}
             </h2>
-            <p>本次申請人資料 · Reservation applicant information</p>
+            <p>本次申請人資料</p>
+
+            <small class="english">
+                Reservation applicant information
+            </small>
         </div>
 
         <span class="section-number">01</span>
@@ -102,7 +106,8 @@
 
         {{ info_field('申請人身分',
                       'Applicant Role',
-                      applicant.applicant_role) }}
+                      role_name(applicant.applicant_role)
+                      if applicant.applicant_role else '') }}
 
         {{ info_field('申請人姓名',
                       'Applicant Name',
@@ -222,10 +227,11 @@
                 {{ bi('借用設備與物品', 'Reserved Equipment') }}
             </h2>
 
-            <p>
-                共 {{ items|length }} 項物品
-                · {{ items|length }} items
-            </p>
+            <p>共 {{ items|length }} 項物品</p>
+
+            <small class="english">
+                {{ items|length }} {{ 'item' if items|length == 1 else 'items' }}
+            </small>
         </div>
 
         <span class="section-number">04</span>
@@ -290,10 +296,11 @@
                 {{ bi('管理員審核結果', 'Administration Review') }}
             </h2>
 
-            <p>
-                查看審核進度及管理員意見
-                · Review status and administrator comments
-            </p>
+            <p>查看審核進度及管理員意見</p>
+
+            <small class="english">
+                Review status and administrator comments
+            </small>
 
         </div>
 
@@ -335,7 +342,7 @@
 
                 {% else %}
 
-                    尚未記錄
+                    {{ bi('尚未記錄', 'Not recorded') }}
 
                 {% endif %}
 
@@ -349,6 +356,7 @@
                 {{ bi('管理員審核意見', 'Administrator Comments') }}
             </label>
 
+            {# 這一格保留換行（pre-wrap）：預設文字的中文和英文要寫在同一行，中間不能有空白 #}
             <div class="detail-value description-value"
                  style="white-space: pre-wrap; overflow-wrap: anywhere;">
 
@@ -358,27 +366,27 @@
 
                 {%- elif record.status == '待申請' -%}
 
-                    此筆申請尚未送出。
+                    此筆申請尚未送出。<span class="english">This reservation has not been submitted yet.</span>
 
                 {%- elif record.status == '已申請' -%}
 
-                    申請已送出，請等待管理員審核。
+                    申請已送出，請等待管理員審核。<span class="english">Submitted. Please wait for the administrator to review it.</span>
 
                 {%- elif record.status == '審核中' -%}
 
-                    管理員正在審核您的借用申請。
+                    管理員正在審核您的借用申請。<span class="english">The administrator is reviewing your reservation.</span>
 
                 {%- elif record.status in ['審核通過', '已借出', '已歸還'] -%}
 
-                    管理員已同意本次借用申請，未另外加註意見。
+                    管理員已同意本次借用申請，未另外加註意見。<span class="english">The administrator approved this reservation without comments.</span>
 
                 {%- elif record.status == '退件' -%}
 
-                    本次申請已退件，管理員未另外加註意見。
+                    本次申請已退件，管理員未另外加註意見。<span class="english">This reservation was rejected without comments.</span>
 
                 {%- else -%}
 
-                    目前沒有審核意見。
+                    目前沒有審核意見。<span class="english">No review comments yet.</span>
 
                 {%- endif -%}
 
@@ -400,10 +408,10 @@
     <div class="form-grid two-columns">
         {{ info_field('實際借出時間', 'Checked Out At',
             record.get('borrowed_at_local').strftime('%Y-%m-%d %H:%M:%S')
-            if record.get('borrowed_at_local') else '尚未借出') }}
+            if record.get('borrowed_at_local') else bi('尚未借出', 'Not checked out yet')) }}
         {{ info_field('實際歸還時間', 'Returned At',
             record.get('returned_at_local').strftime('%Y-%m-%d %H:%M:%S')
-            if record.get('returned_at_local') else '尚未歸還') }}
+            if record.get('returned_at_local') else bi('尚未歸還', 'Not returned yet')) }}
     </div>
 </section>
 

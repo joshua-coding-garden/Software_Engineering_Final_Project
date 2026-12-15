@@ -16,6 +16,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const recordCount = document.getElementById("recordCount");
 
+    const recordCountEn = document.getElementById("recordCountEn");
+
     const noSearchResults = document.getElementById("noSearchResults");
 
 
@@ -49,6 +51,12 @@ document.addEventListener("DOMContentLoaded", function () {
         if (recordCount) {
 
             recordCount.textContent = visibleCount;
+
+        }
+
+        if (recordCountEn) {
+
+            recordCountEn.textContent = visibleCount;
 
         }
 
@@ -194,16 +202,25 @@ document.addEventListener("DOMContentLoaded", function () {
         let availabilityRequest = 0;
 
 
+        // 中文一行、英文小字一行（setBi 在每頁都會載入的 /static/site-header.js）
+
+        function showTotal(label) {
+
+            delete label.dataset.available;
+            setBi(
+                label,
+                "共 " + label.dataset.total + " 個\n"
+                + label.dataset.total + " in total"
+            );
+
+        }
+
+
         // 日期或時間還沒填完整：只顯示總數量
 
         function showTotals() {
 
-            leftLabels.forEach(function (label) {
-
-                delete label.dataset.available;
-                label.textContent = "共 " + label.dataset.total + " 個";
-
-            });
+            leftLabels.forEach(showTotal);
 
             markShortage();
 
@@ -287,17 +304,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         if (!item) {
 
-                            delete label.dataset.available;
-                            label.textContent = "共 " + label.dataset.total + " 個";
+                            showTotal(label);
                             return;
 
                         }
 
                         label.dataset.available = item.available;
 
-                        label.textContent = item.available > 0
+                        setBi(label, item.available > 0
                             ? "可借 " + item.available + "／共 " + item.total
-                            : "這個時段已借完（共 " + item.total + "）";
+                                + "\n" + item.available + " of " + item.total + " available"
+                            : "這個時段已借完（共 " + item.total + "）"
+                                + "\nNone left for this time (" + item.total + " in total)");
 
                     });
 

@@ -127,7 +127,7 @@
 
             <span class="record-count">
                 共 <span id="recordCount">{{ records|length }}</span> 筆紀錄
-                <small lang="en">records found</small>
+                <small class="english" lang="en"><span id="recordCountEn">{{ records|length }}</span> records found</small>
             </span>
         </div>
 
@@ -333,6 +333,9 @@
 
                             <p>
                                 此分類尚無借用申請
+                                <span class="english">
+                                    There are no reservations in this category.
+                                </span>
                             </p>
 
                             <a href="/reservations/new"

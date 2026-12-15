@@ -1369,6 +1369,15 @@ td {
     font-weight: 700;
 }
 
+/* 剩餘數量、停用提示下面的英文小字：顏色跟著中文（數量不夠時一起變紅） */
+
+.item-qty small .english,
+.item-note .english {
+    color: inherit;
+    font-size: 11px;
+    font-weight: 400;
+}
+
 /* 申請明細：有數量的物品顯示借了幾個 */
 
 .item-amount {
