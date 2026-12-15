@@ -47,10 +47,17 @@
 
         已刪除 {{ deleted }} 筆借用紀錄。
 
+        <small class="english" style="color:inherit;">
+            Deleted {{ deleted }} {{ 'reservation' if deleted == 1 else 'reservations' }}.
+        </small>
+
         {% if requested is not none and deleted < requested %}
 
         <p>
             部分紀錄已不存在或狀態已變更，因此未被刪除。
+            <span class="english" style="color:inherit;">
+                Some records no longer exist or have changed status, so they were not deleted.
+            </span>
         </p>
 
         {% endif %}
@@ -80,6 +87,10 @@
                 選擇日期範圍及欲清除的紀錄狀態
             </p>
 
+            <small class="english">
+                Choose a date range and the status of the records to remove
+            </small>
+
         </div>
 
         <span class="section-number">01</span>
@@ -105,21 +116,21 @@
                         {% if date_type == 'booking' %}
                             selected
                         {% endif %}>
-                        借用日期
+                        借用日期 Reservation Date
                     </option>
 
                     <option value="created"
                         {% if date_type == 'created' %}
                             selected
                         {% endif %}>
-                        建立日期
+                        建立日期 Created Date
                     </option>
 
                     <option value="reviewed"
                         {% if date_type == 'reviewed' %}
                             selected
                         {% endif %}>
-                        審核日期
+                        審核日期 Review Date
                     </option>
 
                 </select>
@@ -144,7 +155,7 @@
                             selected
                         {% endif %}>
 
-                        {{ s }}
+                        {{ status_name(s, true) }}
 
                     </option>
 
@@ -224,6 +235,9 @@
 
             <span class="record-count">
                 共 {{ records|length }} 筆符合條件
+                <small class="english" lang="en">
+                    {{ records|length }} matching {{ 'record' if records|length == 1 else 'records' }}
+                </small>
             </span>
 
         </div>
@@ -344,19 +358,29 @@
 
                 {{ icon('trash') }}
 
-                刪除前確認
+                {# 英文小字跟著紅字（bi() 的英文預設是灰色） #}
+                <span class="bi">
+                    <span>刪除前確認</span>
+                    <small lang="en" style="color:inherit;">Before You Delete</small>
+                </span>
 
             </strong>
 
             <p>
                 即將永久刪除以上 {{ records|length }} 筆借用紀錄。
                 刪除後無法直接復原。
+                <span class="english" style="color:inherit;">
+                    The {{ records|length }} {{ 'reservation' if records|length == 1 else 'reservations' }} above will be deleted permanently. This cannot be undone.
+                </span>
             </p>
 
             {% if status == '審核通過' %}
 
             <p>
                 注意：這些紀錄可能包含尚未使用或正在使用的預約。
+                <span class="english" style="color:inherit;">
+                    Note: these may include reservations that are upcoming or in use.
+                </span>
             </p>
 
             {% endif %}
@@ -373,7 +397,12 @@
                        value="yes"
                        required>
 
-                我已確認上述紀錄，並同意永久刪除。
+                <span>
+                    我已確認上述紀錄，並同意永久刪除。
+                    <span class="english" style="color:inherit;">
+                        I have checked the records above and agree to delete them permanently.
+                    </span>
+                </span>
 
             </label>
 
@@ -423,6 +452,9 @@
 
         <p>
             請重新選擇日期或紀錄狀態。
+            <span class="english">
+                Try another date range or status.
+            </span>
         </p>
 
     </div>

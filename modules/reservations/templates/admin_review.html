@@ -136,6 +136,11 @@
         border-color: #62b9bd;
     }
 
+    /* 提示字是中英同一行，加寬才不會被截掉（手機版在下面改成整行） */
+    .ar-tools input {
+        width: 340px;
+    }
+
     .ar-table-head,
     .ar-summary {
         display: grid;
@@ -359,6 +364,11 @@
         font-size: 14px;
     }
 
+    /* 通知下面的英文小字跟著通知的綠色 */
+    .ar-notice .english {
+        color: inherit;
+    }
+
     .ar-empty {
         text-align: center;
         color: #85899d;
@@ -426,7 +436,8 @@
         {{ bi(zh, en) }}
     </div>
 
-    <div class="ar-field-value">{{ value if value is not none and value != '' else '—' }}</div>
+    {# 這一格保留換行（pre-wrap）：用 trim 去掉 bi() 前後的換行，才不會多出空白行 #}
+    <div class="ar-field-value">{{ value|string|trim if value is not none and value != '' else '—' }}</div>
 
 </div>
 
@@ -452,6 +463,9 @@
 
             <p>
                 管理校園空間及物品借用申請。
+                <span class="english">
+                    Manage campus space and equipment reservations.
+                </span>
             </p>
 
         </div>
@@ -473,9 +487,16 @@
 
     {% if success %}
 
+    {# 訊息格式是「中文\nEnglish」：第一行中文，換行後面是英文小字 #}
+    {% set message = success.splitlines() %}
+
     <div class="ar-notice" role="status">
 
-        {{ success }}
+        {{ message[0] }}
+
+        {% if message|length > 1 %}
+        <small class="english" lang="en">{{ message[1:]|join(' ') }}</small>
+        {% endif %}
 
     </div>
 
@@ -542,17 +563,17 @@
                 <input
                     type="search"
                     id="adminSearch"
-                    placeholder="搜尋活動、姓名、教室"
-                    aria-label="搜尋借用申請">
+                    placeholder="搜尋活動、姓名、教室 / Event, name, room"
+                    aria-label="搜尋借用申請 Search reservations">
 
                 <select
                     id="adminStatus"
-                    aria-label="篩選申請狀態">
+                    aria-label="篩選申請狀態 Filter by status">
 
                     {% for zh, en, count, color, soft in stats %}
 
                     <option value="{{ zh }}">
-                        {{ zh }}
+                        {{ zh }} {{ en }}
                     </option>
 
                     {% endfor %}
@@ -566,13 +587,13 @@
 
         <div class="ar-table-head">
 
-            <span>編號</span>
-            <span>活動名稱</span>
-            <span>申請人</span>
-            <span>借用教室</span>
-            <span>借用日期</span>
-            <span>申請狀態</span>
-            <span>操作</span>
+            <span>{{ bi('編號', 'ID') }}</span>
+            <span>{{ bi('活動名稱', 'Event Name') }}</span>
+            <span>{{ bi('申請人', 'Applicant') }}</span>
+            <span>{{ bi('借用教室', 'Classroom') }}</span>
+            <span>{{ bi('借用日期', 'Date') }}</span>
+            <span>{{ bi('申請狀態', 'Status') }}</span>
+            <span>{{ bi('操作', 'Actions') }}</span>
 
         </div>
 
@@ -631,11 +652,11 @@
                     <span class="ar-view">
 
                         <span class="ar-close-label">
-                            查看
+                            {{ bi('查看', 'View') }}
                         </span>
 
                         <span class="ar-open-label">
-                            收合
+                            {{ bi('收合', 'Close') }}
                         </span>
 
                     </span>
@@ -669,7 +690,8 @@
                             {{ field(
                                 '申請人身分',
                                 'Applicant Role',
-                                record.review_role
+                                role_name(record.review_role)
+                                if record.review_role else ''
                             ) }}
 
                             {{ field(
@@ -763,13 +785,13 @@
                             {{ field(
                                 '借用物品',
                                 'Reserved Equipment',
-                                record.equipment_names or '無'
+                                record.equipment_names or bi('無', 'None')
                             ) }}
 
                             {{ field(
                                 '內容摘述',
                                 'Description',
-                                record.description or '未填寫',
+                                record.description or bi('未填寫', 'Not provided'),
                                 true
                             ) }}
 
@@ -805,6 +827,9 @@
 
                             <p>
                                 此筆申請尚未開始審核。
+                                <span class="english">
+                                    Review has not started yet.
+                                </span>
                             </p>
 
                             <div class="ar-actions">
@@ -851,7 +876,7 @@
                                 id="comment-{{ record.id }}"
                                 name="review_comment"
                                 maxlength="1000"
-                                placeholder="請輸入審核意見..."
+                                placeholder="請輸入審核意見… / Enter review comments…"
                             >{{ record.review_comment or '' }}</textarea>
 
                             <div class="ar-actions">
@@ -894,7 +919,7 @@
                             {{ field(
                                 '審核結果',
                                 'Review Result',
-                                record.display_status
+                                status_name(record.display_status)
                             ) }}
 
                             {{ field(
@@ -908,7 +933,7 @@
                             {{ field(
                                 '審核意見',
                                 'Review Comments',
-                                record.review_comment or '未加註意見',
+                                record.review_comment or bi('未加註意見', 'No comments'),
                                 true
                             ) }}
 
@@ -920,10 +945,10 @@
                         <div class="ar-detail-grid" style="margin-top:18px;">
                             {{ field('實際借出時間', 'Checked Out At',
                                 record.get('borrowed_at_local').strftime('%Y-%m-%d %H:%M:%S')
-                                if record.get('borrowed_at_local') else '尚未借出') }}
+                                if record.get('borrowed_at_local') else bi('尚未借出', 'Not checked out yet')) }}
                             {{ field('實際歸還時間', 'Returned At',
                                 record.get('returned_at_local').strftime('%Y-%m-%d %H:%M:%S')
-                                if record.get('returned_at_local') else '尚未歸還') }}
+                                if record.get('returned_at_local') else bi('尚未歸還', 'Not returned yet')) }}
                         </div>
 
                         {% if record.status != '已歸還' %}
@@ -967,14 +992,16 @@
                 目前沒有符合條件的借用申請
             </p>
 
-            <small>
+            <small lang="en">
                 No matching reservations found.
             </small>
 
         </div>
 
+        {# 中文一行、英文小字一行；下面的程式篩選後會用 setBi 換成「顯示 N 筆」 #}
         <div class="ar-result-count" id="adminResultCount">
             共 {{ records|length }} 筆申請
+            <small class="english" lang="en">{{ records|length }} applications</small>
         </div>
 
     </section>
@@ -1024,8 +1051,12 @@
 
         adminEmpty.hidden = count !== 0;
 
-        adminResultCount.textContent =
-            `顯示 ${count} 筆，共 ${adminRecords.length} 筆申請`;
+        // setBi：中文一行、英文小字一行（在每頁都會載入的 /static/site-header.js）
+        setBi(
+            adminResultCount,
+            `顯示 ${count} 筆，共 ${adminRecords.length} 筆申請\n`
+            + `Showing ${count} of ${adminRecords.length} applications`
+        );
     }
 
     adminSearch.addEventListener("input", filterAdminRecords);
