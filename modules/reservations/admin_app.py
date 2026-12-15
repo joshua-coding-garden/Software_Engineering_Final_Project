@@ -182,12 +182,13 @@ def admin_dashboard(
 
             counts[status] += 1
 
+    # 訊息格式是「中文\nEnglish」：模板顯示時第一行是中文，下面一行小字英文
     messages = {
-        "started": "已開始審核申請",
-        "approved": "借用申請審核通過",
-        "rejected": "借用申請已退件",
-        "borrowed": "已確認借出",
-        "returned": "已確認歸還"
+        "started": "已開始審核申請\nReview started.",
+        "approved": "借用申請審核通過\nReservation approved.",
+        "rejected": "借用申請已退件\nReservation rejected.",
+        "borrowed": "已確認借出\nCheckout confirmed.",
+        "returned": "已確認歸還\nReturn confirmed."
     }
 
     response = templates.TemplateResponse(
@@ -224,7 +225,7 @@ def review_reservation(
 
         raise HTTPException(
             status_code=403,
-            detail="無效的表單驗證"
+            detail="無效的表單驗證 / Invalid form token."
         )
 
     review_comment = review_comment.strip()
@@ -233,7 +234,7 @@ def review_reservation(
 
         raise HTTPException(
             status_code=400,
-            detail="審核意見不可超過 1000 字"
+            detail="審核意見不可超過 1000 字 / Review comments cannot be longer than 1000 characters."
         )
 
     actions = {
@@ -260,7 +261,7 @@ def review_reservation(
 
         raise HTTPException(
             status_code=400,
-            detail="無效的審核操作"
+            detail="無效的審核操作 / Invalid review action."
         )
 
     old_status, new_status, notice = actions[action]
@@ -325,14 +326,14 @@ def review_reservation(
 
                     raise HTTPException(
                         status_code=409,
-                        detail="此申請不存在或目前不可審核"
+                        detail="此申請不存在或目前不可審核 / This reservation does not exist or cannot be reviewed now."
                     )
 
     except ExclusionViolation:
 
         raise HTTPException(
             status_code=409,
-            detail="此教室的預約時間發生衝突，無法完成審核"
+            detail="此教室的預約時間發生衝突，無法完成審核 / This room has a conflicting reservation, so the review cannot be completed."
         )
 
 
@@ -353,21 +354,21 @@ def validate_cleanup(
 
         raise HTTPException(
             status_code=400,
-            detail="無效的日期類型"
+            detail="無效的日期類型 / Invalid date type."
         )
 
     if status not in CLEANUP_STATUSES:
 
         raise HTTPException(
             status_code=400,
-            detail="無效的刪除狀態"
+            detail="無效的刪除狀態 / Invalid status for deletion."
         )
 
     if start_date > end_date:
 
         raise HTTPException(
             status_code=400,
-            detail="開始日期不可晚於結束日期"
+            detail="開始日期不可晚於結束日期 / The start date cannot be later than the end date."
         )
 
 
@@ -504,14 +505,14 @@ def cleanup_delete(
 
         raise HTTPException(
             status_code=403,
-            detail="無效的表單驗證"
+            detail="無效的表單驗證 / Invalid form token."
         )
 
     if confirm != "yes":
 
         raise HTTPException(
             status_code=400,
-            detail="請先確認刪除操作"
+            detail="請先確認刪除操作 / Please confirm the deletion first."
         )
 
     validate_cleanup(

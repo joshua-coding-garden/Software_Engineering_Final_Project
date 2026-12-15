@@ -26,12 +26,13 @@ logger = logging.getLogger(__name__)
 
 PAGE_URL = "/reservations/admin/items"
 
+# 訊息格式是「中文\nEnglish」：模板顯示時第一行是中文，下面一行小字英文
 NOTICES = {
-    "created": "已新增物品",
-    "updated": "已儲存物品",
-    "activated": "已重新啟用物品，借用表單會再列出",
-    "deactivated": "已停用物品，借用表單不會再列出",
-    "deleted": "已刪除物品"
+    "created": "已新增物品\nEquipment added.",
+    "updated": "已儲存物品\nEquipment saved.",
+    "activated": "已重新啟用物品，借用表單會再列出\nEquipment reactivated; it appears in the reservation form again.",
+    "deactivated": "已停用物品，借用表單不會再列出\nEquipment deactivated; it no longer appears in the reservation form.",
+    "deleted": "已刪除物品\nEquipment deleted."
 }
 
 STATUS_FILTERS = {
@@ -65,7 +66,7 @@ def check_csrf(csrf_token):
 
         raise HTTPException(
             status_code=403,
-            detail="無效的表單驗證"
+            detail="無效的表單驗證 / Invalid form token."
         )
 
 
@@ -75,10 +76,13 @@ def parse_item_form(item_name, quantity):
     name = item_name.strip()
 
     if not name:
-        raise ValueError("請填寫物品名稱")
+        raise ValueError("請填寫物品名稱\nPlease enter the equipment name.")
 
     if len(name) > 100:
-        raise ValueError("物品名稱不可超過 100 個字")
+        raise ValueError(
+            "物品名稱不可超過 100 個字\n"
+            "The equipment name cannot be longer than 100 characters."
+        )
 
     quantity = quantity.strip()
 
@@ -88,10 +92,16 @@ def parse_item_form(item_name, quantity):
     try:
         number = int(quantity)
     except ValueError:
-        raise ValueError("數量請填整數；不計數量就留空")
+        raise ValueError(
+            "數量請填整數；不計數量就留空\n"
+            "Please enter a whole number, or leave it blank if it is not counted."
+        )
 
     if number < 0 or number > 9999:
-        raise ValueError("數量必須介於 0 到 9999")
+        raise ValueError(
+            "數量必須介於 0 到 9999\n"
+            "The quantity must be between 0 and 9999."
+        )
 
     return name, number
 
@@ -162,7 +172,7 @@ def render_items_page(
         editing = get_item(edit_id)
 
         if editing is None:
-            error = error or "找不到這個物品"
+            error = error or "找不到這個物品\nEquipment not found."
 
     # 表單預設值：編輯時帶入原本的資料；送出失敗時保留使用者剛填的內容
     if form is None and editing is not None:
@@ -241,7 +251,7 @@ def create_item(
         error = str(e)
 
     except psycopg.errors.UniqueViolation:
-        error = f"已經有叫「{name}」的物品"
+        error = f"已經有叫「{name}」的物品\nThere is already equipment named “{name}”."
 
     else:
         logger.info(
@@ -282,13 +292,13 @@ def update_item(
                     (name, number, item_id)
                 )
                 if cur.fetchone() is None:
-                    raise HTTPException(status_code=404, detail="找不到這個物品")
+                    raise HTTPException(status_code=404, detail="找不到這個物品 / Equipment not found.")
 
     except ValueError as e:
         error = str(e)
 
     except psycopg.errors.UniqueViolation:
-        error = f"已經有叫「{name}」的物品"
+        error = f"已經有叫「{name}」的物品\nThere is already equipment named “{name}”."
 
     else:
         logger.info(
@@ -328,7 +338,7 @@ def toggle_item(
             item = cur.fetchone()
 
     if item is None:
-        raise HTTPException(status_code=404, detail="找不到這個物品")
+        raise HTTPException(status_code=404, detail="找不到這個物品 / Equipment not found.")
 
     logger.info(
         "管理員 user_id=%s %s物品 item_id=%s name=%r",
@@ -362,12 +372,16 @@ def delete_item(
                 item = cur.fetchone()
 
                 if item is None:
-                    raise HTTPException(status_code=404, detail="找不到這個物品")
+                    raise HTTPException(status_code=404, detail="找不到這個物品 / Equipment not found.")
 
                 if item["reservation_count"] > 0:
+                    count = item["reservation_count"]
                     raise ValueError(
-                        f"「{item['item_name']}」有 {item['reservation_count']} 筆借用紀錄，"
-                        "不能刪除；不再出借請改用「停用」"
+                        f"「{item['item_name']}」有 {count} 筆借用紀錄，"
+                        "不能刪除；不再出借請改用「停用」\n"
+                        f"“{item['item_name']}” has {count} "
+                        f"{'reservation' if count == 1 else 'reservations'} and cannot be deleted. "
+                        "Deactivate it instead."
                     )
 
                 cur.execute("DELETE FROM items WHERE id = %s", (item_id,))
@@ -376,7 +390,10 @@ def delete_item(
         error = str(e)
 
     except psycopg.errors.ForeignKeyViolation:
-        error = "這個物品已經有借用紀錄，不能刪除；不再出借請改用「停用」"
+        error = (
+            "這個物品已經有借用紀錄，不能刪除；不再出借請改用「停用」\n"
+            "This equipment has reservations and cannot be deleted. Deactivate it instead."
+        )
 
     else:
         logger.info(
