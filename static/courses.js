@@ -1,6 +1,9 @@
 // 每門課是「每週固定時段」：weekday 1 = 星期一 … 7 = 星期日（和暨大課表時間代碼的數字一樣）
 // 時間另訂的課，weekday、start_time、end_time 都是 null
 const WEEKDAY_NAMES = ['', '一', '二', '三', '四', '五', '六', '日'];
+// 英文：表頭、衝堂清單用全名；上課時間這種一整串的用縮寫，例如「Mon, periods b–d」
+const WEEKDAY_EN = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const WEEKDAY_SHORT_EN = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 // 學校節次表（表單與週課表共用）。要新增節次，只要在這裡加一行
 const PERIODS = [
@@ -14,10 +17,21 @@ const PERIODS = [
   { code: 'g', start: '15:30', end: '16:20' },
 ];
 
+// 領域類別：資料庫裡存的是中文，英文只用來顯示
 const CATEGORIES = ['必修', '選修', '通識', '體育'];
+const CATEGORY_EN = { 必修: 'Required', 選修: 'Elective', 通識: 'General Education', 體育: 'Physical Education' };
 
 // 開課審核狀態：只有「已開課」的課會占用教室、讓學生選
 const STATUS_LABELS = { approved: '已開課', pending: '審核中', rejected: '退回' };
+const STATUS_EN = { approved: 'Open', pending: 'Pending', rejected: 'Rejected' };
+
+// 中英兩行（bi() 在 site-header.js）
+const weekdayHTML = (weekday) => bi(`星期${WEEKDAY_NAMES[weekday]}`, WEEKDAY_EN[weekday]);
+const categoryHTML = (category) => bi(category, CATEGORY_EN[category]);
+const statusHTML = (status) => bi(STATUS_LABELS[status], STATUS_EN[status]);
+
+// 英文的單複數，例如 plural(1, 'course') → "1 course"、plural(3, 'course') → "3 courses"
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 const state = {
   user: null,       // 目前登入的使用者 { id, username, name, role, department, ... }
@@ -51,14 +65,16 @@ async function api(url, options = {}) {
   const response = await fetch(url, { ...options, headers });
   if (response.status === 401) {
     goToLogin();
-    throw new Error('請先登入');
+    throw new Error('請先登入\nPlease log in first.');
   }
   if (!response.ok) {
-    let message = `發生錯誤（HTTP ${response.status}）`;
+    let message = `發生錯誤（HTTP ${response.status}）\nSomething went wrong (HTTP ${response.status}).`;
     try {
       const data = await response.json();
-      if (typeof data.detail === 'string') message = data.detail;
-      else if (Array.isArray(data.detail)) message = '輸入資料格式不正確，請檢查每個欄位';
+      if (typeof data.detail === 'string') message = data.detail; // 後端的訊息是「中文\nEnglish」
+      else if (Array.isArray(data.detail)) {
+        message = '輸入資料格式不正確，請檢查每個欄位\nSome fields are not in the right format. Please check each field.';
+      }
     } catch {
 
     }
@@ -74,9 +90,16 @@ function esc(value) {
   ));
 }
 
+// 下拉選單的選項：<option> 不能換行，中英放同一行
+//   data-zh 留下中文，給課表圖片的標題用（圖片目前只有中文）
+function option(value, zh, en = '') {
+  return `<option value="${esc(value)}" data-zh="${esc(zh)}">${esc(en ? `${zh} ${en}` : zh)}</option>`;
+}
+
+// 訊息是「中文\nEnglish」：中文一行、英文小字一行（setBi 在 site-header.js）
 function showMessage(text, isError = false) {
   const box = $('message');
-  box.textContent = text;
+  setBi(box, text);
   box.className = isError ? 'message error' : 'message';
   box.hidden = !text;
 }
@@ -111,82 +134,109 @@ function codesText(first, last) {
   return first === last ? PERIODS[first].code : `${PERIODS[first].code}–${PERIODS[last].code}`;
 }
 
-// 節次（時間），例如「b–d 節（09:10–12:00）」
-function periodLabel(course) {
+// 英文的節次，例如「periods b–d」；只有一節時是「period b」
+function periodsEn(first, last) {
+  return `${first === last ? 'period' : 'periods'} ${codesText(first, last)}`;
+}
+
+// 節次（時間），例如「b–d 節（09:10–12:00）」；en 時是「periods b–d (09:10–12:00)」
+function periodLabel(course, en = false) {
   const time = `${hhmm(course.start_time)}–${hhmm(course.end_time)}`;
   const range = periodRange(course);
-  return range ? `${codesText(range.first, range.last)} 節（${time}）` : time;
+  if (!range) return time;
+  return en
+    ? `${periodsEn(range.first, range.last)} (${time})`
+    : `${codesText(range.first, range.last)} 節（${time}）`;
 }
 
-// 上課時間，例如「星期一 b–d 節（09:10–12:00）」
-function scheduleLabel(course) {
-  return isTba(course) ? '時間另訂' : `星期${WEEKDAY_NAMES[course.weekday]} ${periodLabel(course)}`;
+// 上課時間，例如「星期一 b–d 節（09:10–12:00）」；en 時是「Mon, periods b–d (09:10–12:00)」
+function scheduleLabel(course, en = false) {
+  if (isTba(course)) return en ? 'Time TBA' : '時間另訂';
+  return en
+    ? `${WEEKDAY_SHORT_EN[course.weekday]}, ${periodLabel(course, true)}`
+    : `星期${WEEKDAY_NAMES[course.weekday]} ${periodLabel(course)}`;
 }
 
-// 簡短的節次，例如「b–d 節」；時間沒有對齊節次時是「09:10–12:00」
-function shortPeriod(course) {
+// 上課時間，中英兩行
+const scheduleHTML = (course) => bi(scheduleLabel(course), scheduleLabel(course, true));
+
+// 簡短的節次，例如「b–d 節」（en：「periods b–d」）；時間沒有對齊節次時是「09:10–12:00」
+function shortPeriod(course, en = false) {
   const range = periodRange(course);
-  return range
-    ? `${codesText(range.first, range.last)} 節`
-    : `${hhmm(course.start_time)}–${hhmm(course.end_time)}`;
+  if (!range) return `${hhmm(course.start_time)}–${hhmm(course.end_time)}`;
+  return en ? periodsEn(range.first, range.last) : `${codesText(range.first, range.last)} 節`;
 }
 
-// 簡短的上課時間（找課清單用），例如「星期一 b–d 節」
-function shortSchedule(course) {
-  return isTba(course) ? '時間另訂' : `星期${WEEKDAY_NAMES[course.weekday]} ${shortPeriod(course)}`;
+// 簡短的上課時間（找課清單用），例如「星期一 b–d 節」（en：「Mon, periods b–d」）
+function shortSchedule(course, en = false) {
+  if (isTba(course)) return en ? 'Time TBA' : '時間另訂';
+  return en
+    ? `${WEEKDAY_SHORT_EN[course.weekday]}, ${shortPeriod(course, true)}`
+    : `星期${WEEKDAY_NAMES[course.weekday]} ${shortPeriod(course)}`;
 }
 
-// 學生已選的學分和門數，例如「已選 9 學分・3 門課」
+// 學生已選的學分和門數，例如「已選 9 學分・3 門課\n9 credits · 3 courses enrolled」（用 setBi 顯示）
 function creditsText() {
   const credits = state.enrolled.reduce((sum, c) => sum + c.credits, 0);
-  return `已選 ${credits} 學分・${state.enrolled.length} 門課`;
+  const count = state.enrolled.length;
+  return `已選 ${credits} 學分・${count} 門課\n${plural(credits, 'credit')} · ${plural(count, 'course')} enrolled`;
 }
 
 const enrolledIds = () => new Set(state.enrolled.map((c) => c.course_id));
 
 const statusTag = (course) =>
-  `<span class="status-tag ${course.status}">${STATUS_LABELS[course.status]}</span>`;
+  `<span class="status-tag ${course.status}">${statusHTML(course.status)}</span>`;
+
+// 衝堂的說明，中英兩行，例如「⚠ 和「統計學」衝堂（同教室）」「Conflicts with "統計學" (same room)」
+//   x 是 findConflicts 的一筆：{ course: 對方的課, sameRoom, sameTeacher }
+function clashHTML(x) {
+  const name = x.course.course_name;
+  const reason = conflictReason(x);
+  return bi(`⚠ 和「${name}」衝堂${reason ? `（${reason}）` : ''}`,
+    `Conflicts with "${name}"${reason ? ` (${conflictReason(x, true)})` : ''}`);
+}
 
 // 清單的「狀態」欄：
 //   退回的課下面加上系辦寫的原因（學生看不到原因）
 //   conflicts：和這門課衝堂的課（只有老師、管理員會傳），每個對象一行，例如「⚠ 和「統計學」衝堂（同教室）」
 function statusCell(course, conflicts = []) {
   const comment = course.status === 'rejected' && course.review_comment && !isStudent()
-    ? `<small class="review-comment">原因：${esc(course.review_comment)}</small>` : '';
-  const clashes = conflicts.map((x) =>
-    `<span class="clash-text">⚠ 和「${esc(x.course.course_name)}」衝堂（${conflictReason(x)}）</span>`).join('');
+    ? `<small class="review-comment">原因 Reason：${esc(course.review_comment)}</small>` : '';
+  const clashes = conflicts.map((x) => `<span class="clash-text">${clashHTML(x)}</span>`).join('');
   return statusTag(course) + comment + clashes;
 }
 
 const codeText = (course) => (course.course_code ? esc(course.course_code) : '<span class="muted">—</span>');
-const teacherText = (course) => (course.teacher_name ? esc(course.teacher_name) : '<span class="muted">尚未指派</span>');
+const teacherText = (course) => (course.teacher_name
+  ? esc(course.teacher_name) : `<span class="muted">${bi('尚未指派', 'Unassigned')}</span>`);
 const roomText = (course) => (course.room_code
-  ? esc(`${course.room_code} ${course.room_name}`) : '<span class="muted">未指定</span>');
+  ? esc(`${course.room_code} ${course.room_name}`) : `<span class="muted">${bi('未指定', 'Not set')}</span>`);
 
 
 function fillScheduleOptions() {
+  // 例如「b 節 Period b（09:10–10:00）」
   const periods = PERIODS.map((p, index) =>
-    `<option value="${index}">${p.code} 節（${p.start}–${p.end}）</option>`
+    option(index, `${p.code} 節`, `Period ${p.code}（${p.start}–${p.end}）`)
   ).join('');
-  $('startPeriod').innerHTML = '<option value="">請選擇</option>' + periods;
-  $('endPeriod').innerHTML = '<option value="">請選擇</option>' + periods;
+  const choose = option('', '請選擇', 'Select');
+  $('startPeriod').innerHTML = choose + periods;
+  $('endPeriod').innerHTML = choose + periods;
 
   const weekdays = [1, 2, 3, 4, 5, 6, 7].map((w) =>
-    `<option value="${w}">星期${WEEKDAY_NAMES[w]}</option>`
+    option(w, `星期${WEEKDAY_NAMES[w]}`, WEEKDAY_EN[w])
   ).join('');
-  $('weekday').innerHTML = '<option value="">請選擇</option>' + weekdays +
-    '<option value="tba">時間另訂</option>';
-  $('qWeekday').innerHTML = '<option value="">全部星期</option>' + weekdays +
-    '<option value="tba">時間另訂</option>';
+  const tba = option('tba', '時間另訂', 'Time TBA');
+  $('weekday').innerHTML = choose + weekdays + tba;
+  $('qWeekday').innerHTML = option('', '全部星期', 'All days') + weekdays + tba;
 }
 
-// 領域類別（表單、查詢列）和審核狀態（查詢列）的選項
+// 領域類別（表單、查詢列）和審核狀態（查詢列）的選項；value 還是中文類別（資料庫存的值）
 function fillCategoryOptions() {
-  const categories = CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('');
+  const categories = CATEGORIES.map((c) => option(c, c, CATEGORY_EN[c])).join('');
   $('category').innerHTML = categories;
-  $('qCategory').innerHTML = '<option value="">全部類別</option>' + categories;
-  $('qStatus').innerHTML = '<option value="">全部狀態</option>' +
-    Object.entries(STATUS_LABELS).map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+  $('qCategory').innerHTML = option('', '全部類別', 'All categories') + categories;
+  $('qStatus').innerHTML = option('', '全部狀態', 'All statuses') +
+    Object.keys(STATUS_LABELS).map((s) => option(s, STATUS_LABELS[s], STATUS_EN[s])).join('');
 }
 
 // 選「時間另訂」時不用選節次
@@ -204,8 +254,8 @@ function fillDepartmentOptions() {
   const names = [...new Set(state.allCourses.map((c) => c.department))].sort();
 
   const current = $('qDepartment').value; // 重新產生選項後，保留原本選的系所
-  $('qDepartment').innerHTML = '<option value="">全部系所</option>' +
-    names.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+  $('qDepartment').innerHTML = option('', '全部系所', 'All departments') +
+    names.map((name) => option(name, name)).join('');
   $('qDepartment').value = current;
 
   const suggestions = new Set(names);
@@ -229,23 +279,24 @@ async function loadCurrentUser() {
 
 async function loadSpaceOptions() {
   const spaces = await api('/api/spaces');
-  const options = spaces.map((s) =>
-    `<option value="${s.space_id}">${esc(s.room_code)} ${esc(s.room_name)}` +
-    `${s.capacity ? `（${s.capacity} 人）` : ''}</option>`
-  ).join('');
-  $('space').innerHTML = '<option value="">（未指定）</option>' + options;
-  $('filterSpace').innerHTML = '<option value="">全部教室</option>' + options; // 查詢列
+  // 例如「427 一般教室（40 人／40 seats）」；data-zh 只留中文
+  const options = spaces.map((s) => {
+    const room = `${s.room_code} ${s.room_name}`;
+    const zh = s.capacity ? `${room}（${s.capacity} 人）` : room;
+    const text = s.capacity ? `${room}（${s.capacity} 人／${s.capacity} seats）` : room;
+    return `<option value="${s.space_id}" data-zh="${esc(zh)}">${esc(text)}</option>`;
+  }).join('');
+  $('space').innerHTML = '<option value="">（未指定 Not set）</option>' + options;
+  $('filterSpace').innerHTML = option('', '全部教室', 'All rooms') + options; // 查詢列
 }
 
 async function loadTeacherOptions() {
   const teachers = await api('/api/teachers');
-  const options = teachers.map((t) =>
-    `<option value="${t.id}">${esc(t.name)}</option>`
-  ).join('');
-  $('teacher').innerHTML = '<option value="">（尚未指派）</option>' + options;
+  const options = teachers.map((t) => option(t.id, t.name)).join('');
+  $('teacher').innerHTML = '<option value="">（尚未指派 Unassigned）</option>' + options;
   // 查詢列：多一個「尚未指派」選項
-  $('filterTeacher').innerHTML = '<option value="">全部老師</option>' + options +
-    '<option value="none">（尚未指派）</option>';
+  $('filterTeacher').innerHTML = option('', '全部老師', 'All teachers') + options +
+    '<option value="none" data-zh="（尚未指派）">（尚未指派 Unassigned）</option>';
 }
 
 
@@ -267,8 +318,12 @@ function renderLayout() {
   $('reviewCard').hidden = role !== 'admin';
   $('conflictCard').hidden = role !== 'admin';
   $('dragHint').hidden = role !== 'admin';
-  $('calendarTitle').textContent = { admin: '週課表', teacher: '我的課表', student: '我的課表' }[role];
-  $('listTitle').textContent = { admin: '所有課程', teacher: '我的課程', student: '我選的課' }[role];
+  $('calendarTitle').innerHTML = role === 'admin' ? bi('週課表', 'Weekly Timetable') : bi('我的課表', 'My Timetable');
+  $('listTitle').innerHTML = {
+    admin: bi('所有課程', 'All Courses'),
+    teacher: bi('我的課程', 'My Courses'),
+    student: bi('我選的課', 'My Enrolled Courses'),
+  }[role];
 }
 
 
@@ -298,7 +353,8 @@ function matchesQuery(c) {
 // 查詢條件改變、或資料重新載入後，重畫所有區塊
 function renderAll() {
   if (!state.user) return; // 還在載入使用者資料
-  $('searchCount').textContent = `符合 ${state.allCourses.filter(matchesQuery).length} 門課`;
+  const count = state.allCourses.filter(matchesQuery).length;
+  $('searchCount').innerHTML = bi(`符合 ${count} 門課`, plural(count, 'matching course'));
   renderCourses();
   renderCalendar();
   renderPicker();
@@ -339,16 +395,19 @@ function renderCourses() {
   const courses = listCourses();
   // 狀態欄的衝堂和週課表用同一份資料：管理員比對全部課程，老師只比對自己的課；學生的清單不標衝堂
   const conflicts = student ? new Map() : calendarConflicts(courses);
-  $('courseCount').textContent = student ? creditsText() : `共 ${courses.length} 門課`;
-  $('emptyHint').textContent = student ? '你還沒有選課，請從上方的「找課」加入' : '沒有符合條件的課程';
+  if (student) setBi($('courseCount'), creditsText());
+  else $('courseCount').innerHTML = bi(`共 ${courses.length} 門課`, plural(courses.length, 'course'));
+  setBi($('emptyHint'), student
+    ? '你還沒有選課，請從上方的「找課」加入\nYou have not enrolled in any courses yet. Add one from "Find Courses" above.'
+    : '沒有符合條件的課程\nNo courses match the filters.');
   $('emptyHint').hidden = courses.length > 0;
 
   $('courseRows').innerHTML = courses.map((c) => `
     <tr class="${c.course_id === state.editingId ? 'editing' : ''}">
-      <td>${scheduleLabel(c)}</td>
+      <td>${scheduleHTML(c)}</td>
       <td>${codeText(c)}</td>
       <td>${esc(c.course_name)}</td>
-      <td>${esc(c.category)}</td>
+      <td>${categoryHTML(c.category)}</td>
       <td>${esc(c.department)}</td>
       <td>${c.credits}</td>
       <td>${teacherText(c)}</td>
@@ -357,9 +416,9 @@ function renderCourses() {
       <td>${esc(c.notes)}</td>
       <td class="row-actions">
         ${student
-          ? `<button type="button" class="danger" data-drop="${c.course_id}">移除</button>`
-          : `<button type="button" data-edit="${c.course_id}">編輯</button>
-             <button type="button" class="danger" data-delete="${c.course_id}">刪除</button>`}
+          ? `<button type="button" class="danger" data-drop="${c.course_id}">${bi('移除', 'Remove')}</button>`
+          : `<button type="button" data-edit="${c.course_id}">${bi('編輯', 'Edit')}</button>
+             <button type="button" class="danger" data-delete="${c.course_id}">${bi('刪除', 'Delete')}</button>`}
       </td>
     </tr>`).join('');
 }
@@ -373,11 +432,14 @@ async function refreshAll() {
   await Promise.all(tasks);
 }
 
-// 衝堂清單表格裡的一堂課：課程名稱，下面一行是節次、老師、教室
+// 衝堂清單表格裡的一堂課：課程名稱，下面是節次、老師、教室（中英兩行）
 function conflictCourseText(c) {
+  const teacher = (en) => c.teacher_name || (en ? 'Unassigned' : '尚未指派');
+  const room = (en) => c.room_code || (en ? 'No room' : '未指定教室');
   return `
     <strong>${esc(c.course_name)}</strong>${c.status === 'pending' ? ` ${statusTag(c)}` : ''}<br>
-    <span class="muted">${periodLabel(c)}・${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}・${c.room_code ? esc(c.room_code) : '未指定教室'}</span>`;
+    <span class="muted">${bi(`${periodLabel(c)}・${teacher(false)}・${room(false)}`,
+      `${periodLabel(c, true)} · ${teacher(true)} · ${room(true)}`)}</span>`;
 }
 
 // 載入所有衝堂組合（限管理員）
@@ -393,15 +455,19 @@ function renderConflicts() {
   const all = state.conflicts;
   const shown = all.filter((x) => matchesQuery(x.first) || matchesQuery(x.second));
   const filtering = timetableFilters().length > 0; // 查詢列有沒有任何條件（和課表圖片標題用同一個判斷）
-  $('conflictCount').textContent = filtering ? `共 ${shown.length} 組（全部 ${all.length} 組）` : `共 ${all.length} 組`;
-  $('noConflictHint').textContent = all.length ? '沒有符合查詢條件的衝堂' : '目前沒有衝堂';
+  $('conflictCount').innerHTML = filtering
+    ? bi(`共 ${shown.length} 組（全部 ${all.length} 組）`, `${shown.length} of ${plural(all.length, 'conflict')}`)
+    : bi(`共 ${all.length} 組`, plural(all.length, 'conflict'));
+  setBi($('noConflictHint'), all.length
+    ? '沒有符合查詢條件的衝堂\nNo conflicts match the filters.'
+    : '目前沒有衝堂\nNo conflicts right now.');
   $('noConflictHint').hidden = shown.length > 0;
   $('conflictRows').innerHTML = shown.map((x) => `
     <tr>
-      <td>星期${WEEKDAY_NAMES[x.first.weekday]}</td>
+      <td>${weekdayHTML(x.first.weekday)}</td>
       <td>
-        ${x.same_room ? '<span class="conflict-tag">同教室</span>' : ''}
-        ${x.same_teacher ? '<span class="conflict-tag">同老師</span>' : ''}
+        ${x.same_room ? `<span class="conflict-tag">${bi('同教室', 'Same room')}</span>` : ''}
+        ${x.same_teacher ? `<span class="conflict-tag">${bi('同老師', 'Same teacher')}</span>` : ''}
       </td>
       <td>${conflictCourseText(x.first)}</td>
       <td>${conflictCourseText(x.second)}</td>
@@ -431,12 +497,17 @@ function findConflicts(courses, { timeOnly = false } = {}) {
 }
 
 // 衝堂原因：「同教室」「同老師」或「同教室、同老師」；學生的課表只看時間，沒有原因
-const conflictReason = (x) => [x.sameRoom && '同教室', x.sameTeacher && '同老師'].filter(Boolean).join('、');
+//   en 時是「same room」「same teacher」或「same room, same teacher」
+const conflictReason = (x, en = false) => [
+  x.sameRoom && (en ? 'same room' : '同教室'),
+  x.sameTeacher && (en ? 'same teacher' : '同老師'),
+].filter(Boolean).join(en ? ', ' : '、');
 
-// 衝堂對象，例如「統計學（同教室）」；沒有原因時只有課名
-function conflictPartnerText(x) {
-  const reason = conflictReason(x);
-  return reason ? `${x.course.course_name}（${reason}）` : x.course.course_name;
+// 衝堂對象，例如「統計學（同教室）」（en：「統計學 (same room)」）；沒有原因時只有課名
+function conflictPartnerText(x, en = false) {
+  const reason = conflictReason(x, en);
+  if (!reason) return x.course.course_name;
+  return en ? `${x.course.course_name} (${reason})` : `${x.course.course_name}（${reason}）`;
 }
 
 // 和這門課同時段、而且同教室或同老師的「已開課」課程（規則和後端核准前的檢查一樣）
@@ -456,27 +527,28 @@ function findApprovedClash(course) {
 function renderReviewList() {
   if (state.user.role !== 'admin') return;
   const pending = state.allCourses.filter((c) => c.status === 'pending');
-  $('reviewCount').textContent = `${pending.length} 件待審核`;
+  $('reviewCount').innerHTML = bi(`${pending.length} 件待審核`, `${pending.length} pending`);
   $('reviewEmpty').hidden = pending.length > 0;
   $('reviewRows').innerHTML = pending.map((c) => {
     const clash = findApprovedClash(c);
-    const reason = clash && (clash.space_id !== null && clash.space_id === c.space_id ? '同教室' : '同老師');
+    // 同教室優先（和原本一樣只寫一個原因）
+    const sameRoom = Boolean(clash) && clash.space_id !== null && clash.space_id === c.space_id;
     return `
       <tr>
-        <td>${scheduleLabel(c)}</td>
+        <td>${scheduleHTML(c)}</td>
         <td>${codeText(c)}</td>
         <td>${esc(c.course_name)}${c.notes ? `<br><small class="muted">${esc(c.notes)}</small>` : ''}</td>
-        <td>${esc(c.category)}</td>
+        <td>${categoryHTML(c.category)}</td>
         <td>${c.credits}</td>
         <td>${teacherText(c)}</td>
         <td>${roomText(c)}</td>
         <td>${clash
-          ? `<span class="clash-text">⚠ 和「${esc(clash.course_name)}」衝堂（${reason}）</span>`
-          : '<span class="ok-text">✓ 沒有衝堂</span>'}</td>
+          ? `<span class="clash-text">${clashHTML({ course: clash, sameRoom, sameTeacher: !sameRoom })}</span>`
+          : `<span class="ok-text">${bi('✓ 沒有衝堂', 'No conflicts')}</span>`}</td>
         <td class="row-actions">
-          <button type="button" data-approve="${c.course_id}">核准</button>
-          <button type="button" class="danger" data-reject="${c.course_id}">退回</button>
-          <button type="button" class="secondary" data-edit="${c.course_id}">編輯</button>
+          <button type="button" data-approve="${c.course_id}">${bi('核准', 'Approve')}</button>
+          <button type="button" class="danger" data-reject="${c.course_id}">${bi('退回', 'Reject')}</button>
+          <button type="button" class="secondary" data-edit="${c.course_id}">${bi('編輯', 'Edit')}</button>
         </td>
       </tr>`;
   }).join('');
@@ -489,7 +561,8 @@ async function approveCourse(course) {
       body: JSON.stringify({ decision: 'approved' }),
     });
     await refreshAll();
-    showMessage(`已核准「${course.course_name}」，學生現在可以選這門課`);
+    showMessage(`已核准「${course.course_name}」，學生現在可以選這門課\n`
+      + `Approved "${course.course_name}". Students can enroll in it now.`);
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -497,8 +570,9 @@ async function approveCourse(course) {
 
 function openRejectDialog(course) {
   state.rejecting = course;
-  $('rejectCourse').textContent =
-    `${course.course_name}（${course.teacher_name ?? '尚未指派老師'}・${scheduleLabel(course)}）`;
+  setBi($('rejectCourse'),
+    `${course.course_name}（${course.teacher_name ?? '尚未指派老師'}・${scheduleLabel(course)}）\n`
+    + `${course.course_name} (${course.teacher_name ?? 'no teacher assigned'} · ${scheduleLabel(course, true)})`);
   $('rejectComment').value = '';
   $('rejectError').hidden = true;
   $('rejectDialog').showModal();
@@ -510,7 +584,7 @@ async function rejectCourse(event) {
   const course = state.rejecting;
   const comment = $('rejectComment').value.trim();
   if (!comment) {
-    $('rejectError').textContent = '請寫退回原因，老師才知道要怎麼修改';
+    setBi($('rejectError'), '請寫退回原因，老師才知道要怎麼修改\nPlease give a reason so the teacher knows what to change.');
     $('rejectError').hidden = false;
     return;
   }
@@ -522,9 +596,9 @@ async function rejectCourse(event) {
     $('rejectDialog').close();
     state.rejecting = null;
     await refreshAll();
-    showMessage(`已退回「${course.course_name}」`);
+    showMessage(`已退回「${course.course_name}」\nRejected "${course.course_name}".`);
   } catch (error) {
-    $('rejectError').textContent = error.message;
+    setBi($('rejectError'), error.message);
     $('rejectError').hidden = false;
   }
 }
@@ -537,6 +611,7 @@ async function rejectCourse(event) {
 //   preview：學生在找課清單上預覽的課（虛線框）
 //   removable：學生課表上的課，右上角有「×」可以移除
 //   還沒開課的課（審核中、退回）加上狀態標示
+//   方塊裡每一行都是一個 span（.chip span 是 display: block）；要翻譯的行直接用 bi()，它本身就是 span
 function courseChip(c, {
   conflicts = [], listConflicts = false, dragPeriod = null, preview = false, removable = false,
 } = {}) {
@@ -545,18 +620,22 @@ function courseChip(c, {
   const notOpen = c.status !== 'approved';
   const classes = ['chip', conflict && 'conflict', draggable && 'draggable', preview && 'preview',
     notOpen && `status-${c.status}`].filter(Boolean).join(' ');
+  // 衝堂對象：有原因時下面一行是英文；學生的課表沒有原因，只有課名，不用再寫一次
+  const partner = (x) => (conflictReason(x)
+    ? bi(`・${conflictPartnerText(x)}`, conflictPartnerText(x, true))
+    : esc(`・${x.course.course_name}`));
   return `
     <div class="${classes}"
       ${draggable ? `draggable="true" data-course-id="${c.course_id}" data-period="${dragPeriod}"` : ''}>
-      ${removable ? `<button type="button" class="chip-remove" data-drop="${c.course_id}" title="從我的課表移除">×</button>` : ''}
+      ${removable ? `<button type="button" class="chip-remove" data-drop="${c.course_id}" title="從我的課表移除 / Remove from my timetable">×</button>` : ''}
       <strong>${esc(c.course_name)}</strong>
-      <span>${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}</span>
-      <span>${c.room_code ? esc(c.room_code) : '未指定教室'}</span>
-      ${notOpen ? `<span>（${STATUS_LABELS[c.status]}）</span>` : ''}
-      ${conflict ? '<span>⚠ 衝堂</span>' : ''}
+      ${c.teacher_name ? `<span>${esc(c.teacher_name)}</span>` : bi('尚未指派', 'Unassigned')}
+      ${c.room_code ? `<span>${esc(c.room_code)}</span>` : bi('未指定教室', 'No room')}
+      ${notOpen ? bi(`（${STATUS_LABELS[c.status]}）`, `(${STATUS_EN[c.status]})`) : ''}
+      ${conflict ? bi('⚠ 衝堂', 'Conflict') : ''}
       ${conflict && listConflicts
-        ? conflicts.map((x) => `<span class="chip-clash">・${esc(conflictPartnerText(x))}</span>`).join('') : ''}
-      ${preview ? '<span>（預覽）</span>' : ''}
+        ? conflicts.map((x) => `<span class="chip-clash">${partner(x)}</span>`).join('') : ''}
+      ${preview ? bi('（預覽）', '(Preview)') : ''}
     </div>`;
 }
 
@@ -603,11 +682,11 @@ function renderCalendar() {
     removable: student && mine.has(c.course_id),
   });
 
-  $('calendarNote').textContent = student ? creditsText() : '每週固定時段，整學期每週相同';
+  setBi($('calendarNote'), calendarNoteText());
   $('calendarHead').innerHTML = `
     <tr>
-      <th class="period">節次＼星期</th>
-      ${weekdays.map((w) => `<th class="${w === today ? 'today' : ''}">星期${WEEKDAY_NAMES[w]}</th>`).join('')}
+      <th class="period">${bi('節次＼星期', 'Period / Day')}</th>
+      ${weekdays.map((w) => `<th class="${w === today ? 'today' : ''}">${weekdayHTML(w)}</th>`).join('')}
     </tr>`;
 
   $('calendarBody').innerHTML = PERIODS.map((p, periodIndex) => `
@@ -629,7 +708,14 @@ function renderCalendar() {
   // 課表上沒有課時，沒有東西可以下載
   const empty = timetableCourses().length === 0;
   $('downloadTimetable').disabled = empty;
-  $('downloadTimetable').title = empty ? '課表上沒有課程' : '把目前看到的課表下載成 PNG 圖檔';
+  $('downloadTimetable').title = empty
+    ? '課表上沒有課程 / There are no courses on the timetable'
+    : '把目前看到的課表下載成 PNG 圖檔 / Download this timetable as a PNG image';
+}
+
+// 週課表右上角的說明（「中文\nEnglish」）：學生是已選的學分，老師、管理員是固定時段的提醒
+function calendarNoteText() {
+  return isStudent() ? creditsText() : '每週固定時段，整學期每週相同\nSame time every week, all semester';
 }
 
 
@@ -637,29 +723,35 @@ function renderCalendar() {
 // ---------- 學生：找課、選課 ----------
 
 // 這門課為什麼不能加入：已選、或和已選的哪門課衝堂；可以加入時回傳 null
+//   回傳 { clash: 是不是衝堂（標成紅色）, html: 中英兩行的說明 }
 function enrollBlocker(course) {
-  if (enrolledIds().has(course.course_id)) return '已選';
+  if (enrolledIds().has(course.course_id)) return { clash: false, html: bi('已選', 'Enrolled') };
   const clash = state.enrolled.find((c) => overlaps(c, course));
-  return clash ? `衝堂：${clash.course_name}` : null;
+  return clash
+    ? { clash: true, html: bi(`衝堂：${clash.course_name}`, `Conflicts with ${clash.course_name}`) }
+    : null;
 }
 
 // 找課清單：符合查詢條件的課，可以加入的有「＋」按鈕
+//   類別標籤很小，中英放同一行；只有資料的那一行（課號・老師・系所）不重複寫英文
 function renderPicker() {
   if (!isStudent()) return;
   const results = state.allCourses.filter(matchesQuery);
   $('pickerEmpty').hidden = results.length > 0;
   $('pickerList').innerHTML = results.map((c) => {
     const blocker = enrollBlocker(c);
+    const category = [c.category, CATEGORY_EN[c.category]].filter(Boolean).join(' ');
     return `
       <div class="pick-item" data-course-id="${c.course_id}">
         <div class="pick-info">
-          <strong>${esc(c.course_name)} <span class="category-tag">${esc(c.category)}</span></strong>
-          <span class="muted">${shortSchedule(c)}・${c.credits} 學分</span>
-          <span class="muted">${c.course_code ? `${esc(c.course_code)}・` : ''}${c.teacher_name ? esc(c.teacher_name) : '尚未指派'}・${esc(c.department)}</span>
+          <strong>${esc(c.course_name)} <span class="category-tag">${esc(category)}</span></strong>
+          <span class="muted">${bi(`${shortSchedule(c)}・${c.credits} 學分`,
+            `${shortSchedule(c, true)} · ${plural(c.credits, 'credit')}`)}</span>
+          <span class="muted">${c.course_code ? `${esc(c.course_code)}・` : ''}${c.teacher_name ? esc(c.teacher_name) : '尚未指派 Unassigned'}・${esc(c.department)}</span>
         </div>
         ${blocker
-          ? `<span class="pick-blocked${blocker === '已選' ? '' : ' clash'}">${esc(blocker)}</span>`
-          : `<button type="button" class="pick-add" data-enroll="${c.course_id}" title="加入我的課表">＋</button>`}
+          ? `<span class="pick-blocked${blocker.clash ? ' clash' : ''}">${blocker.html}</span>`
+          : `<button type="button" class="pick-add" data-enroll="${c.course_id}" title="加入我的課表 / Add to my timetable">＋</button>`}
       </div>`;
   }).join('');
 }
@@ -679,7 +771,7 @@ async function enrollCourse(course) {
     });
     state.preview = null;
     await loadCourses();
-    showMessage(`已將「${course.course_name}」加入我的課表`);
+    showMessage(`已將「${course.course_name}」加入我的課表\nAdded "${course.course_name}" to your timetable.`);
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -689,7 +781,7 @@ async function dropCourse(course) {
   try {
     await api(`/api/enrollments/${course.course_id}`, { method: 'DELETE' });
     await loadCourses();
-    showMessage(`已將「${course.course_name}」從我的課表移除`);
+    showMessage(`已將「${course.course_name}」從我的課表移除\nRemoved "${course.course_name}" from your timetable.`);
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -711,14 +803,18 @@ function handleDropClick(event) {
 async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
   const range = periodRange(course);
   if (!range) {
-    showMessage('這堂課的時間沒有對齊節次，請用「編輯」修改', true);
+    showMessage('這堂課的時間沒有對齊節次，請用「編輯」修改\n'
+      + 'This course does not line up with the periods. Please change it with "Edit".', true);
     return;
   }
   // 例如抓著 b～d 的第 2 節（offset = 1）放到 e，新的開始節次就是 d
   const newFirst = dropPeriod - offset;
   const newLast = newFirst + (range.last - range.first);
   if (newFirst < 0 || newLast >= PERIODS.length) {
-    showMessage(`超出可排課的節次範圍（${PERIODS[0].code}～${PERIODS[PERIODS.length - 1].code}）`, true);
+    const firstCode = PERIODS[0].code;
+    const lastCode = PERIODS[PERIODS.length - 1].code;
+    showMessage(`超出可排課的節次範圍（${firstCode}～${lastCode}）\n`
+      + `That is outside the periods that can be scheduled (${firstCode}–${lastCode}).`, true);
     return;
   }
   if (newWeekday === course.weekday && newFirst === range.first) return; // 放回原位，不用更新
@@ -734,7 +830,8 @@ async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
     });
     if (state.editingId === course.course_id) resetForm(); // 表單裡的舊資料已經過時
     await refreshAll();
-    showMessage(`已將「${course.course_name}」移到星期${WEEKDAY_NAMES[newWeekday]} ${codesText(newFirst, newLast)} 節`);
+    showMessage(`已將「${course.course_name}」移到星期${WEEKDAY_NAMES[newWeekday]} ${codesText(newFirst, newLast)} 節\n`
+      + `Moved "${course.course_name}" to ${WEEKDAY_EN[newWeekday]}, ${periodsEn(newFirst, newLast)}.`);
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -774,18 +871,23 @@ function startEdit(course) {
     const range = periodRange(course);
     $('startPeriod').value = range ? String(range.first) : '';
     $('endPeriod').value = range ? String(range.last) : '';
-    if (!range) showMessage('這堂課的時間沒有對齊節次，請重新選擇開始與結束節次', true);
+    if (!range) {
+      showMessage('這堂課的時間沒有對齊節次，請重新選擇開始與結束節次\n'
+        + 'This course does not line up with the periods. Please choose the start and end periods again.', true);
+    }
   }
   $('space').value = course.space_id ?? '';
   $('teacher').value = course.teacher_id ?? '';
   $('notes').value = course.notes ?? '';
-  // 被退回的課：把系辦寫的原因放在表單上方，老師修改後再送審
+  // 被退回的課：把系辦寫的原因放在表單上方，老師修改後再送審（原因是系辦寫的，不翻譯）
   const rejected = course.status === 'rejected' && course.review_comment;
-  $('formReviewComment').textContent = rejected ? `系辦退回原因：${course.review_comment}` : '';
+  $('formReviewComment').innerHTML = rejected
+    ? `${bi('系辦退回原因：', 'Reason for rejection from the department office:')}<br>${esc(course.review_comment)}` : '';
   $('formReviewComment').hidden = !rejected;
-  $('formTitle').textContent = `編輯課程：${course.course_name}`;
-  $('submitButton').textContent = state.user.role === 'teacher' && course.status !== 'approved'
-    ? '修改後重新送審' : '儲存修改';
+  // 標題是「編輯課程 Edit Course」，課名接在後面（課名是資料，不翻譯）
+  $('formTitle').innerHTML = `${bi('編輯課程', 'Edit Course')} <span class="form-title-name">${esc(course.course_name)}</span>`;
+  $('submitButton').innerHTML = state.user.role === 'teacher' && course.status !== 'approved'
+    ? bi('修改後重新送審', 'Save and Resubmit') : bi('儲存修改', 'Save Changes');
   $('cancelButton').hidden = false;
   renderCourses();
   $('editorCard').scrollIntoView({ behavior: 'smooth' });
@@ -799,26 +901,28 @@ function resetForm() {
   $('department').value = defaultDepartment();
   updatePeriodFields();
   $('formReviewComment').hidden = true;
-  $('formTitle').textContent = teacher ? '申請開課' : '新增課程';
-  $('submitButton').textContent = teacher ? '送出開課申請' : '新增課程';
+  $('formTitle').innerHTML = teacher ? bi('申請開課', 'Request a Course') : bi('新增課程', 'Add Course');
+  $('submitButton').innerHTML = teacher ? bi('送出開課申請', 'Submit Request') : bi('新增課程', 'Add Course');
   $('cancelButton').hidden = true;
 }
 
-// 儲存後的訊息：老師送出的課要等審核
+// 儲存後的訊息（「中文\nEnglish」）：老師送出的課要等審核
 function savedMessage(course, edited) {
+  const name = course.course_name;
   if (state.user.role === 'teacher' && course.status === 'pending') {
     return edited
-      ? `已修改「${course.course_name}」，重新送交系辦審核`
-      : `已送出「${course.course_name}」的開課申請，系辦核准後才會開放選課`;
+      ? `已修改「${name}」，重新送交系辦審核\nUpdated "${name}" and sent it to the department office for review again.`
+      : `已送出「${name}」的開課申請，系辦核准後才會開放選課\n`
+        + `Submitted the request for "${name}". Students can enroll after the department office approves it.`;
   }
-  return edited ? '課程已更新' : '課程已新增';
+  return edited ? '課程已更新\nCourse updated.' : '課程已新增\nCourse added.';
 }
 
 async function saveCourse(event) {
   event.preventDefault();
   const tba = $('weekday').value === 'tba';
   if (!tba && Number($('endPeriod').value) < Number($('startPeriod').value)) {
-    showMessage('結束節次不能早於開始節次', true);
+    showMessage('結束節次不能早於開始節次\nThe end period cannot be earlier than the start period.', true);
     return;
   }
   const editingId = state.editingId;
@@ -836,12 +940,12 @@ async function saveCourse(event) {
 }
 
 async function deleteCourse(course) {
-  if (!confirm(`確定刪除「${course.course_name}」？`)) return;
+  if (!confirm(`確定刪除「${course.course_name}」？\nDelete "${course.course_name}"?`)) return;
   try {
     await api(`/api/courses/${course.course_id}`, { method: 'DELETE' });
     if (state.editingId === course.course_id) resetForm();
     await refreshAll();
-    showMessage('課程已刪除');
+    showMessage('課程已刪除\nCourse deleted.');
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -879,6 +983,7 @@ function timetableCourses() {
 
 // 查詢列目前的條件，例如 ['老師：王大明老師', '教室：427 一般教室（40 人）']
 //   學生的課表是自己選的課，不受查詢列影響，所以學生一律回傳空陣列
+//   圖片目前只有中文：選項的字用 data-zh（畫面上的選項是中英同一行）
 function timetableFilters() {
   if (isStudent()) return [];
   const filters = [];
@@ -891,7 +996,8 @@ function timetableFilters() {
     const select = $(id);
     if (!select.value) return;
     // 「（尚未指派）」這種整個包在括號裡的選項，去掉括號，避免標題出現兩層括號
-    const text = select.selectedOptions[0].textContent.replace(/^（(.*)）$/, '$1');
+    const chosen = select.selectedOptions[0];
+    const text = (chosen.dataset.zh ?? chosen.textContent).replace(/^（(.*)）$/, '$1');
     filters.push(`${label}：${text}`);
   });
   return filters;
@@ -901,7 +1007,7 @@ function timetableFilters() {
 // 有查詢條件時接在後面，例如「週課表（老師：王大明老師）」，看圖的人才知道這張圖只有部分課程
 function timetableTitle() {
   if (isStudent()) return `${state.user.name}的課表`;
-  const title = state.user.role === 'teacher' ? `${state.user.name}的課表` : $('calendarTitle').textContent;
+  const title = state.user.role === 'teacher' ? `${state.user.name}的課表` : '週課表';
   const filters = timetableFilters();
   return filters.length ? `${title}（${filters.join('、')}）` : title;
 }
@@ -1151,7 +1257,8 @@ function drawTimetable() {
   titleLines.forEach((line, i) => ctx.fillText(line, gridLeft, S.margin + i * S.titleLineHeight));
   ctx.fillStyle = '#78808c';
   ctx.font = `14px ${S.font}`;
-  ctx.fillText($('calendarNote').textContent, gridLeft, S.margin + titleLines.length * S.titleLineHeight + 6);
+  const note = calendarNoteText().split('\n')[0]; // 圖片目前只放中文
+  ctx.fillText(note, gridLeft, S.margin + titleLines.length * S.titleLineHeight + 6);
 
   // 表頭（星期）和節次欄的底色
   ctx.fillStyle = '#fcfbfb';
@@ -1285,7 +1392,7 @@ async function downloadTimetable() {
     await document.fonts.ready; // 等字型載入，避免畫出來的字是備用字型
     const canvas = drawTimetable();
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    if (!blob) throw new Error('課表圖片產生失敗，請再試一次');
+    if (!blob) throw new Error('課表圖片產生失敗，請再試一次\nCould not create the timetable image. Please try again.');
 
     // 檔名用圖片標題；關鍵字是使用者自己打的，換掉 Windows 檔名不能用的字元 \ / : * ? " < > |
     const filename = `${timetableTitle().replace(/[\\/:*?"<>|]/g, '_')}_${dateText(new Date())}.png`;
@@ -1297,7 +1404,7 @@ async function downloadTimetable() {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showMessage(`已下載課表圖片：${filename}`);
+    showMessage(`已下載課表圖片：${filename}\nDownloaded the timetable image: ${filename}`);
   } catch (error) {
     showMessage(error.message, true);
   }

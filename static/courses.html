@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>課程排課｜暨南大學</title>
+  <title>課程排課 Course Scheduling｜暨南大學</title>
   <link rel="icon" href="/static/ncnu-seal.png">
   <link rel="stylesheet" href="/static/site-header.css">
   <link rel="stylesheet" href="/static/courses.css">
@@ -19,62 +19,69 @@
       <!-- 開課審核（只有管理員）：老師送出的開課申請，核准後才會開課 -->
       <section id="reviewCard" class="card" hidden>
         <div class="card-head">
-          <h2>開課審核</h2>
+          <h2><span class="bi"><span>開課審核</span><small lang="en">Course Requests</small></span></h2>
           <span id="reviewCount" class="muted"></span>
         </div>
-        <p class="muted card-hint">核准後課程才會出現在學生的找課清單、占用教室；核准前會檢查有沒有和已開課的課衝堂。</p>
+        <p class="muted card-hint">核准後課程才會出現在學生的找課清單、占用教室；核准前會檢查有沒有和已開課的課衝堂。<span class="english">Approved courses appear in the students' course search and take up their rooms. Before approving, the system checks for conflicts with courses that are already open.</span></p>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>上課時間</th><th>課號</th><th>課程名稱</th><th>類別</th><th>學分</th>
-                <th>申請老師</th><th>教室</th><th>衝堂檢查</th><th>操作</th>
+                <th><span class="bi"><span>上課時間</span><small lang="en">Time</small></span></th>
+                <th><span class="bi"><span>課號</span><small lang="en">Course No.</small></span></th>
+                <th><span class="bi"><span>課程名稱</span><small lang="en">Course Name</small></span></th>
+                <th><span class="bi"><span>類別</span><small lang="en">Category</small></span></th>
+                <th><span class="bi"><span>學分</span><small lang="en">Credits</small></span></th>
+                <th><span class="bi"><span>申請老師</span><small lang="en">Teacher</small></span></th>
+                <th><span class="bi"><span>教室</span><small lang="en">Room</small></span></th>
+                <th><span class="bi"><span>衝堂檢查</span><small lang="en">Conflict Check</small></span></th>
+                <th><span class="bi"><span>操作</span><small lang="en">Actions</small></span></th>
               </tr>
             </thead>
             <tbody id="reviewRows"></tbody>
           </table>
         </div>
-        <p id="reviewEmpty" class="empty muted" hidden>目前沒有待審核的開課申請</p>
+        <p id="reviewEmpty" class="empty muted" hidden>目前沒有待審核的開課申請<span class="english">No course requests are waiting for review.</span></p>
       </section>
 
       <!-- 查詢列（所有身分）：老師、管理員篩選週課表和清單；學生篩選「找課」的結果 -->
       <section class="card">
         <div class="card-head">
-          <h2>查詢課程</h2>
+          <h2><span class="bi"><span>查詢課程</span><small lang="en">Search Courses</small></span></h2>
           <span id="searchCount" class="muted"></span>
         </div>
         <div class="search-bar">
-          <label class="keyword">課程名稱或課號<input id="qKeyword" type="search" maxlength="60" placeholder="例如：軟體工程、IM3011"></label>
-          <label>領域類別<select id="qCategory"></select></label>
-          <label>開課系所<select id="qDepartment"><option value="">全部系所</option></select></label>
-          <label>星期<select id="qWeekday"></select></label>
-          <label id="teacherFilter">老師<select id="filterTeacher"><option value="">全部老師</option></select></label>
-          <label>教室<select id="filterSpace"><option value="">全部教室</option></select></label>
-          <label id="statusFilter">審核狀態<select id="qStatus"></select></label>
-          <button type="button" class="secondary" id="clearSearch">清除條件</button>
+          <label class="keyword"><span class="bi"><span>課程名稱或課號</span><small lang="en">Course name or number</small></span><input id="qKeyword" type="search" maxlength="60" placeholder="例如：軟體工程、IM3011 / e.g. IM3011"></label>
+          <label><span class="bi"><span>領域類別</span><small lang="en">Category</small></span><select id="qCategory"></select></label>
+          <label><span class="bi"><span>開課系所</span><small lang="en">Department</small></span><select id="qDepartment"><option value="">全部系所 All departments</option></select></label>
+          <label><span class="bi"><span>星期</span><small lang="en">Day</small></span><select id="qWeekday"></select></label>
+          <label id="teacherFilter"><span class="bi"><span>老師</span><small lang="en">Teacher</small></span><select id="filterTeacher"><option value="">全部老師 All teachers</option></select></label>
+          <label><span class="bi"><span>教室</span><small lang="en">Room</small></span><select id="filterSpace"><option value="">全部教室 All rooms</option></select></label>
+          <label id="statusFilter"><span class="bi"><span>審核狀態</span><small lang="en">Review Status</small></span><select id="qStatus"></select></label>
+          <button type="button" class="secondary" id="clearSearch"><span class="bi"><span>清除條件</span><small lang="en">Clear Filters</small></span></button>
         </div>
       </section>
 
       <div id="mainGrid" class="main-grid">
         <!-- 找課（只有學生）：查詢結果，按＋加入我的課表 -->
         <section id="pickerCard" class="card" hidden>
-          <h2>找課</h2>
-          <p class="muted picker-hint">滑鼠移到課程上，課表會先預覽；已選或衝堂的課不能加入。</p>
+          <h2><span class="bi"><span>找課</span><small lang="en">Find Courses</small></span></h2>
+          <p class="muted picker-hint">滑鼠移到課程上，課表會先預覽；已選或衝堂的課不能加入。<span class="english">Hover over a course to preview it on your timetable. Courses you already have or that conflict cannot be added.</span></p>
           <div id="pickerList" class="picker-list"></div>
-          <p id="pickerEmpty" class="empty muted" hidden>沒有符合條件的課程</p>
+          <p id="pickerEmpty" class="empty muted" hidden>沒有符合條件的課程<span class="english">No courses match the filters.</span></p>
         </section>
 
         <!-- 週課表：節次 × 星期。管理員看全部課程；老師只看自己教的課；學生只看自己選的課（我的課表） -->
         <section class="card">
           <div class="card-head">
-            <h2 id="calendarTitle">週課表</h2>
+            <h2 id="calendarTitle"><span class="bi"><span>週課表</span><small lang="en">Weekly Timetable</small></span></h2>
             <div class="card-tools">
               <span id="calendarNote" class="muted"></span>
               <!-- 把目前看到的課表畫成 PNG 圖檔下載 -->
-              <button type="button" class="secondary" id="downloadTimetable">下載課表圖片</button>
+              <button type="button" class="secondary" id="downloadTimetable"><span class="bi"><span>下載課表圖片</span><small lang="en">Download Image</small></span></button>
             </div>
           </div>
-          <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。虛線框的是審核中的課；退回的課不會出現在週課表。</p>
+          <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。虛線框的是審核中的課；退回的課不會出現在週課表。<span class="english">Drag a course block to another cell to change its day and periods (the number of periods stays the same). Dashed blocks are pending review; rejected courses are not shown on the timetable.</span></p>
           <div class="calendar-wrap">
             <table class="calendar">
               <thead id="calendarHead"></thead>
@@ -83,9 +90,9 @@
           </div>
           <!-- 時間另訂的課沒有固定時段，放在週課表下方 -->
           <div class="tba">
-            <h3>時間未定</h3>
+            <h3><span class="bi"><span>時間未定</span><small lang="en">Time TBA</small></span></h3>
             <div id="tbaList" class="tba-list"></div>
-            <p id="tbaEmpty" class="muted" hidden>目前沒有時間未定的課程</p>
+            <p id="tbaEmpty" class="muted" hidden>目前沒有時間未定的課程<span class="english">There are no courses with the time to be arranged.</span></p>
           </div>
         </section>
       </div>
@@ -93,41 +100,46 @@
       <!-- 衝堂清單（只有管理員看得到）：跟著查詢條件篩選，兩門課只要有一門符合就列出 -->
       <section id="conflictCard" class="card" hidden>
         <div class="card-head">
-          <h2>衝堂清單</h2>
+          <h2><span class="bi"><span>衝堂清單</span><small lang="en">Conflicts</small></span></h2>
           <span id="conflictCount" class="muted"></span>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>星期</th><th>原因</th><th>課程一</th><th>課程二</th></tr>
+              <tr>
+                <th><span class="bi"><span>星期</span><small lang="en">Day</small></span></th>
+                <th><span class="bi"><span>原因</span><small lang="en">Reason</small></span></th>
+                <th><span class="bi"><span>課程一</span><small lang="en">Course 1</small></span></th>
+                <th><span class="bi"><span>課程二</span><small lang="en">Course 2</small></span></th>
+              </tr>
             </thead>
             <tbody id="conflictRows"></tbody>
           </table>
         </div>
-        <p id="noConflictHint" class="empty muted" hidden>目前沒有衝堂</p>
+        <p id="noConflictHint" class="empty muted" hidden>目前沒有衝堂<span class="english">No conflicts right now.</span></p>
       </section>
 
       <!-- 新增／編輯課程表單（學生看不到） -->
       <section id="editorCard" class="card">
-        <h2 id="formTitle">新增課程</h2>
-        <p id="teacherReviewNote" class="muted card-hint" hidden>送出後由系辦審核，核准後才會開放學生選課、占用教室。已開課的課程修改時間、教室等內容也要重新審核（只改備註不用）。</p>
+        <h2 id="formTitle"><span class="bi"><span>新增課程</span><small lang="en">Add Course</small></span></h2>
+        <p id="teacherReviewNote" class="muted card-hint" hidden>送出後由系辦審核，核准後才會開放學生選課、占用教室。已開課的課程修改時間、教室等內容也要重新審核（只改備註不用）。<span class="english">The department office reviews your request. Students can enroll and the room is reserved only after it is approved. Changing the time, room or other details of an open course also needs a new review (changing only the notes does not).</span></p>
         <p id="formReviewComment" class="review-box" hidden></p>
         <form id="courseForm">
-          <label class="wide">課程名稱<input id="courseName" required maxlength="120" placeholder="例如：軟體工程"></label>
-          <label>課號<input id="courseCode" maxlength="20" placeholder="例如：IM3011（選填）" autocomplete="off"></label>
-          <label>領域類別<select id="category" required></select></label>
-          <label>開課系所<input id="department" list="departmentOptions" required maxlength="60" placeholder="例如：資訊管理學系"></label>
-          <label>學分<input id="credits" type="number" min="0" max="12" step="1" value="3" required></label>
-          <label>星期<select id="weekday" required></select></label>
-          <label>開始節次<select id="startPeriod" required></select></label>
-          <label>結束節次<select id="endPeriod" required></select></label>
-          <label>希望教室<select id="space"></select></label>
-          <label id="teacherField">授課老師<select id="teacher"></select></label>
-          <label class="full">備註<input id="notes" maxlength="500" placeholder="選填"></label>
+          <label class="wide"><span class="bi"><span>課程名稱</span><small lang="en">Course Name</small></span><input id="courseName" required maxlength="120" placeholder="例如：軟體工程 / e.g. Software Engineering"></label>
+          <label><span class="bi"><span>課號</span><small lang="en">Course No.</small></span><input id="courseCode" maxlength="20" placeholder="例如：IM3011（選填） / e.g. IM3011 (optional)" autocomplete="off"></label>
+          <label><span class="bi"><span>領域類別</span><small lang="en">Category</small></span><select id="category" required></select></label>
+          <label><span class="bi"><span>開課系所</span><small lang="en">Department</small></span><input id="department" list="departmentOptions" required maxlength="60" placeholder="例如：資訊管理學系 / e.g. Information Management"></label>
+          <label><span class="bi"><span>學分</span><small lang="en">Credits</small></span><input id="credits" type="number" min="0" max="12" step="1" value="3" required></label>
+          <label><span class="bi"><span>星期</span><small lang="en">Day</small></span><select id="weekday" required></select></label>
+          <label><span class="bi"><span>開始節次</span><small lang="en">Start Period</small></span><select id="startPeriod" required></select></label>
+          <label><span class="bi"><span>結束節次</span><small lang="en">End Period</small></span><select id="endPeriod" required></select></label>
+          <label><span class="bi"><span>希望教室</span><small lang="en">Preferred Room</small></span><select id="space"></select></label>
+          <label id="teacherField"><span class="bi"><span>授課老師</span><small lang="en">Teacher</small></span><select id="teacher"></select></label>
+          <label class="full"><span class="bi"><span>備註</span><small lang="en">Notes</small></span><input id="notes" maxlength="500" placeholder="選填 / Optional"></label>
           <datalist id="departmentOptions"></datalist>
           <div class="form-actions">
-            <button id="submitButton" type="submit">新增課程</button>
-            <button id="cancelButton" type="button" class="secondary" hidden>取消編輯</button>
+            <button id="submitButton" type="submit"><span class="bi"><span>新增課程</span><small lang="en">Add Course</small></span></button>
+            <button id="cancelButton" type="button" class="secondary" hidden><span class="bi"><span>取消編輯</span><small lang="en">Cancel Editing</small></span></button>
           </div>
         </form>
       </section>
@@ -135,22 +147,31 @@
       <!-- 課程清單：老師看自己教的課、管理員看全部（都套用查詢條件）；學生看自己選的課 -->
       <section class="card">
         <div class="card-head">
-          <h2 id="listTitle">我的課程</h2>
+          <h2 id="listTitle"><span class="bi"><span>我的課程</span><small lang="en">My Courses</small></span></h2>
           <span id="courseCount" class="muted"></span>
         </div>
-        <p id="studentHint" class="muted" hidden>這裡只列出你選的課；要加課請用上方的「找課」。</p>
+        <p id="studentHint" class="muted" hidden>這裡只列出你選的課；要加課請用上方的「找課」。<span class="english">Only the courses you enrolled in are listed here. To add a course, use "Find Courses" above.</span></p>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>上課時間</th><th>課號</th><th>課程名稱</th><th>類別</th><th>開課系所</th><th>學分</th>
-                <th>授課老師</th><th>教室</th><th>狀態</th><th>備註</th><th>操作</th>
+                <th><span class="bi"><span>上課時間</span><small lang="en">Time</small></span></th>
+                <th><span class="bi"><span>課號</span><small lang="en">Course No.</small></span></th>
+                <th><span class="bi"><span>課程名稱</span><small lang="en">Course Name</small></span></th>
+                <th><span class="bi"><span>類別</span><small lang="en">Category</small></span></th>
+                <th><span class="bi"><span>開課系所</span><small lang="en">Department</small></span></th>
+                <th><span class="bi"><span>學分</span><small lang="en">Credits</small></span></th>
+                <th><span class="bi"><span>授課老師</span><small lang="en">Teacher</small></span></th>
+                <th><span class="bi"><span>教室</span><small lang="en">Room</small></span></th>
+                <th><span class="bi"><span>狀態</span><small lang="en">Status</small></span></th>
+                <th><span class="bi"><span>備註</span><small lang="en">Notes</small></span></th>
+                <th><span class="bi"><span>操作</span><small lang="en">Actions</small></span></th>
               </tr>
             </thead>
             <tbody id="courseRows"></tbody>
           </table>
         </div>
-        <p id="emptyHint" class="empty muted" hidden>目前沒有課程</p>
+        <p id="emptyHint" class="empty muted" hidden>目前沒有課程<span class="english">No courses yet.</span></p>
       </section>
     </div>
   </main>
@@ -158,15 +179,15 @@
   <!-- 退回開課申請：要寫原因 -->
   <dialog id="rejectDialog" class="review-dialog" aria-labelledby="rejectTitle">
     <form id="rejectForm" method="dialog">
-      <h2 id="rejectTitle">退回開課申請</h2>
+      <h2 id="rejectTitle"><span class="bi"><span>退回開課申請</span><small lang="en">Reject Course Request</small></span></h2>
       <p id="rejectCourse" class="muted"></p>
-      <label>退回原因（老師會看到）
-        <textarea id="rejectComment" rows="4" maxlength="500" placeholder="例如：這個時段教室已經保留給演講，請改排其他時段"></textarea>
+      <label><span class="bi"><span>退回原因（老師會看到）</span><small lang="en">Reason (the teacher will see this)</small></span>
+        <textarea id="rejectComment" rows="4" maxlength="500" placeholder="例如：這個時段教室已經保留給演講，請改排其他時段 / e.g. The room is booked for a talk at this time. Please choose another time."></textarea>
       </label>
       <p id="rejectError" class="message error" hidden></p>
       <div class="dialog-actions">
-        <button type="button" class="secondary" id="rejectCancel">取消</button>
-        <button type="submit" class="danger" id="rejectConfirm">確定退回</button>
+        <button type="button" class="secondary" id="rejectCancel"><span class="bi"><span>取消</span><small lang="en">Cancel</small></span></button>
+        <button type="submit" class="danger" id="rejectConfirm"><span class="bi"><span>確定退回</span><small lang="en">Reject</small></span></button>
       </div>
     </form>
   </dialog>

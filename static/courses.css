@@ -100,7 +100,8 @@ tr.editing td { background: #f2fbfb; }
   background: #fff;
   color: var(--ink);
 }
-.search-bar button { height: 38px; white-space: nowrap; }
+/* 按鈕是中英兩行，高度不固定，至少和輸入框一樣高 */
+.search-bar button { min-height: 38px; padding: 4px 14px; white-space: nowrap; }
 
 /* ---------- 週曆 ---------- */
 .calendar-wrap { overflow-x: auto; }
@@ -115,6 +116,8 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .chip:last-child { margin-bottom: 0; }
 .chip strong, .chip span { display: block; }
 .chip span { opacity: .85; }
+/* 方塊裡的中英雙語（bi）：外層已經淡過一次，裡面的中文不要再淡 */
+.chip span span { opacity: 1; }
 
 /* 時間未定：時間另訂的課排成一列方塊 */
 .tba { margin-top: 16px; }
@@ -126,11 +129,14 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .chip.conflict { background: var(--danger); box-shadow: 0 0 0 2px #f6c1c6; }
 /* 方塊上的衝堂對象：一個對象一行，課名太長換行時和「・」後面的字對齊 */
 .chip .chip-clash { padding-left: 1em; text-indent: -1em; font-size: 11px; opacity: 1; }
+/* 英文那一行沒有「・」，和中文「・」後面的字對齊 */
+.chip .chip-clash small { text-indent: 0; }
+/* 標籤是中英兩行，圓角比膠囊形小一點 */
 .conflict-tag {
   display: inline-block;
   margin-right: 4px;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: #fdecee;
   color: #a8323d;
   font-size: 12px;
@@ -153,7 +159,7 @@ table.calendar { min-width: 900px; table-layout: fixed; }
   flex-shrink: 0;
   max-width: 110px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: #eef0f3;
   color: var(--muted);
   font-size: 12px;
@@ -218,7 +224,7 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 
 /* ---------- 審核狀態 ---------- */
-.status-tag { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.status-tag { display: inline-block; padding: 1px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; }
 .status-tag.approved { background: #e3f5ec; color: #1f7a4d; }
 .status-tag.pending { background: #fff4d6; color: #8a5a00; }
 .status-tag.rejected { background: #fdecee; color: #a8323d; }
@@ -227,6 +233,8 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 /* 狀態欄的衝堂：每個衝堂對象一行 */
 .status-cell .clash-text { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; }
 .review-box { margin: -4px 0 14px; padding: 10px 14px; border-radius: 6px; background: #fdecee; color: #a8323d; font-size: 14px; }
+/* 編輯課程時，標題「編輯課程 Edit Course」後面接著課名 */
+.form-title-name { margin-left: 8px; }
 
 /* 週課表上還沒開課的課：審核中是虛線框，退回（只會出現在學生已選的課）是灰色 */
 .chip.status-pending { border: 2px dashed #d9a400; background: #fffaf0; color: #6b4a00; }
