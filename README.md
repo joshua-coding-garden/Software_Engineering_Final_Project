@@ -20,22 +20,31 @@
 - `static/ncnu-seal.png`：頁首右上角使用的暨南校徽。
 - `alembic.ini`、`migrations/`：資料庫遷移（Alembic），三個模組的資料表都在這裡。
 - `seeds/demo.sql`、`scripts/seed_demo.py`：全組共用的示範資料與匯入程式。
-- `.env.example`：資料庫連線範例。
+- `.env.example`：資料庫連線設定範本，複製成 `.env` 後填入密碼（`.env` 不上傳 GitHub）。
+- `.env.google.example`：Google 登入設定範本，複製成 `.env.google.local` 後填入金鑰（見「Google 第三方登入設定」）。
 
 ## 啟動方式
 
 在一台新電腦上從頭架設：
 
-1. 安裝 **Python 3.10 以上**（安裝時勾選「Add Python to PATH」）和 **PostgreSQL**（含 pgAdmin）。安裝 PostgreSQL 時會要求設定 `postgres` 帳號的密碼：**建議直接設成和專案 `.env` 裡一樣的密碼**，第 4 步就不用改。
+1. 安裝 **Python 3.10 以上**（安裝時勾選「Add Python to PATH」）和 **PostgreSQL**（含 pgAdmin）。安裝 PostgreSQL 時會要求設定 `postgres` 帳號的密碼，**記下來**，第 4 步會用到。
 2. 下載專案：在 GitHub 專案首頁按 **Code** → **Download ZIP**，解壓縮。之後要在這台電腦 commit、push 的話，改用 `git clone`。
 3. 在 pgAdmin 建一個資料庫：在 Databases 上按右鍵 → Create → Database，名稱填 `management_spaces`。
-4. **一定要檢查資料庫密碼**：打開專案資料夾裡的 `.env`，找到這一行：
+4. **建立 `.env`，填入資料庫密碼**：`.env` 存的是這台電腦的資料庫密碼，不上傳 GitHub，所以下載的專案裡沒有，要自己從範本複製一份。在專案資料夾開 PowerShell：
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   用記事本打開 `.env`，找到這一行：
 
    ```
-   DATABASE_URL=postgresql://postgres:密碼@localhost:5432/management_spaces
+   DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/management_spaces
    ```
 
-   `postgres:` 和 `@localhost` 中間那一段就是密碼，必須和這台電腦安裝 PostgreSQL 時設定的密碼**一模一樣**；不一樣就把那一段改成這台的密碼，存檔。沒改的話，第 6 步會出現 `password authentication failed`。用 `git clone` 下載的電腦，改過的 `.env` 不要 commit，以免改到全組的設定。
+   把 `YOUR_PASSWORD` 換成第 1 步安裝 PostgreSQL 時設定的密碼，存檔。沒換的話，第 6 步會出現 `password authentication failed`。`.env` 已經列在 `.gitignore`，不會被 commit，每台電腦各自保留一份。
+
+   Google 登入要另外照「Google 第三方登入設定」建立 `.env.google.local`；沒有設定也沒關係，帳號密碼登入照常可以用。
 5. 在專案資料夾開 PowerShell，安裝套件：
 
    ```powershell
@@ -73,7 +82,8 @@
 | 看到的錯誤 | 解決方法 |
 | --- | --- |
 | `uvicorn` 或 `alembic` 不是可辨識的命令 | 改用 `python -m uvicorn main:app --reload --port 8001`、`python -m alembic upgrade head` |
-| `password authentication failed` | `.env` 的密碼和這台電腦的 PostgreSQL 密碼不一樣（第 4 步） |
+| `尚未在專案根目錄的 .env 設定 DATABASE_URL` | 還沒建立 `.env`，或 `.env` 不在專案資料夾最上層（第 4 步） |
+| `password authentication failed` | `.env` 的密碼和這台電腦的 PostgreSQL 密碼不一樣，或還沒把 `YOUR_PASSWORD` 換掉（第 4 步） |
 | `database "management_spaces" does not exist` | 還沒建資料庫（第 3 步） |
 | `No time zone found with key Asia/Taipei` | 還沒安裝 `tzdata`（第 5 步） |
 
@@ -90,7 +100,7 @@
 | `alembic history` | 列出所有遷移 |
 | `alembic downgrade -1` | 退回上一版 |
 
-要改資料表時，不修改已經 commit 的遷移檔，而是新增下一個編號：`alembic revision -m "說明" --rev-id 0005`，再把 SQL 寫進新檔案的 `UPGRADE` 和 `DOWNGRADE`。
+要改資料表時，不修改已經 commit 的遷移檔，而是新增下一個編號：`alembic revision -m "說明" --rev-id 0006`，再把 SQL 寫進新檔案的 `UPGRADE` 和 `DOWNGRADE`。
 
 示範資料放在 `seeds/demo.sql`，和資料表結構分開；可以重複執行，已經有的資料不會重複新增。
 
