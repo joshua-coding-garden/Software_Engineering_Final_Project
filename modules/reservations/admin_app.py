@@ -60,6 +60,7 @@ def get_review_records():
                     r.*,
                     s.room_code,
                     s.room_name,
+                    s.room_name_en,
                     s.floor_code,
                     s.floor_code AS location,
                     s.space_type,
@@ -401,6 +402,7 @@ def get_cleanup_records(
                     r.space_id,
                     s.room_code,
                     s.room_name,
+                    s.room_name_en,
                     s.floor_code,
                     s.floor_code AS location,
 

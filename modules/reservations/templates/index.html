@@ -203,7 +203,7 @@
                 {% for record in records %}
 
                 <tr class="reservation-row"
-                    data-search="{{ record.id }} #{{ record.id }} {{ record.event_name }} {{ record.room_code }} - {{ record.room_name }} {{ record.reserve_date }}">
+                    data-search="{{ record.id }} #{{ record.id }} {{ record.event_name }} {{ record.room_code }} - {{ record.room_name }} {{ record.room_name_en or '' }} {{ record.reserve_date }}">
 
                     <td class="record-id">
                         #{{ record.id }}
@@ -216,7 +216,7 @@
                     <td>
                         <strong>{{ record.room_code }} - {{ record.room_name }}</strong>
                         <small class="english">
-                            {{ record.location }}
+                            {% if record.room_name_en %}{{ record.room_name_en }} · {% endif %}{{ record.location }}
                         </small>
                     </td>
 

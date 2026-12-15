@@ -22,6 +22,32 @@ INSERT INTO spaces (room_code, room_name, space_type, floor_code, capacity, mana
     ('5100', '教師研究室',                 '研究室',   '5F', NULL, '管理學院', FALSE, 'https://cm.ncnu.edu.tw/')
 ON CONFLICT (room_code) DO NOTHING;
 
+UPDATE spaces s
+SET room_name_en = v.room_name_en, updated_at = NOW()
+FROM (VALUES
+    ('B11',  'Yuan Sung-Hsi Auditorium'),
+    ('B15',  'Future Classroom'),
+    ('B24',  'Business Management Division Classroom'),
+    ('109',  'Multi-purpose Meeting Room'),
+    ('112',  'Classroom'),
+    ('115',  'Classroom'),
+    ('217',  'Banking and Finance Seminar Room'),
+    ('228',  'Case Study Lecture Theater'),
+    ('255',  'Meeting Room'),
+    ('260',  'Kenichi Ohmae Hall'),
+    ('268',  'Smith Hall'),
+    ('371',  'Coase Hall'),
+    ('404',  'International Business Graduate Study Room'),
+    ('427',  'Classroom'),
+    ('429',  'International Business Chair''s Office'),
+    ('431',  'International Business Department Office'),
+    ('443',  'Classroom'),
+    ('451',  'Information Management Seminar Room'),
+    ('5100', 'Faculty Office')
+) AS v (room_code, room_name_en)
+WHERE s.room_code = v.room_code
+  AND s.room_name_en IS NULL;
+
 INSERT INTO users (username, password, name, role, department, email, phone, student_id, status, is_active) VALUES
     ('admin',     'admin123',   '系辦管理員', 'admin',   '管理學院系辦', 'admin@example.com',            NULL,           NULL,        'approved', TRUE),
     ('wang',      'teacher123', '王大明老師', 'teacher', '資訊管理學系', 'wang@example.com',             NULL,           NULL,        'approved', TRUE),

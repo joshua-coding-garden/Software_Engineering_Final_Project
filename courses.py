@@ -20,7 +20,7 @@ COURSE_SELECT = """
            c.category, c.department, c.credits,
            c.weekday, c.start_time, c.end_time,
            c.teacher_id, u.name AS teacher_name,
-           c.space_id, s.room_code, s.room_name, c.notes,
+           c.space_id, s.room_code, s.room_name, s.room_name_en, c.notes,
            c.status, c.review_comment, c.reviewed_at
     FROM courses c
     LEFT JOIN users u ON u.id = c.teacher_id

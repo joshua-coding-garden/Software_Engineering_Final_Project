@@ -55,6 +55,7 @@ async def no_cache_reservation_pages(request: Request, call_next):
 class SpaceInput(BaseModel):
     room_code: str = Field(min_length=1, max_length=20)
     room_name: str = Field(min_length=1, max_length=120)
+    room_name_en: Optional[str] = Field(default=None, max_length=200)  # 英文名稱，選填
     space_type: str
     floor_code: str
     capacity: Optional[int] = Field(default=None, ge=0)
@@ -68,6 +69,13 @@ def validate_space(space: SpaceInput):
         raise HTTPException(status_code=422, detail="不支援的空間類型\nUnsupported space type.")
     if space.floor_code not in FLOORS:
         raise HTTPException(status_code=422, detail="不支援的樓層\nUnsupported floor.")
+
+
+def space_values(space: SpaceInput) -> dict:
+    """要寫進資料庫的欄位（用欄位名稱對應 SQL，不依順序）；英文名稱空白就存 NULL"""
+    values = space.model_dump()
+    values["room_name_en"] = (space.room_name_en or "").strip() or None
+    return values
 
 
 def db_connection():
@@ -120,8 +128,8 @@ def list_spaces(
     conditions = ["is_active = TRUE"]
     params = []
     if q:
-        conditions.append("(room_code ILIKE %s OR room_name ILIKE %s)")
-        params.extend([f"%{q}%", f"%{q}%"])
+        conditions.append("(room_code ILIKE %s OR room_name ILIKE %s OR room_name_en ILIKE %s)")
+        params.extend([f"%{q}%", f"%{q}%", f"%{q}%"])
     if space_type:
         conditions.append("space_type = %s")
         params.append(space_type)
@@ -136,7 +144,7 @@ def list_spaces(
         params.append(management_unit)
 
     sql = """
-        SELECT space_id, room_code, room_name, space_type, floor_code,
+        SELECT space_id, room_code, room_name, room_name_en, space_type, floor_code,
                capacity, management_unit, is_bookable, notes
         FROM spaces
         WHERE """ + " AND ".join(conditions) + " ORDER BY floor_code, room_code"
@@ -158,7 +166,7 @@ def get_space(space_id: int):
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT space_id, room_code, room_name, space_type, floor_code,
+                    SELECT space_id, room_code, room_name, room_name_en, space_type, floor_code,
                            capacity, management_unit, is_active, is_bookable, notes,
                            source_url, updated_at
                     FROM spaces WHERE space_id = %s
@@ -178,9 +186,11 @@ def create_space(space: SpaceInput, user: dict = Depends(require_admin)):
     validate_space(space)
     try:
         with db_connection() as connection, connection.cursor() as cursor:
-            cursor.execute("""INSERT INTO spaces (room_code, room_name, space_type, floor_code,
-                capacity, management_unit, is_bookable, notes) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
-                RETURNING space_id""", tuple(space.model_dump().values()))
+            cursor.execute("""INSERT INTO spaces (room_code, room_name, room_name_en, space_type,
+                floor_code, capacity, management_unit, is_bookable, notes)
+                VALUES (%(room_code)s, %(room_name)s, %(room_name_en)s, %(space_type)s,
+                %(floor_code)s, %(capacity)s, %(management_unit)s, %(is_bookable)s, %(notes)s)
+                RETURNING space_id""", space_values(space))
             space_id = cursor.fetchone()["space_id"]
     except psycopg.errors.UniqueViolation as error:
         raise HTTPException(status_code=409, detail="空間編號已存在\nThis room code already exists.") from error
@@ -193,10 +203,12 @@ def update_space(space_id: int, space: SpaceInput, user: dict = Depends(require_
     validate_space(space)
     try:
         with db_connection() as connection, connection.cursor() as cursor:
-            cursor.execute("""UPDATE spaces SET room_code=%s, room_name=%s, space_type=%s,
-                floor_code=%s, capacity=%s, management_unit=%s, is_bookable=%s, notes=%s,
-                updated_at=NOW() WHERE space_id=%s RETURNING space_id""",
-                (*space.model_dump().values(), space_id))
+            cursor.execute("""UPDATE spaces SET room_code=%(room_code)s, room_name=%(room_name)s,
+                room_name_en=%(room_name_en)s, space_type=%(space_type)s, floor_code=%(floor_code)s,
+                capacity=%(capacity)s, management_unit=%(management_unit)s,
+                is_bookable=%(is_bookable)s, notes=%(notes)s,
+                updated_at=NOW() WHERE space_id=%(space_id)s RETURNING space_id""",
+                {**space_values(space), "space_id": space_id})
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail="找不到這個空間\nSpace not found.")
     except psycopg.errors.UniqueViolation as error:

@@ -299,6 +299,7 @@
                         {% if space.space_id == space_id %}selected{% endif %}>
                         {{ space.room_code }} —
                         {{ space.room_name | replace('（類型待核對）', '') }}
+                        {{ space.room_name_en or '' }}
                         ｜ {{ space.floor_code }}
                     </option>
                     {% endfor %}
@@ -387,8 +388,8 @@
                     <td class="overview-room">
 
                         <a href="?space_id={{ row.space.space_id }}&week={{ week_start }}">
-                            {{ row.space.room_code }} —
-                            {{ row.space.room_name | replace('（類型待核對）', '') }}
+                            {{ bi(row.space.room_code ~ ' — ' ~ row.space.room_name | replace('（類型待核對）', ''),
+                                  row.space.room_name_en) }}
                         </a>
 
                         <small>{{ row.space.floor_code }}</small>

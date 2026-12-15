@@ -213,8 +213,10 @@ function statusCell(course, conflicts = []) {
 const codeText = (course) => (course.course_code ? esc(course.course_code) : '<span class="muted">—</span>');
 const teacherText = (course) => (course.teacher_name
   ? esc(course.teacher_name) : `<span class="muted">${bi('尚未指派', 'Unassigned')}</span>`);
+// 教室：「427 一般教室」，下面一行是英文名稱「Classroom」（沒有英文名稱就只有中文）
 const roomText = (course) => (course.room_code
-  ? esc(`${course.room_code} ${course.room_name}`) : `<span class="muted">${bi('未指定', 'Not set')}</span>`);
+  ? bi(`${course.room_code} ${course.room_name}`, course.room_name_en)
+  : `<span class="muted">${bi('未指定', 'Not set')}</span>`);
 
 
 function fillScheduleOptions() {
@@ -283,11 +285,12 @@ async function loadCurrentUser() {
 
 async function loadSpaceOptions() {
   const spaces = await api('/api/spaces');
-  // 例如「427 一般教室（40 人／40 seats）」；data-zh 只留中文
+  // 例如「427 一般教室 Classroom（40 人／40 seats）」；data-zh 只留中文
   const options = spaces.map((s) => {
     const room = `${s.room_code} ${s.room_name}`;
+    const roomBoth = s.room_name_en ? `${room} ${s.room_name_en}` : room;
     const zh = s.capacity ? `${room}（${s.capacity} 人）` : room;
-    const text = s.capacity ? `${room}（${s.capacity} 人／${s.capacity} seats）` : room;
+    const text = s.capacity ? `${roomBoth}（${s.capacity} 人／${s.capacity} seats）` : roomBoth;
     return `<option value="${s.space_id}" data-zh="${esc(zh)}">${esc(text)}</option>`;
   }).join('');
   $('space').innerHTML = '<option value="">（未指定 Not set）</option>' + options;
