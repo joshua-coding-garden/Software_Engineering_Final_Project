@@ -1,9 +1,10 @@
 // 帳號管理（限管理員）：審核註冊、編輯帳號、老師邀請碼、系統日誌
 const $ = (id) => document.getElementById(id);
 
-const ROLE_NAMES = { admin: '管理員', teacher: '老師', student: '學生' };
-const STATUS_NAMES = { pending: '審核中', approved: '已核准', rejected: '未通過' };
-const INVITE_STATES = { unused: '未使用', used: '已使用', expired: '已過期' };
+// [中文, 英文]：畫面上用 bi() 顯示成中文一行、英文小字一行（bi 在 site-header.js）
+const ROLE_NAMES = { admin: ['管理員', 'Administrator'], teacher: ['老師', 'Teacher'], student: ['學生', 'Student'] };
+const STATUS_NAMES = { pending: ['審核中', 'Pending'], approved: ['已核准', 'Approved'], rejected: ['未通過', 'Rejected'] };
+const INVITE_STATES = { unused: ['未使用', 'Unused'], used: ['已使用', 'Used'], expired: ['已過期', 'Expired'] };
 
 let me = null;       // 目前登入的管理員
 let users = [];      // 所有帳號
@@ -22,19 +23,21 @@ async function request(url, options = {}) {
   });
   if (response.status === 401) {
     location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
-    throw new Error('請先登入');
+    throw new Error('請先登入\nPlease log in first.');
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof data.detail === 'string' ? data.detail : '資料格式不正確，請檢查後再送出');
+    throw new Error(typeof data.detail === 'string'
+      ? data.detail : '資料格式不正確，請檢查後再送出\nSome fields are not in the right format. Please check and try again.');
   }
   return data;
 }
 
+// 訊息是「中文\nEnglish」：中文一行、英文小字一行（setBi 在 site-header.js）
 function showMessage(text, isError = false) {
   const box = $('message');
-  box.textContent = text;
+  setBi(box, text);
   box.classList.toggle('error', isError);
   box.hidden = false;
   box.scrollIntoView({ block: 'nearest' });
@@ -49,35 +52,41 @@ function formatTime(value) {
 }
 
 function statusBadge(user) {
-  if (!user.is_active) return '<span class="badge disabled">已停用</span>';
-  return `<span class="badge ${user.status}">${STATUS_NAMES[user.status]}</span>`;
+  if (!user.is_active) return `<span class="badge disabled">${bi('已停用', 'Disabled')}</span>`;
+  return `<span class="badge ${user.status}">${bi(...STATUS_NAMES[user.status])}</span>`;
 }
+
+const roleText = (user) => bi(...(ROLE_NAMES[user.role] || [user.role, '']));
 
 
 // ===== 等待審核的註冊 =====
 
 function renderPending() {
   const pending = users.filter(user => user.status === 'pending');
-  $('pendingCount').textContent = pending.length ? `共 ${pending.length} 筆` : '';
+  $('pendingCount').innerHTML = pending.length ? bi(`共 ${pending.length} 筆`, `${pending.length} in total`) : '';
   if (!pending.length) {
-    $('pendingList').innerHTML = '<p class="muted empty">目前沒有等待審核的註冊。</p>';
+    $('pendingList').innerHTML = `<p class="muted empty">${bi('目前沒有等待審核的註冊。', 'No registrations are waiting for review.')}</p>`;
     return;
   }
   $('pendingList').innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>學號／帳號</th><th>姓名</th><th>身分</th><th>系所</th><th>電子郵件</th><th>註冊時間</th><th></th></tr></thead>
+        <thead><tr>
+          <th>${bi('學號／帳號', 'Student ID / Username')}</th><th>${bi('姓名', 'Name')}</th>
+          <th>${bi('身分', 'Role')}</th><th>${bi('系所', 'Department')}</th>
+          <th>${bi('電子郵件', 'Email')}</th><th>${bi('註冊時間', 'Registered')}</th><th></th>
+        </tr></thead>
         <tbody>${pending.map(user => `
           <tr>
             <td class="nowrap">${esc(user.student_id || user.username)}</td>
             <td class="nowrap">${esc(user.name)}</td>
-            <td class="nowrap">${esc(ROLE_NAMES[user.role])}</td>
+            <td class="nowrap">${roleText(user)}</td>
             <td>${esc(user.department)}</td>
             <td>${esc(user.email)}</td>
             <td class="nowrap">${formatTime(user.created_at)}</td>
             <td class="row-actions">
-              <button type="button" data-action="approve" data-id="${user.id}">核准</button>
-              <button type="button" class="danger" data-action="reject" data-id="${user.id}">退回</button>
+              <button type="button" data-action="approve" data-id="${user.id}">${bi('核准', 'Approve')}</button>
+              <button type="button" class="danger" data-action="reject" data-id="${user.id}">${bi('退回', 'Reject')}</button>
             </td>
           </tr>`).join('')}
         </tbody>
@@ -104,20 +113,21 @@ function matchesFilter(user) {
 
 function renderUsers() {
   const shown = users.filter(matchesFilter);
-  $('userCount').textContent = `顯示 ${shown.length} / ${users.length} 個帳號`;
+  $('userCount').innerHTML = bi(`顯示 ${shown.length} / ${users.length} 個帳號`,
+    `Showing ${shown.length} of ${users.length} accounts`);
   $('userRows').innerHTML = shown.length
     ? shown.map(user => `
       <tr>
-        <td class="nowrap">${esc(user.username)}${user.id === me.id ? '（你）' : ''}</td>
+        <td class="nowrap">${esc(user.username)}${user.id === me.id ? ` ${bi('（你）', '(you)')}` : ''}</td>
         <td class="nowrap">${esc(user.name)}</td>
-        <td class="nowrap">${esc(ROLE_NAMES[user.role])}</td>
+        <td class="nowrap">${roleText(user)}</td>
         <td>${esc(user.department)}</td>
         <td>${esc(user.email || '—')}</td>
         <td class="nowrap">${esc(user.student_id || '—')}</td>
         <td>${statusBadge(user)}</td>
-        <td class="row-actions"><button type="button" class="secondary" data-action="edit" data-id="${user.id}">編輯</button></td>
+        <td class="row-actions"><button type="button" class="secondary" data-action="edit" data-id="${user.id}">${bi('編輯', 'Edit')}</button></td>
       </tr>`).join('')
-    : '<tr><td colspan="8" class="muted empty">沒有符合條件的帳號。</td></tr>';
+    : `<tr><td colspan="8" class="muted empty">${bi('沒有符合條件的帳號。', 'No accounts match the filters.')}</td></tr>`;
 }
 
 async function loadUsers() {
@@ -132,10 +142,13 @@ async function updateUser(id, changes) {
 
 async function reviewRegistration(id, approve) {
   const user = users.find(item => item.id === id);
-  if (!approve && !confirm(`確定要退回「${user.name}」的註冊申請嗎？退回後對方不能登入。`)) return;
+  if (!approve && !confirm(`確定要退回「${user.name}」的註冊申請嗎？退回後對方不能登入。\n`
+    + `Reject the registration of "${user.name}"? They will not be able to log in.`)) return;
   try {
     await updateUser(id, { status: approve ? 'approved' : 'rejected' });
-    showMessage(approve ? `已核准「${user.name}」，對方現在可以登入了。` : `已退回「${user.name}」的註冊申請。`);
+    showMessage(approve
+      ? `已核准「${user.name}」，對方現在可以登入了。\nApproved "${user.name}". They can log in now.`
+      : `已退回「${user.name}」的註冊申請。\nRejected the registration of "${user.name}".`);
     await Promise.all([loadUsers(), loadLogs()]);
   } catch (error) {
     showMessage(error.message, true);
@@ -182,12 +195,12 @@ $('editForm').addEventListener('submit', async (event) => {
   if (password) changes.password = password;
 
   if (!changes.name) {
-    $('editError').textContent = '姓名不能空白';
+    setBi($('editError'), '姓名不能空白\nName cannot be blank.');
     $('editError').hidden = false;
     return;
   }
   if (password && password.length < 6) {
-    $('editError').textContent = '密碼至少要 6 個字元';
+    setBi($('editError'), '密碼至少要 6 個字元\nPassword must be at least 6 characters.');
     $('editError').hidden = false;
     return;
   }
@@ -196,10 +209,11 @@ $('editForm').addEventListener('submit', async (event) => {
   try {
     await updateUser(editing.id, changes);
     $('editDialog').close();
-    showMessage(`已儲存「${changes.name}」的帳號資料${password ? '，密碼已重設' : ''}。`);
+    showMessage(`已儲存「${changes.name}」的帳號資料${password ? '，密碼已重設' : ''}。\n`
+      + `Saved the account of "${changes.name}"${password ? ' and reset the password' : ''}.`);
     await Promise.all([loadUsers(), loadLogs()]);
   } catch (error) {
-    $('editError').textContent = error.message;
+    setBi($('editError'), error.message);
     $('editError').hidden = false;
   } finally {
     $('editSave').disabled = false;
@@ -218,23 +232,23 @@ async function loadInvites() {
       <tr>
         <td class="nowrap"><code class="invite-code">${esc(invite.code)}</code></td>
         <td>${esc(invite.note || '—')}</td>
-        <td><span class="badge ${invite.state}">${INVITE_STATES[invite.state]}</span></td>
+        <td><span class="badge ${invite.state}">${bi(...INVITE_STATES[invite.state])}</span></td>
         <td class="nowrap">${formatTime(invite.expires_at)}</td>
         <td class="nowrap">${invite.used_by_name ? `${esc(invite.used_by_name)}（${esc(invite.used_by_username)}）` : '—'}</td>
         <td class="nowrap">${formatTime(invite.created_at)}</td>
         <td class="row-actions">
-          ${invite.state === 'unused' ? `<button type="button" class="secondary" data-action="copy" data-code="${esc(invite.code)}">複製</button>` : ''}
-          ${invite.state !== 'used' ? `<button type="button" class="danger" data-action="delete-invite" data-code="${esc(invite.code)}">刪除</button>` : ''}
+          ${invite.state === 'unused' ? `<button type="button" class="secondary" data-action="copy" data-code="${esc(invite.code)}">${bi('複製', 'Copy')}</button>` : ''}
+          ${invite.state !== 'used' ? `<button type="button" class="danger" data-action="delete-invite" data-code="${esc(invite.code)}">${bi('刪除', 'Delete')}</button>` : ''}
         </td>
       </tr>`).join('')
-    : '<tr><td colspan="7" class="muted empty">還沒有產生過邀請碼。</td></tr>';
+    : `<tr><td colspan="7" class="muted empty">${bi('還沒有產生過邀請碼。', 'No invite codes have been created yet.')}</td></tr>`;
 }
 
 $('inviteForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const days = Number($('inviteDays').value);
   if (!Number.isInteger(days) || days < 1 || days > 90) {
-    showMessage('有效天數要是 1 到 90 天', true);
+    showMessage('有效天數要是 1 到 90 天\nThe number of days must be between 1 and 90.', true);
     return;
   }
   try {
@@ -243,7 +257,8 @@ $('inviteForm').addEventListener('submit', async (event) => {
       body: JSON.stringify({ note: $('inviteNote').value.trim() || null, days }),
     });
     $('inviteNote').value = '';
-    showMessage(`已產生邀請碼 ${invite.code}，${days} 天內有效。把它交給老師，註冊時輸入即可。`);
+    showMessage(`已產生邀請碼 ${invite.code}，${days} 天內有效。把它交給老師，註冊時輸入即可。\n`
+      + `Created invite code ${invite.code}, valid for ${days} days. Give it to the teacher to enter when registering.`);
     await Promise.all([loadInvites(), loadLogs()]);
   } catch (error) {
     showMessage(error.message, true);
@@ -251,10 +266,11 @@ $('inviteForm').addEventListener('submit', async (event) => {
 });
 
 async function deleteInvite(code) {
-  if (!confirm(`確定要刪除邀請碼 ${code} 嗎？刪除後這組碼就不能用來註冊。`)) return;
+  if (!confirm(`確定要刪除邀請碼 ${code} 嗎？刪除後這組碼就不能用來註冊。\n`
+    + `Delete invite code ${code}? It can no longer be used to register.`)) return;
   try {
     await request(`/api/admin/invite-codes/${encodeURIComponent(code)}`, { method: 'DELETE' });
-    showMessage(`已刪除邀請碼 ${code}。`);
+    showMessage(`已刪除邀請碼 ${code}。\nDeleted invite code ${code}.`);
     await Promise.all([loadInvites(), loadLogs()]);
   } catch (error) {
     showMessage(error.message, true);
@@ -264,18 +280,19 @@ async function deleteInvite(code) {
 async function copyInvite(code) {
   try {
     await navigator.clipboard.writeText(code);
-    showMessage(`已複製邀請碼 ${code}。`);
+    showMessage(`已複製邀請碼 ${code}。\nCopied invite code ${code}.`);
   } catch {
-    showMessage(`無法自動複製，請手動複製：${code}`, true);
+    showMessage(`無法自動複製，請手動複製：${code}\nCould not copy automatically. Please copy it by hand: ${code}`, true);
   }
 }
 
 
 // ===== 系統日誌 =====
 
+// 日誌內容是伺服器的紀錄，照原樣顯示（不翻譯）
 async function loadLogs() {
   const lines = await request('/api/admin/logs?limit=200');
-  $('logBox').textContent = lines.length ? lines.join('\n') : '目前還沒有日誌。';
+  $('logBox').textContent = lines.length ? lines.join('\n') : '目前還沒有日誌。\nNo log entries yet.';
 }
 
 $('reloadLogs').addEventListener('click', () => loadLogs().catch(error => showMessage(error.message, true)));

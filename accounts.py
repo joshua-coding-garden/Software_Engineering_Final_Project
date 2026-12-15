@@ -214,7 +214,7 @@ def update_user(user_id: int, data: UserUpdate, admin: dict = Depends(require_ad
     if "name" in changes:
         changes["name"] = (changes["name"] or "").strip()
         if not changes["name"]:
-            raise HTTPException(status_code=422, detail="姓名不能空白")
+            raise HTTPException(status_code=422, detail="姓名不能空白\nName cannot be blank.")
     if "department" in changes:
         changes["department"] = (changes["department"] or "").strip()
     if "email" in changes:
@@ -227,7 +227,7 @@ def update_user(user_id: int, data: UserUpdate, admin: dict = Depends(require_ad
     if "student_id" in changes:
         changes["student_id"] = blank_to_none(changes["student_id"])
         if changes["student_id"] is not None and not changes["student_id"].isdigit():
-            raise HTTPException(status_code=422, detail="學號只能是數字")
+            raise HTTPException(status_code=422, detail="學號只能是數字\nStudent ID must contain digits only.")
     if "password" in changes:
         if not changes["password"]:
             del changes["password"]  # 留空 = 不改密碼
@@ -239,7 +239,7 @@ def update_user(user_id: int, data: UserUpdate, admin: dict = Depends(require_ad
             cursor.execute(f"SELECT {USER_FIELDS} FROM users WHERE id = %s FOR UPDATE", (user_id,))
             current = cursor.fetchone()
             if current is None:
-                raise HTTPException(status_code=404, detail="找不到這個帳號")
+                raise HTTPException(status_code=404, detail="找不到這個帳號\nAccount not found.")
 
             # 只留下真的有變的欄位（表單整份送出時，沒改的欄位不算）
             changes = {field: value for field, value in changes.items()
@@ -249,7 +249,8 @@ def update_user(user_id: int, data: UserUpdate, admin: dict = Depends(require_ad
 
             if user_id == admin["id"] and changes.keys() & {"role", "status", "is_active"}:
                 raise HTTPException(status_code=422,
-                                    detail="不能變更自己的身分、審核狀態或停用自己的帳號")
+                                    detail="不能變更自己的身分、審核狀態或停用自己的帳號\n"
+                                           "You cannot change your own role or review status, or disable your own account.")
 
             # 欄位名稱只會是 UserUpdate 裡定義的欄位，不會是使用者輸入的字
             assignments = ", ".join(f"{field} = %s" for field in changes)
@@ -294,7 +295,7 @@ def create_invite_code(data: InviteInput, admin: dict = Depends(require_admin)):
             if cursor.fetchone() is not None:
                 break
         else:
-            raise HTTPException(status_code=503, detail="產生邀請碼失敗，請再試一次")
+            raise HTTPException(status_code=503, detail="產生邀請碼失敗，請再試一次\nCould not create an invite code. Please try again.")
         cursor.execute(INVITE_SELECT + " WHERE i.code = %s", (code,))
         created = cursor.fetchone()
 
@@ -308,9 +309,10 @@ def delete_invite_code(code: str, admin: dict = Depends(require_admin)):
         cursor.execute("SELECT used_at FROM invite_codes WHERE code = %s", (code,))
         row = cursor.fetchone()
         if row is None:
-            raise HTTPException(status_code=404, detail="找不到這組邀請碼")
+            raise HTTPException(status_code=404, detail="找不到這組邀請碼\nInvite code not found.")
         if row["used_at"] is not None:
-            raise HTTPException(status_code=409, detail="已經用過的邀請碼要留著當紀錄，不能刪除")
+            raise HTTPException(status_code=409, detail="已經用過的邀請碼要留著當紀錄，不能刪除\n"
+                                                        "Used invite codes are kept as records and cannot be deleted.")
         cursor.execute("DELETE FROM invite_codes WHERE code = %s", (code,))
     logger.info("管理員 user_id=%s 刪除邀請碼 code=%s", admin["id"], code)
 
