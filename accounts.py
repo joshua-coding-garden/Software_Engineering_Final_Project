@@ -29,10 +29,11 @@ INVITE_LENGTH = 8
 USER_FIELDS = ("id, username, name, role, department, email, phone, student_id, "
                "status, is_active, created_at")
 
+# 錯誤訊息都是「中文\nEnglish」：前端的 setBi()（static/site-header.js）會分成中文一行、英文小字一行
 UNIQUE_MESSAGES = {
-    "users_username_key": "這個帳號已經有人使用",
-    "users_email_key": "這個信箱已經註冊過",
-    "users_student_id_key": "這個學號已經註冊過",
+    "users_username_key": "這個帳號已經有人使用\nThis username is already taken.",
+    "users_email_key": "這個信箱已經註冊過\nThis email address is already registered.",
+    "users_student_id_key": "這個學號已經註冊過\nThis student ID is already registered.",
 }
 
 INVITE_SELECT = """
@@ -85,21 +86,25 @@ def blank_to_none(value: Optional[str]) -> Optional[str]:
 
 def check_password(password: str):
     if not 6 <= len(password) <= 100:
-        raise HTTPException(status_code=422, detail="密碼要 6 到 100 個字元")
+        raise HTTPException(status_code=422, detail="密碼要 6 到 100 個字元\nPassword must be 6–100 characters.")
 
 
 def check_chinese_name(name: str):
     if not (2 <= len(name) <= 20 and CHINESE_NAME.fullmatch(name)):
-        raise HTTPException(status_code=422, detail="姓名請填中文全名（至少 2 個中文字）")
+        raise HTTPException(
+            status_code=422,
+            detail="姓名請填中文全名（至少 2 個中文字）\nPlease enter your full name in Chinese (at least 2 characters).",
+        )
 
 
 def check_email(email: str):
     if not EMAIL.fullmatch(email):
-        raise HTTPException(status_code=422, detail="請輸入有效的電子郵件")
+        raise HTTPException(status_code=422, detail="請輸入有效的電子郵件\nPlease enter a valid email address.")
 
 
 def unique_error(error: psycopg.errors.UniqueViolation) -> HTTPException:
-    message = UNIQUE_MESSAGES.get(error.diag.constraint_name, "資料重複，請檢查後再送出")
+    message = UNIQUE_MESSAGES.get(error.diag.constraint_name,
+                                  "資料重複，請檢查後再送出\nSome of this data already exists. Please check and try again.")
     return HTTPException(status_code=409, detail=message)
 
 
@@ -109,12 +114,14 @@ def unique_error(error: psycopg.errors.UniqueViolation) -> HTTPException:
 def register(data: RegisterInput):
     """學生：學校信箱＋中文姓名，註冊後等管理員審核。老師：輸入邀請碼，註冊後直接可以登入。"""
     if not data.confirmed:
-        raise HTTPException(status_code=422, detail="請先確認資料正確再送出")
+        raise HTTPException(status_code=422,
+                            detail="請先確認資料正確再送出\nPlease confirm your details before submitting.")
     email = data.email.strip().lower()
     name = data.name.strip()
     department = data.department.strip()
     if not name or not department:
-        raise HTTPException(status_code=422, detail="請填寫姓名和系所")
+        raise HTTPException(status_code=422,
+                            detail="請填寫姓名和系所\nPlease enter your name and department.")
     check_password(data.password)
 
     code = None
@@ -123,7 +130,8 @@ def register(data: RegisterInput):
         match = STUDENT_EMAIL.fullmatch(email)
         if match is None:
             raise HTTPException(status_code=422,
-                                detail="學生請用學校信箱註冊，格式是 s學號@mail1.ncnu.edu.tw")
+                                detail="學生請用學校信箱註冊，格式是 s學號@mail1.ncnu.edu.tw\n"
+                                       "Students must register with their school email: s<student ID>@mail1.ncnu.edu.tw")
         check_chinese_name(name)
         student_id = match.group(1)
         username = student_id
@@ -132,10 +140,14 @@ def register(data: RegisterInput):
         check_email(email)
         username = (data.username or "").strip()
         if not USERNAME.fullmatch(username):
-            raise HTTPException(status_code=422, detail="帳號請用 3 到 50 個英文字母、數字或 _ . -")
+            raise HTTPException(status_code=422,
+                                detail="帳號請用 3 到 50 個英文字母、數字或 _ . -\n"
+                                       "Username must be 3–50 letters, digits, or _ . -")
         code = (data.invite_code or "").strip().upper()
         if not code:
-            raise HTTPException(status_code=422, detail="老師註冊要輸入系辦給的邀請碼")
+            raise HTTPException(status_code=422,
+                                detail="老師註冊要輸入系辦給的邀請碼\n"
+                                       "Teachers must enter the invite code from the department office.")
         status = "approved"
 
     try:
@@ -150,7 +162,9 @@ def register(data: RegisterInput):
                 )
                 if cursor.fetchone() is None:
                     logger.warning("老師註冊失敗：邀請碼無效 code=%r", code)
-                    raise HTTPException(status_code=422, detail="邀請碼不正確、已經用過或已過期")
+                    raise HTTPException(status_code=422,
+                                        detail="邀請碼不正確、已經用過或已過期\n"
+                                               "The invite code is wrong, already used, or expired.")
 
             cursor.execute(
                 """INSERT INTO users (username, password, name, role, department, email,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>註冊｜暨南大學管理學院</title>
+  <title>註冊 Register｜暨南大學管理學院</title>
   <link rel="icon" href="/static/ncnu-seal.png">
   <link rel="stylesheet" href="/static/site-header.css">
   <link rel="stylesheet" href="/static/login.css">
@@ -14,32 +14,32 @@
 
   <main>
     <form id="registerForm" class="login-card register-card" novalidate>
-      <h1>註冊帳號</h1>
-      <p class="muted">學生用學校信箱註冊，送出後等系辦核准；老師請輸入系辦給的邀請碼，註冊後就能登入。</p>
+      <h1><span class="bi"><span>註冊帳號</span><small lang="en">Create an Account</small></span></h1>
+      <p class="muted">學生用學校信箱註冊，送出後等系辦核准；老師請輸入系辦給的邀請碼，註冊後就能登入。<span class="english">Students register with their school email and wait for the department office to approve. Teachers enter the invite code from the office and can log in right away.</span></p>
       <p id="message" class="message error" role="alert" hidden></p>
 
       <fieldset class="role-switch">
-        <legend>身分</legend>
-        <label><input type="radio" name="role" value="student" checked> 學生</label>
-        <label><input type="radio" name="role" value="teacher"> 老師</label>
+        <legend>身分 Role</legend>
+        <label><input type="radio" name="role" value="student" checked> <span class="bi"><span>學生</span><small lang="en">Student</small></span></label>
+        <label><input type="radio" name="role" value="teacher"> <span class="bi"><span>老師</span><small lang="en">Teacher</small></span></label>
       </fieldset>
 
-      <label data-role="teacher" hidden>邀請碼
-        <input id="inviteCode" maxlength="20" autocomplete="off" placeholder="系辦提供的 8 碼邀請碼">
+      <label data-role="teacher" hidden><span class="bi"><span>邀請碼</span><small lang="en">Invite code</small></span>
+        <input id="inviteCode" maxlength="20" autocomplete="off" placeholder="系辦提供的 8 碼邀請碼 / 8-character code from the office">
       </label>
-      <label data-role="teacher" hidden>帳號
-        <input id="username" maxlength="50" autocomplete="username" placeholder="3～50 個英文字母、數字或 _ . -">
+      <label data-role="teacher" hidden><span class="bi"><span>帳號</span><small lang="en">Username</small></span>
+        <input id="username" maxlength="50" autocomplete="username" placeholder="3～50 個英文字母、數字或 _ . - / 3–50 letters, digits, _ . -">
       </label>
-      <label>電子郵件
+      <label><span class="bi"><span>電子郵件</span><small lang="en">Email</small></span>
         <input id="email" type="email" maxlength="150" autocomplete="email">
         <small id="emailHint" class="hint"></small>
       </label>
-      <label>姓名
+      <label><span class="bi"><span>姓名</span><small lang="en">Name</small></span>
         <input id="name" maxlength="100" autocomplete="name">
-        <small class="hint" data-role="student">請填中文全名</small>
+        <small class="hint" data-role="student">請填中文全名<span class="english">Please enter your full name in Chinese.</span></small>
       </label>
-      <label>系所
-        <input id="department" maxlength="100" list="departmentOptions" placeholder="例如：資訊管理學系">
+      <label><span class="bi"><span>系所</span><small lang="en">Department</small></span>
+        <input id="department" maxlength="100" list="departmentOptions" placeholder="例如：資訊管理學系 / e.g. Information Management">
       </label>
       <datalist id="departmentOptions">
         <option value="資訊管理學系">
@@ -49,34 +49,34 @@
         <option value="觀光休閒與餐旅管理學系">
         <option value="管理學院">
       </datalist>
-      <label>聯絡電話（選填）
+      <label><span class="bi"><span>聯絡電話（選填）</span><small lang="en">Phone (optional)</small></span>
         <input id="phone" maxlength="30" autocomplete="tel">
       </label>
-      <label>密碼
-        <input id="password" type="password" maxlength="100" autocomplete="new-password" placeholder="至少 6 個字元">
+      <label><span class="bi"><span>密碼</span><small lang="en">Password</small></span>
+        <input id="password" type="password" maxlength="100" autocomplete="new-password" placeholder="至少 6 個字元 / At least 6 characters">
       </label>
-      <label>再輸入一次密碼
+      <label><span class="bi"><span>再輸入一次密碼</span><small lang="en">Confirm password</small></span>
         <input id="password2" type="password" maxlength="100" autocomplete="new-password">
       </label>
-      <button id="nextButton" type="submit">下一步：確認資料</button>
-      <p class="muted switch-link">已經有帳號了？<a href="/login">登入</a></p>
+      <button id="nextButton" type="submit"><span class="bi"><span>下一步：確認資料</span><small lang="en">Next: Review Your Details</small></span></button>
+      <p class="muted switch-link">已經有帳號了？<a href="/login">登入</a><span class="english">Already have an account? <a href="/login">Log in</a></span></p>
     </form>
 
     <section id="doneCard" class="login-card register-card" hidden>
-      <h1>註冊完成</h1>
+      <h1><span class="bi"><span>註冊完成</span><small lang="en">Registration Complete</small></span></h1>
       <p id="doneText"></p>
-      <a id="loginLink" class="button-link" href="/login">前往登入</a>
+      <a id="loginLink" class="button-link" href="/login"><span class="bi"><span>前往登入</span><small lang="en">Go to Log In</small></span></a>
     </section>
   </main>
 
   <!-- 二次確認：學號、姓名送出後要請系辦才能更正 -->
   <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle">
-    <h2 id="confirmTitle">請再確認一次</h2>
-    <p class="muted">學號和姓名送出後不能自己修改，有錯要請系辦更正。</p>
+    <h2 id="confirmTitle"><span class="bi"><span>請再確認一次</span><small lang="en">Please Check Again</small></span></h2>
+    <p class="muted">學號和姓名送出後不能自己修改，有錯要請系辦更正。<span class="english">You cannot change your student ID or name after submitting. Ask the department office to correct any mistakes.</span></p>
     <dl id="confirmList" class="confirm-list"></dl>
     <div class="dialog-actions">
-      <button type="button" class="secondary" id="backButton">返回修改</button>
-      <button type="button" id="confirmButton">確認送出</button>
+      <button type="button" class="secondary" id="backButton"><span class="bi"><span>返回修改</span><small lang="en">Go Back</small></span></button>
+      <button type="button" id="confirmButton"><span class="bi"><span>確認送出</span><small lang="en">Submit</small></span></button>
     </div>
   </dialog>
 
