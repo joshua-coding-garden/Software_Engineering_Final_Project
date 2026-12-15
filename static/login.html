@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>登入｜暨南大學管理學院</title>
+  <title>登入 Log In｜暨南大學管理學院</title>
   <link rel="icon" href="/static/ncnu-seal.png">
   <link rel="stylesheet" href="/static/site-header.css">
   <link rel="stylesheet" href="/static/login.css">
@@ -14,21 +14,21 @@
 
   <main>
     <form id="loginForm" class="login-card">
-      <h1>登入</h1>
-      <p class="muted">空間查詢、借用預約、課程排課共用同一組帳號。</p>
+      <h1><span class="bi"><span>登入</span><small lang="en">Log In</small></span></h1>
+      <p class="muted">空間查詢、借用預約、課程排課共用同一組帳號。<span class="english">One account for space search, reservations and course scheduling.</span></p>
       <p id="message" class="message error" role="alert" hidden></p>
-      <label>帳號（學生是學號，也可以填註冊的信箱）
+      <label><span class="bi"><span>帳號（學生是學號，也可以填註冊的信箱）</span><small lang="en">Username (students use their student ID; your registered email also works)</small></span>
         <input id="username" autocomplete="username" maxlength="150" required autofocus>
       </label>
-      <label>密碼
+      <label><span class="bi"><span>密碼</span><small lang="en">Password</small></span>
         <input id="password" type="password" autocomplete="current-password" maxlength="100" required>
       </label>
-      <button id="loginButton" type="submit">登入</button>
-      <div class="google-separator">或</div>
-      <a class="google-login-button" href="/auth/google/start">使用 Google 帳號登入</a>
-      <button class="google-link-button" id="googleLinkButton" type="button">首次綁定 Google 帳號</button>
-      <p class="muted">首次綁定請先填上已核准的學生或教師帳密，再按綁定。管理員請使用原本登入方式。</p>
-      <p class="muted switch-link">還沒有帳號？<a href="/register">註冊</a></p>
+      <button id="loginButton" type="submit"><span class="bi"><span>登入</span><small lang="en">Log In</small></span></button>
+      <div class="google-separator">或<span class="english">or</span></div>
+      <a class="google-login-button" href="/auth/google/start"><span class="bi"><span>使用 Google 帳號登入</span><small lang="en">Sign in with Google</small></span></a>
+      <button class="google-link-button" id="googleLinkButton" type="button"><span class="bi"><span>首次綁定 Google 帳號</span><small lang="en">Link a Google account (first time)</small></span></button>
+      <p class="muted">首次綁定請先填上已核准的學生或教師帳密，再按綁定。管理員請使用原本登入方式。<span class="english">To link for the first time, enter your approved student or teacher username and password, then press the link button. Administrators sign in with username and password.</span></p>
+      <p class="muted switch-link">還沒有帳號？<a href="/register">註冊</a><span class="english">No account yet? <a href="/register">Register</a></span></p>
     </form>
   </main>
 

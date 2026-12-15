@@ -47,14 +47,14 @@ def config():
     secret = values.get("GOOGLE_CLIENT_SECRET") or ""
     if (not cid.endswith(".apps.googleusercontent.com") or not secret
             or values.get("GOOGLE_REDIRECT_URI") != CALLBACK):
-        raise HTTPException(503, "Google 登入尚未正確設定")
+        raise HTTPException(503, "Google 登入尚未正確設定\nGoogle sign-in is not set up correctly.")
     return cid, secret
 
 
 def local_only(request: Request):
     if (request.url.scheme != "http" or request.headers.get("host") != "127.0.0.1:8001"
             or not request.client or request.client.host != "127.0.0.1"):
-        raise HTTPException(400, "Google 登入目前只提供本機測試")
+        raise HTTPException(400, "Google 登入目前只提供本機測試\nGoogle sign-in is only available for local testing.")
 
 
 def start_flow(client_id: str, user_id: int | None = None):
@@ -66,7 +66,7 @@ def start_flow(client_id: str, user_id: int | None = None):
             if _flows[key].expires <= now:
                 del _flows[key]
         if len(_flows) >= MAX_FLOWS:
-            raise HTTPException(429, "登入請求過多，請稍後再試")
+            raise HTTPException(429, "登入請求過多，請稍後再試\nToo many sign-in requests. Please try again later.")
         _flows[state] = Flow(browser, nonce, verifier, user_id, now + TTL)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
@@ -109,15 +109,16 @@ def google_start(request: Request):
 def google_link(data: LoginInput, request: Request):
     local_only(request)
     if request.headers.get("origin") != ORIGIN:
-        raise HTTPException(403, "請從本站登入頁面發起綁定")
+        raise HTTPException(403, "請從本站登入頁面發起綁定\nPlease start linking from this site's login page.")
     cid, _ = config()
     with db_connection() as connection, connection.cursor() as cursor:
         user = authenticate_password(cursor, data)
         if user["role"] not in ("student", "teacher"):
-            raise HTTPException(403, "管理員請使用原本帳密登入")
+            raise HTTPException(403, "管理員請使用原本帳密登入\nAdministrators must sign in with username and password.")
         cursor.execute("SELECT 1 FROM google_account_links WHERE user_id = %s", (user["id"],))
         if cursor.fetchone():
-            raise HTTPException(409, "此帳號已綁定 Google，請直接使用 Google 登入")
+            raise HTTPException(409, "此帳號已綁定 Google，請直接使用 Google 登入\n"
+                                     "This account is already linked to Google. Please sign in with Google.")
     url, browser = start_flow(cid, user["id"])
     return flow_cookie(JSONResponse({"url": url}), browser)
 

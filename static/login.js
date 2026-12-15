@@ -16,8 +16,9 @@ function nextPage() {
   }
 }
 
+// 錯誤訊息是「中文\nEnglish」：中文一行、英文小字一行（setBi 在 site-header.js）
 function showError(text) {
-  $('message').textContent = text;
+  setBi($('message'), text);
   $('message').hidden = false;
 }
 
@@ -44,11 +45,13 @@ $('loginForm').addEventListener('submit', async (event) => {
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(typeof error.detail === 'string' ? error.detail : '登入失敗，請稍後再試');
+      throw new Error(typeof error.detail === 'string'
+        ? error.detail : '登入失敗，請稍後再試\nLogin failed. Please try again later.');
     }
     location.href = nextPage(); // 登入成功：cookie 已由伺服器設定好
   } catch (error) {
-    showError(error.message === 'Failed to fetch' ? '無法連線到伺服器' : error.message);
+    showError(error.message === 'Failed to fetch'
+      ? '無法連線到伺服器\nCannot connect to the server.' : error.message);
     $('password').value = '';
     $('password').focus();
   } finally {
@@ -57,14 +60,15 @@ $('loginForm').addEventListener('submit', async (event) => {
 });
 
 // Google sign-in errors use fixed messages, never provider token or error contents.
+// 中文\nEnglish，由 showError 分成兩行顯示
 const googleErrors = {
-  state: 'Google 登入請求已失效，請重新操作。',
-  cancelled: '已取消 Google 登入。',
-  verification: 'Google 身分驗證失敗，請重新操作。',
-  blocked: '帳號未核准、已停用或不適用 Google 登入。',
-  unavailable: '此 Google 帳號尚未綁定可登入的帳號，請先使用原帳密綁定。',
-  linked: 'Google 或系統帳號已綁定，不會覆蓋原綁定。',
-  database: '資料庫暫時無法處理登入，請稍後再試。',
+  state: 'Google 登入請求已失效，請重新操作。\nThe Google sign-in request has expired. Please try again.',
+  cancelled: '已取消 Google 登入。\nGoogle sign-in was cancelled.',
+  verification: 'Google 身分驗證失敗，請重新操作。\nGoogle verification failed. Please try again.',
+  blocked: '帳號未核准、已停用或不適用 Google 登入。\nThis account is not approved, is disabled, or cannot use Google sign-in.',
+  unavailable: '此 Google 帳號尚未綁定可登入的帳號，請先使用原帳密綁定。\nThis Google account is not linked to any account yet. Please link it with your username and password first.',
+  linked: 'Google 或系統帳號已綁定，不會覆蓋原綁定。\nThe Google account or this account is already linked; the existing link was kept.',
+  database: '資料庫暫時無法處理登入，請稍後再試。\nThe database cannot process the sign-in right now. Please try again later.',
 };
 const googleError = new URLSearchParams(location.search).get('google_error');
 if (Object.hasOwn(googleErrors, googleError)) showError(googleErrors[googleError]);
@@ -78,9 +82,11 @@ $('googleLinkButton').addEventListener('click', async () => {
       body: JSON.stringify({ username: $('username').value.trim(), password: $('password').value }),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '綁定失敗');
+    if (!response.ok) {
+      throw new Error(typeof result.detail === 'string' ? result.detail : '綁定失敗\nLinking failed.');
+    }
     const url = new URL(result.url);
-    if (url.origin !== 'https://accounts.google.com') throw new Error('登入網址無效');
+    if (url.origin !== 'https://accounts.google.com') throw new Error('登入網址無效\nInvalid sign-in URL.');
     location.href = url.href;
   } catch (error) {
     showError(error.message);

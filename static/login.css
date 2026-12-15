@@ -58,6 +58,9 @@ main { width: min(1200px, calc(100% - 40px)); margin: 48px auto; }
 .switch-link { text-align: center; }
 .switch-link a { color: var(--teal-dark); font-weight: 600; }
 
+/* 中英雙語：標題下面的英文比一般的英文小字大一點；登入、註冊頁共用 */
+.login-card h1 .bi > small, .confirm-dialog h2 .bi > small { font-size: 13px; }
+
 
 /* 註冊頁 */
 .register-card { max-width: 520px; }

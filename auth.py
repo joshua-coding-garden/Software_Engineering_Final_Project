@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 SESSION_COOKIE = "session_token"
 SESSION_HOURS = 8  # 登入後 8 小時內有效
 
+# 回傳給前端的錯誤訊息都是「中文\nEnglish」：前端的 setBi()（static/site-header.js）會分成中文一行、英文小字一行
+
 # 回傳給前端的使用者欄位（不含密碼）
 USER_COLUMNS = "u.id, u.username, u.name, u.role, u.department, u.email, u.phone"
 
@@ -29,11 +31,11 @@ class LoginInput(BaseModel):
 def db_connection():
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
-        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL")
+        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL\nDATABASE_URL is not set.")
     try:
         return psycopg.connect(database_url, row_factory=dict_row)
     except psycopg.OperationalError as error:
-        raise HTTPException(status_code=503, detail="資料庫連線失敗") from error
+        raise HTTPException(status_code=503, detail="資料庫連線失敗\nCannot connect to the database.") from error
 
 
 def find_session_user(request: Request) -> Optional[dict]:
@@ -57,14 +59,14 @@ def get_current_user(request: Request) -> dict:
     """API 用的權限檢查：沒登入回 401。"""
     user = find_session_user(request)
     if user is None:
-        raise HTTPException(status_code=401, detail="請先登入")
+        raise HTTPException(status_code=401, detail="請先登入\nPlease log in first.")
     return user
 
 
 def require_admin(user: dict = Depends(get_current_user)) -> dict:
     """API 用的權限檢查：只有管理員（系辦行政人員）可以使用。"""
     if user["role"] != "admin":
-        raise HTTPException(status_code=403, detail="只有管理員可以使用這個功能")
+        raise HTTPException(status_code=403, detail="只有管理員可以使用這個功能\nOnly administrators can use this feature.")
     return user
 
 
@@ -76,14 +78,17 @@ def require_login_page(request: Request) -> dict:
         if request.method in ("GET", "HEAD") and "/api/" not in request.url.path:
             target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
             raise HTTPException(status_code=303, headers={"Location": f"/login?next={quote(target)}"})
-        raise HTTPException(status_code=401, detail="請先登入")
+        raise HTTPException(status_code=401, detail="請先登入\nPlease log in first.")
     return user
 
 
 def require_admin_page(user: dict = Depends(require_login_page)) -> dict:
     """網頁用的權限檢查：只有管理員（系辦行政人員）可以進入。"""
     if user["role"] != "admin":
-        raise HTTPException(status_code=403, detail="只有管理員（系辦行政人員）可以使用這個頁面")
+        raise HTTPException(
+            status_code=403,
+            detail="只有管理員（系辦行政人員）可以使用這個頁面\nOnly administrators (department office staff) can use this page.",
+        )
     return user
 
 
@@ -94,8 +99,10 @@ def read_me(user: dict = Depends(get_current_user)):
 
 
 LOGIN_BLOCKED = {
-    "pending": "帳號還在審核中，管理員核准後才能登入",
-    "rejected": "註冊申請沒有通過，請洽系辦",
+    "pending": "帳號還在審核中，管理員核准後才能登入\n"
+               "Your account is awaiting approval. You can log in after an administrator approves it.",
+    "rejected": "註冊申請沒有通過，請洽系辦\n"
+                "Your registration was not approved. Please contact the department office.",
 }
 
 
@@ -114,17 +121,23 @@ def authenticate_password(cursor, data: LoginInput):
         user.pop("password").encode("utf-8"), data.password.encode("utf-8")
     ):
         logger.warning("登入失敗：帳號或密碼錯誤 account=%r", account)
-        raise HTTPException(status_code=401, detail="帳號或密碼錯誤")
+        raise HTTPException(status_code=401, detail="帳號或密碼錯誤\nIncorrect username or password.")
 
     # 密碼正確才告訴對方帳號狀態，避免別人用來試探帳號
     status = user.pop("status")
     is_active = user.pop("is_active")
     if not is_active:
         logger.warning("登入失敗：帳號已停用 user_id=%s", user["id"])
-        raise HTTPException(status_code=403, detail="帳號已停用，請洽系辦")
+        raise HTTPException(
+            status_code=403,
+            detail="帳號已停用，請洽系辦\nThis account has been disabled. Please contact the department office.",
+        )
     if status != "approved":
         logger.warning("登入失敗：帳號狀態 %s user_id=%s", status, user["id"])
-        raise HTTPException(status_code=403, detail=LOGIN_BLOCKED.get(status, "帳號尚未核准"))
+        raise HTTPException(
+            status_code=403,
+            detail=LOGIN_BLOCKED.get(status, "帳號尚未核准\nYour account has not been approved yet."),
+        )
 
     return user
 
