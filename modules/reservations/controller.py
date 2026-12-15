@@ -63,12 +63,13 @@ PERIODS = [
 # 週表上顯示「已被借用」的狀態；其他（已申請、審核中）顯示「審核中」
 BOOKED_STATUSES = ("審核通過", "已借出", "已歸還")
 
+# 欄位：(帳號資料的欄位, 中文名稱, 英文名稱, 最多幾個字)
 APPLICANT_FIELDS = {
-    "applicant_role": ("role", "申請人身分", 30),
-    "applicant_name": ("name", "申請人姓名", 100),
-    "applicant_department": ("department", "系所單位", 100),
-    "applicant_email": ("email", "電子郵件", 150),
-    "applicant_phone": ("phone", "聯絡電話", 30)
+    "applicant_role": ("role", "申請人身分", "applicant role", 30),
+    "applicant_name": ("name", "申請人姓名", "applicant name", 100),
+    "applicant_department": ("department", "系所單位", "department", 100),
+    "applicant_email": ("email", "電子郵件", "email", 150),
+    "applicant_phone": ("phone", "聯絡電話", "phone number", 30)
 }
 
 APPLICANT_ROLES = (
@@ -77,23 +78,24 @@ APPLICANT_ROLES = (
     "行政人員"
 )
 
+# 訊息格式是「中文\nEnglish」：模板顯示時第一行是中文，下面一行小字英文
 SUCCESS_MESSAGES = {
-    "created": "新增借用申請成功",
-    "draft": "草稿儲存成功",
-    "updated": "借用申請修改成功",
-    "deleted": "借用申請刪除成功",
-    "submitted": "借用申請送出成功"
+    "created": "新增借用申請成功\nReservation created.",
+    "draft": "草稿儲存成功\nDraft saved.",
+    "updated": "借用申請修改成功\nReservation updated.",
+    "deleted": "借用申請刪除成功\nReservation deleted.",
+    "submitted": "借用申請送出成功\nReservation submitted."
 }
 
 ERROR_MESSAGES = {
-    "expired": "借用時間已經過去，請重新選擇時間。",
-    "delete_failed": "此申請無法刪除，請確認申請狀態。",
-    "submit_failed": "此草稿無法送出，請確認申請狀態。",
-    "space_unavailable": "此空間目前未開放借用，請重新選擇。",
-    "time_conflict": "此教室在該時段已有其他預約，請選擇其他時間。",
-    "course_conflict": "此教室在該時段有課程，請修改借用時間後再送出。",
-    "item_unavailable": "草稿裡有已停用的物品，或這個時段物品數量不夠，請編輯草稿調整借用物品。",
-    "db_failed": "資料庫操作失敗，請稍後再試。"
+    "expired": "借用時間已經過去，請重新選擇時間。\nThe reservation time has passed. Please choose a new time.",
+    "delete_failed": "此申請無法刪除，請確認申請狀態。\nThis reservation cannot be deleted. Please check its status.",
+    "submit_failed": "此草稿無法送出，請確認申請狀態。\nThis draft cannot be submitted. Please check its status.",
+    "space_unavailable": "此空間目前未開放借用，請重新選擇。\nThis space is not open for booking. Please choose another one.",
+    "time_conflict": "此教室在該時段已有其他預約，請選擇其他時間。\nThis room is already reserved at that time. Please choose another time.",
+    "course_conflict": "此教室在該時段有課程，請修改借用時間後再送出。\nThis room has a class at that time. Please change the time before submitting.",
+    "item_unavailable": "草稿裡有已停用的物品，或這個時段物品數量不夠，請編輯草稿調整借用物品。\nThe draft has disabled equipment, or not enough is left at that time. Please edit the draft.",
+    "db_failed": "資料庫操作失敗，請稍後再試。\nA database error occurred. Please try again later."
 }
 
 
@@ -107,7 +109,7 @@ def get_applicant_values(user, values=None):
             if values.get(field) is not None
             else user.get(account_field) or ""
         )
-        for field, (account_field, _, _) in APPLICANT_FIELDS.items()
+        for field, (account_field, _, _, _) in APPLICANT_FIELDS.items()
     }
 
 
@@ -136,7 +138,7 @@ def require_user(user_id):
     if user is None:
         raise HTTPException(
             status_code=404,
-            detail="找不到使用者"
+            detail="找不到使用者 / User not found."
         )
 
     return user
@@ -196,7 +198,7 @@ def item_availability(
         logger.exception("Failed to load item availability")
         raise HTTPException(
             status_code=503,
-            detail="暫時無法查詢物品可借數量"
+            detail="暫時無法查詢物品可借數量 / Equipment availability is temporarily unavailable."
         )
 
     return {"items": items}
@@ -387,12 +389,12 @@ def validate_booking_time(
         or booking_end.tzinfo is not None
     ):
         raise ValueError(
-            "請輸入有效的借用時間"
+            "請輸入有效的借用時間\nPlease enter a valid reservation time."
         )
 
     if booking_end <= booking_start:
         raise ValueError(
-            "結束時間必須晚於開始時間"
+            "結束時間必須晚於開始時間\nThe end time must be later than the start time."
         )
 
     now = datetime.now(TAIPEI)
@@ -405,16 +407,28 @@ def validate_booking_time(
 
     if start_datetime <= now:
         raise ValueError(
-            "借用開始時間必須晚於目前時間"
+            "借用開始時間必須晚於目前時間\nThe start time must be later than now."
         )
+
+
+WEEKDAYS_EN = (
+    "Monday", "Tuesday", "Wednesday", "Thursday",
+    "Friday", "Saturday", "Sunday"
+)
 
 
 def course_conflict_message(course, booking_date):
     weekday = "一二三四五六日"[booking_date.weekday()]
+    weekday_en = WEEKDAYS_EN[booking_date.weekday()]
+    hours = (
+        f"{course['start_time'].strftime('%H:%M')}"
+        f"–{course['end_time'].strftime('%H:%M')}"
+    )
     return (
         f"這個時段是「{course['course_name']}」的上課時間"
-        f"（每週{weekday} {course['start_time'].strftime('%H:%M')}"
-        f"–{course['end_time'].strftime('%H:%M')}），請選擇其他時間"
+        f"（每週{weekday} {hours}），請選擇其他時間\n"
+        f"This time overlaps the class “{course['course_name']}”"
+        f" (every {weekday_en} {hours}). Please choose another time."
     )
 
 
@@ -422,18 +436,19 @@ def validate_applicant(data):
 
     applicant = {}
 
-    for field, (_, label, max_length) in APPLICANT_FIELDS.items():
+    for field, (_, label, label_en, max_length) in APPLICANT_FIELDS.items():
 
         value = data.get(field, "").strip()
 
         if not value:
             raise ValueError(
-                f"請填寫{label}"
+                f"請填寫{label}\nPlease fill in the {label_en}."
             )
 
         if len(value) > max_length:
             raise ValueError(
-                f"{label}不可超過 {max_length} 個字元"
+                f"{label}不可超過 {max_length} 個字元\n"
+                f"The {label_en} cannot be longer than {max_length} characters."
             )
 
         applicant[field] = value
@@ -441,7 +456,7 @@ def validate_applicant(data):
     if applicant["applicant_role"] not in APPLICANT_ROLES:
 
         raise ValueError(
-            "請選擇有效的申請人身分"
+            "請選擇有效的申請人身分\nPlease select a valid applicant role."
         )
 
     if not re.fullmatch(
@@ -450,7 +465,7 @@ def validate_applicant(data):
     ):
 
         raise ValueError(
-            "請輸入有效的電子郵件"
+            "請輸入有效的電子郵件\nPlease enter a valid email address."
         )
 
     return applicant
@@ -471,7 +486,10 @@ def validate_item_quantities(item_ids, raw_quantities, items):
         name = item["item_name"]
 
         if not item["is_active"]:
-            raise ValueError(f"「{name}」已停用，請取消勾選")
+            raise ValueError(
+                f"「{name}」已停用，請取消勾選\n"
+                f"“{name}” has been disabled. Please uncheck it."
+            )
 
         if item["quantity"] is None:
             quantities[item_id] = 1
@@ -482,13 +500,22 @@ def validate_item_quantities(item_ids, raw_quantities, items):
         try:
             quantity = int(raw)
         except ValueError:
-            raise ValueError(f"「{name}」的借用數量請填整數")
+            raise ValueError(
+                f"「{name}」的借用數量請填整數\n"
+                f"Please enter a whole number for “{name}”."
+            )
 
         if quantity < 1:
-            raise ValueError(f"「{name}」至少要借 1 個")
+            raise ValueError(
+                f"「{name}」至少要借 1 個\n"
+                f"Please borrow at least 1 “{name}”."
+            )
 
         if quantity > item["quantity"]:
-            raise ValueError(f"「{name}」總共只有 {item['quantity']} 個")
+            raise ValueError(
+                f"「{name}」總共只有 {item['quantity']} 個\n"
+                f"There are only {item['quantity']} “{name}” in total."
+            )
 
         quantities[item_id] = quantity
 
@@ -524,7 +551,7 @@ def validate_form(data):
     except ValueError:
 
         raise ValueError(
-            "請輸入正確的日期、時間及數字"
+            "請輸入正確的日期、時間及數字\nPlease enter a valid date, time and numbers."
         )
 
     spaces = model.get_spaces()
@@ -540,19 +567,20 @@ def validate_form(data):
     if selected_space is None:
 
         raise ValueError(
-            "請選擇有效的教室或空間"
+            "請選擇有效的教室或空間\nPlease select a valid room or space."
         )
 
     if selected_space["is_active"] is not True:
 
         raise ValueError(
-            "此空間目前未啟用"
+            "此空間目前未啟用\nThis space is currently inactive."
         )
 
     if selected_space["is_bookable"] is not True:
 
         raise ValueError(
-            "此空間尚未開放借用或借用資格尚未確認"
+            "此空間尚未開放借用或借用資格尚未確認\n"
+            "This space is not open for booking, or its booking status is not confirmed."
         )
 
     items = {
@@ -563,7 +591,7 @@ def validate_form(data):
     if not set(item_ids).issubset(items):
 
         raise ValueError(
-            "包含無效的借用物品"
+            "包含無效的借用物品\nSome of the selected equipment is invalid."
         )
 
     item_quantities = validate_item_quantities(
@@ -595,7 +623,8 @@ def validate_form(data):
     if count < 1 or count > 1000:
 
         raise ValueError(
-            "活動人數必須介於 1 至 1000 人"
+            "活動人數必須介於 1 至 1000 人\n"
+            "The number of participants must be between 1 and 1000."
         )
 
     event_name = data["event_name"].strip()
@@ -611,7 +640,7 @@ def validate_form(data):
     ]):
 
         raise ValueError(
-            "請完整填寫活動資訊"
+            "請完整填寫活動資訊\nPlease complete the event information."
         )
 
     if (
@@ -621,7 +650,7 @@ def validate_form(data):
     ):
 
         raise ValueError(
-            "活動資訊超過欄位長度限制"
+            "活動資訊超過欄位長度限制\nThe event information is too long."
         )
 
     return {
@@ -684,7 +713,7 @@ def submit_reservation(
         if action not in ("draft", "submit"):
 
             raise ValueError(
-                "無效的申請操作"
+                "無效的申請操作\nInvalid action."
             )
 
         status = (
@@ -717,7 +746,7 @@ def submit_reservation(
 
     except psycopg.errors.ExclusionViolation:
 
-        error = "此教室在該時段已有其他預約，請選擇其他時間。"
+        error = ERROR_MESSAGES["time_conflict"]
 
     except psycopg.Error:
 
@@ -725,7 +754,7 @@ def submit_reservation(
             "Failed to create reservation"
         )
 
-        error = "資料儲存失敗，請稍後再試。"
+        error = "資料儲存失敗，請稍後再試。\nCould not save the reservation. Please try again later."
 
     return render_form(
         request,
@@ -751,7 +780,7 @@ def require_editable_reservation(
 
         raise HTTPException(
             status_code=404,
-            detail="找不到申請紀錄"
+            detail="找不到申請紀錄 / Reservation not found."
         )
 
     if record["status"] not in (
@@ -761,7 +790,7 @@ def require_editable_reservation(
 
         raise HTTPException(
             status_code=403,
-            detail="此申請目前不可編輯"
+            detail="此申請目前不可編輯 / This reservation cannot be edited now."
         )
 
     return record
@@ -834,7 +863,7 @@ def save_edit(
         if data["action"] != "save":
 
             raise ValueError(
-                "無效的編輯操作"
+                "無效的編輯操作\nInvalid edit action."
             )
 
         updated = model.update_reservation(
@@ -847,7 +876,7 @@ def save_edit(
 
             raise HTTPException(
                 status_code=409,
-                detail="此申請已變更或不可編輯"
+                detail="此申請已變更或不可編輯 / This reservation has changed or cannot be edited."
             )
 
         logger.info(
@@ -864,7 +893,7 @@ def save_edit(
 
     except psycopg.errors.ExclusionViolation:
 
-        error = "此教室在該時段已有其他預約，請選擇其他時間。"
+        error = ERROR_MESSAGES["time_conflict"]
 
     except psycopg.Error:
 
@@ -872,7 +901,7 @@ def save_edit(
             "Failed to update reservation"
         )
 
-        error = "資料修改失敗，請稍後再試。"
+        error = "資料修改失敗，請稍後再試。\nCould not update the reservation. Please try again later."
 
     return render_form(
         request,
@@ -1033,7 +1062,7 @@ def reservation_detail(
 
         raise HTTPException(
             status_code=404,
-            detail="找不到申請紀錄"
+            detail="找不到申請紀錄 / Reservation not found."
         )
 
     items = model.get_reservation_items(
@@ -1142,7 +1171,7 @@ def weekly_schedule(
     ):
         raise HTTPException(
             status_code=404,
-            detail="找不到指定空間"
+            detail="找不到指定空間 / Space not found."
         )
 
     selected_date = week or datetime.now(TAIPEI).date()
@@ -1156,7 +1185,7 @@ def weekly_schedule(
     except OverflowError:
         raise HTTPException(
             status_code=422,
-            detail="無效的週次"
+            detail="無效的週次 / Invalid week."
         )
 
     if space_id == 0:

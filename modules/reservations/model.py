@@ -100,7 +100,8 @@ def validate_bookable_space(cur, space_id):
 
     if cur.fetchone() is None:
         raise SpaceUnavailableError(
-            "該空間不存在、未啟用或尚未開放借用"
+            "該空間不存在、未啟用或尚未開放借用\n"
+            "This space does not exist, is inactive, or is not open for booking."
         )
 
 
@@ -226,7 +227,8 @@ def check_item_availability(
     for item in items:
         if not item["is_active"]:
             raise ItemUnavailableError(
-                f"「{item['item_name']}」已停用，請取消勾選"
+                f"「{item['item_name']}」已停用，請取消勾選\n"
+                f"“{item['item_name']}” has been disabled. Please uncheck it."
             )
 
     counted = [item for item in items if item["quantity"] is not None]
@@ -248,7 +250,8 @@ def check_item_availability(
 
         if item_quantities[item["id"]] > left:
             raise ItemUnavailableError(
-                f"「{item['item_name']}」這個時段只剩 {left} 個可借，請調整數量"
+                f"「{item['item_name']}」這個時段只剩 {left} 個可借，請調整數量\n"
+                f"Only {left} “{item['item_name']}” left at this time. Please change the quantity."
             )
 
 
@@ -385,7 +388,7 @@ def create_reservation(
     applicant_phone=None
 ):
     if status not in ("待申請", "已申請"):
-        raise ValueError("無效的申請狀態")
+        raise ValueError("無效的申請狀態\nInvalid reservation status.")
 
     quantities = item_quantity_map(item_ids, item_quantities)
 
