@@ -224,6 +224,8 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .status-tag.rejected { background: #fdecee; color: #a8323d; }
 .status-cell { min-width: 90px; }
 .review-comment { display: block; margin-top: 4px; color: #a8323d; font-size: 12px; line-height: 1.4; }
+/* 狀態欄的衝堂：每個衝堂對象一行 */
+.status-cell .clash-text { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; }
 .review-box { margin: -4px 0 14px; padding: 10px 14px; border-radius: 6px; background: #fdecee; color: #a8323d; font-size: 14px; }
 
 /* 週課表上還沒開課的課：審核中是虛線框，退回（只會出現在學生已選的課）是灰色 */

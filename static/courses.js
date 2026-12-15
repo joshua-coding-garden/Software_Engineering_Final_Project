@@ -24,6 +24,7 @@ const state = {
   allCourses: [],   // 看得到的所有課程（查詢、週課表、找課都從這裡篩選）
                     //   學生：已開課的課；老師：自己教的課（含審核中、退回）；管理員：全部
   enrolled: [],     // 學生自己選的課（我的課表）
+  conflicts: [],    // 所有衝堂組合（限管理員，後端 /api/courses/conflicts 的結果），衝堂清單從這裡篩選
   preview: null,    // 學生滑鼠停在找課清單上的那門課，在課表上預覽
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
   dragInfo: null,   // 拖曳中的課程 { course, offset }；offset = 抓的是這堂課的第幾節
@@ -146,11 +147,15 @@ const enrolledIds = () => new Set(state.enrolled.map((c) => c.course_id));
 const statusTag = (course) =>
   `<span class="status-tag ${course.status}">${STATUS_LABELS[course.status]}</span>`;
 
-// 清單的「狀態」欄：退回的課下面加上系辦寫的原因（學生看不到原因）
-function statusCell(course) {
+// 清單的「狀態」欄：
+//   退回的課下面加上系辦寫的原因（學生看不到原因）
+//   conflicts：和這門課衝堂的課（只有老師、管理員會傳），每個對象一行，例如「⚠ 和「統計學」衝堂（同教室）」
+function statusCell(course, conflicts = []) {
   const comment = course.status === 'rejected' && course.review_comment && !isStudent()
     ? `<small class="review-comment">原因：${esc(course.review_comment)}</small>` : '';
-  return statusTag(course) + comment;
+  const clashes = conflicts.map((x) =>
+    `<span class="clash-text">⚠ 和「${esc(x.course.course_name)}」衝堂（${conflictReason(x)}）</span>`).join('');
+  return statusTag(course) + comment + clashes;
 }
 
 const codeText = (course) => (course.course_code ? esc(course.course_code) : '<span class="muted">—</span>');
@@ -298,6 +303,7 @@ function renderAll() {
   renderCalendar();
   renderPicker();
   renderReviewList();
+  renderConflicts();
 }
 
 function clearSearch() {
@@ -331,6 +337,8 @@ function listCourses() {
 function renderCourses() {
   const student = isStudent();
   const courses = listCourses();
+  // 狀態欄的衝堂和週課表用同一份資料：管理員比對全部課程，老師只比對自己的課；學生的清單不標衝堂
+  const conflicts = student ? new Map() : calendarConflicts(courses);
   $('courseCount').textContent = student ? creditsText() : `共 ${courses.length} 門課`;
   $('emptyHint').textContent = student ? '你還沒有選課，請從上方的「找課」加入' : '沒有符合條件的課程';
   $('emptyHint').hidden = courses.length > 0;
@@ -345,7 +353,7 @@ function renderCourses() {
       <td>${c.credits}</td>
       <td>${teacherText(c)}</td>
       <td>${roomText(c)}</td>
-      <td class="status-cell">${statusCell(c)}</td>
+      <td class="status-cell">${statusCell(c, conflicts.get(c.course_id))}</td>
       <td>${esc(c.notes)}</td>
       <td class="row-actions">
         ${student
@@ -374,10 +382,21 @@ function conflictCourseText(c) {
 
 // 載入所有衝堂組合（限管理員）
 async function loadConflicts() {
-  const conflicts = await api('/api/courses/conflicts');
-  $('conflictCount').textContent = `共 ${conflicts.length} 組`;
-  $('noConflictHint').hidden = conflicts.length > 0;
-  $('conflictRows').innerHTML = conflicts.map((x) => `
+  state.conflicts = await api('/api/courses/conflicts');
+  renderConflicts();
+}
+
+// 衝堂清單（限管理員）：跟著查詢條件篩選，只要其中一門課符合就列出（對方被篩掉也看得到是跟誰衝堂）
+//   有查詢條件時，標題寫「共 N 組（全部 M 組）」，提醒還有其他衝堂沒列出來
+function renderConflicts() {
+  if (state.user.role !== 'admin') return;
+  const all = state.conflicts;
+  const shown = all.filter((x) => matchesQuery(x.first) || matchesQuery(x.second));
+  const filtering = timetableFilters().length > 0; // 查詢列有沒有任何條件（和課表圖片標題用同一個判斷）
+  $('conflictCount').textContent = filtering ? `共 ${shown.length} 組（全部 ${all.length} 組）` : `共 ${all.length} 組`;
+  $('noConflictHint').textContent = all.length ? '沒有符合查詢條件的衝堂' : '目前沒有衝堂';
+  $('noConflictHint').hidden = shown.length > 0;
+  $('conflictRows').innerHTML = shown.map((x) => `
     <tr>
       <td>星期${WEEKDAY_NAMES[x.first.weekday]}</td>
       <td>
