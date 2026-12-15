@@ -196,6 +196,11 @@ def get_item_availability(
             ]
 
 
+def item_name_en(item):
+    """英文訊息裡的物品名稱：有英文名稱就用英文，沒有就用中文"""
+    return item.get("item_name_en") or item["item_name"]
+
+
 def check_item_availability(
     cur,
     item_quantities,
@@ -216,7 +221,7 @@ def check_item_availability(
         return
 
     cur.execute("""
-        SELECT id, item_name, quantity, is_active
+        SELECT id, item_name, item_name_en, quantity, is_active
         FROM public.items
         WHERE id = ANY(%s)
         ORDER BY id
@@ -229,7 +234,7 @@ def check_item_availability(
         if not item["is_active"]:
             raise ItemUnavailableError(
                 f"「{item['item_name']}」已停用，請取消勾選\n"
-                f"“{item['item_name']}” has been disabled. Please uncheck it."
+                f"“{item_name_en(item)}” has been disabled. Please uncheck it."
             )
 
     counted = [item for item in items if item["quantity"] is not None]
@@ -252,7 +257,7 @@ def check_item_availability(
         if item_quantities[item["id"]] > left:
             raise ItemUnavailableError(
                 f"「{item['item_name']}」這個時段只剩 {left} 個可借，請調整數量\n"
-                f"Only {left} “{item['item_name']}” left at this time. Please change the quantity."
+                f"Only {left} “{item_name_en(item)}” left at this time. Please change the quantity."
             )
 
 
@@ -297,7 +302,16 @@ def get_reservations(user_id):
 
                     r.status AS display_status,
                     r.borrowed_at AT TIME ZONE 'Asia/Taipei' AS borrowed_at_local,
-                    r.returned_at AT TIME ZONE 'Asia/Taipei' AS returned_at_local
+                    r.returned_at AT TIME ZONE 'Asia/Taipei' AS returned_at_local,
+
+                    (
+                        SELECT d.name_en
+                        FROM public.departments AS d
+                        WHERE d.name = COALESCE(
+                            r.applicant_department,
+                            (SELECT u.department FROM public.users AS u WHERE u.id = r.user_id)
+                        )
+                    ) AS applicant_department_en
 
                 FROM public.reservations AS r
 
@@ -319,6 +333,7 @@ def get_reservation_items(reservation_id, user_id):
                 SELECT
                     i.id,
                     i.item_name,
+                    i.item_name_en,
                     i.quantity AS total_quantity,
                     ri.quantity
 

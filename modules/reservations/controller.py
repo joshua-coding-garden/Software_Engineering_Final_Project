@@ -486,11 +486,13 @@ def validate_item_quantities(item_ids, raw_quantities, items):
 
         item = items[item_id]
         name = item["item_name"]
+        # 英文訊息用英文名稱；沒有英文名稱（或測試資料沒有這個欄位）就用中文名稱
+        name_en = item.get("item_name_en") or name
 
         if not item["is_active"]:
             raise ValueError(
                 f"「{name}」已停用，請取消勾選\n"
-                f"“{name}” has been disabled. Please uncheck it."
+                f"“{name_en}” has been disabled. Please uncheck it."
             )
 
         if item["quantity"] is None:
@@ -504,19 +506,19 @@ def validate_item_quantities(item_ids, raw_quantities, items):
         except ValueError:
             raise ValueError(
                 f"「{name}」的借用數量請填整數\n"
-                f"Please enter a whole number for “{name}”."
+                f"Please enter a whole number for “{name_en}”."
             )
 
         if quantity < 1:
             raise ValueError(
                 f"「{name}」至少要借 1 個\n"
-                f"Please borrow at least 1 “{name}”."
+                f"Please borrow at least 1 “{name_en}”."
             )
 
         if quantity > item["quantity"]:
             raise ValueError(
                 f"「{name}」總共只有 {item['quantity']} 個\n"
-                f"There are only {item['quantity']} “{name}” in total."
+                f"There are only {item['quantity']} “{name_en}” in total."
             )
 
         quantities[item_id] = quantity

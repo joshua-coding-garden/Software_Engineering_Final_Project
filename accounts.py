@@ -195,10 +195,14 @@ def register(data: RegisterInput):
 
 @router.get("/admin/users")
 def list_users(_: dict = Depends(require_admin)):
-    """所有帳號；等待審核的排最前面。篩選在前端做。"""
+    """所有帳號；等待審核的排最前面。篩選在前端做。
+    department_en：系所英文，查 departments 中英對照表，查不到就是 None（畫面只顯示中文）
+    """
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(
-            f"SELECT {USER_FIELDS} FROM users "
+            f"SELECT {USER_FIELDS}, "
+            "(SELECT d.name_en FROM departments d WHERE d.name = users.department) AS department_en "
+            "FROM users "
             "ORDER BY status = 'pending' DESC, created_at DESC, id"
         )
         return cursor.fetchall()

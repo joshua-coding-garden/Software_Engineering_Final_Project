@@ -91,6 +91,33 @@ ON CONFLICT (item_name) DO UPDATE
 SET quantity = EXCLUDED.quantity
 WHERE items.quantity IS NULL AND EXCLUDED.quantity IS NOT NULL;
 
+UPDATE items i
+SET item_name_en = v.item_name_en
+FROM (VALUES
+    ('鑰匙',           'Room Key'),
+    ('投影筆',         'Laser Pointer'),
+    ('筆電',           'Laptop'),
+    ('HDMI線',         'HDMI Cable'),
+    ('折疊椅',         'Folding Chair'),
+    ('簡報筆',         'Presentation Remote'),
+    ('無線麥克風',     'Wireless Microphone'),
+    ('舊型單槍投影機', 'Old Projector')
+) AS v (item_name, item_name_en)
+WHERE i.item_name = v.item_name
+  AND i.item_name_en IS NULL;
+
+INSERT INTO departments (name, name_en) VALUES
+    ('管理學院',               'College of Management'),
+    ('管理學院系辦',           'College of Management Office'),
+    ('資訊管理學系',           'Information Management'),
+    ('國際企業學系',           'International Business Studies'),
+    ('財務金融學系',           'Banking and Finance'),
+    ('經濟學系',               'Economics'),
+    ('觀光休閒與餐旅管理學系', 'Tourism, Leisure and Hospitality Management'),
+    ('通識教育中心',           'Center for General Education'),
+    ('體育室',                 'Physical Education Office')
+ON CONFLICT (name) DO NOTHING;
+
 CREATE TEMP TABLE demo_courses (
     course_code VARCHAR(20),
     course_name VARCHAR(120),

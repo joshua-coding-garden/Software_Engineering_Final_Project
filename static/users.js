@@ -81,7 +81,7 @@ function renderPending() {
             <td class="nowrap">${esc(user.student_id || user.username)}</td>
             <td class="nowrap">${esc(user.name)}</td>
             <td class="nowrap">${roleText(user)}</td>
-            <td>${esc(user.department)}</td>
+            <td>${bi(user.department, user.department_en)}</td>
             <td>${esc(user.email)}</td>
             <td class="nowrap">${formatTime(user.created_at)}</td>
             <td class="row-actions">
@@ -121,7 +121,7 @@ function renderUsers() {
         <td class="nowrap">${esc(user.username)}${user.id === me.id ? ` ${bi('（你）', '(you)')}` : ''}</td>
         <td class="nowrap">${esc(user.name)}</td>
         <td class="nowrap">${roleText(user)}</td>
-        <td>${esc(user.department)}</td>
+        <td>${bi(user.department, user.department_en)}</td>
         <td>${esc(user.email || '—')}</td>
         <td class="nowrap">${esc(user.student_id || '—')}</td>
         <td>${statusBadge(user)}</td>

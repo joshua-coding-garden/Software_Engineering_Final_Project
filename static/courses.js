@@ -256,18 +256,21 @@ function updatePeriodFields() {
 }
 
 // 系所選項：查詢列的「開課系所」下拉選單，和表單的建議清單（老師再加上自己的系所）
+//   系所的英文來自課程資料的 department_en（departments 對照表），查不到就只有中文
 function fillDepartmentOptions() {
   const names = [...new Set(state.allCourses.map((c) => c.department))].sort();
+  const english = new Map(state.allCourses.map((c) => [c.department, c.department_en]));
 
   const current = $('qDepartment').value; // 重新產生選項後，保留原本選的系所
   $('qDepartment').innerHTML = option('', '全部系所', 'All departments') +
-    names.map((name) => option(name, name)).join('');
+    names.map((name) => option(name, name, english.get(name) || '')).join('');
   $('qDepartment').value = current;
 
   const suggestions = new Set(names);
   if (state.user.role === 'teacher' && state.user.department) suggestions.add(state.user.department);
   $('departmentOptions').innerHTML = [...suggestions].sort()
-    .map((name) => `<option value="${esc(name)}"></option>`).join('');
+    .map((name) => `<option value="${esc(name)}"${english.get(name) ? ` label="${esc(english.get(name))}"` : ''}></option>`)
+    .join('');
 }
 
 // 新增課程時預設的開課系所：老師是自己的系所，管理員留空
@@ -416,7 +419,7 @@ function renderCourses() {
       <td>${codeText(c)}</td>
       <td>${courseNameHTML(c)}</td>
       <td>${categoryHTML(c.category)}</td>
-      <td>${esc(c.department)}</td>
+      <td>${bi(c.department, c.department_en)}</td>
       <td>${c.credits}</td>
       <td>${teacherText(c)}</td>
       <td>${roomText(c)}</td>
@@ -742,7 +745,7 @@ function enrollBlocker(course) {
 }
 
 // 找課清單：符合查詢條件的課，可以加入的有「＋」按鈕
-//   類別標籤很小，中英放同一行；只有資料的那一行（課號・老師・系所）不重複寫英文
+//   類別標籤很小，中英放同一行；資料那一行（課號・老師・系所）只在系所後面接上英文系所名稱
 function renderPicker() {
   if (!isStudent()) return;
   const results = state.allCourses.filter(matchesQuery);
@@ -756,7 +759,7 @@ function renderPicker() {
           <strong>${courseNameHTML(c)} <span class="category-tag">${esc(category)}</span></strong>
           <span class="muted">${bi(`${shortSchedule(c)}・${c.credits} 學分`,
             `${shortSchedule(c, true)} · ${plural(c.credits, 'credit')}`)}</span>
-          <span class="muted">${c.course_code ? `${esc(c.course_code)}・` : ''}${c.teacher_name ? esc(c.teacher_name) : '尚未指派 Unassigned'}・${esc(c.department)}</span>
+          <span class="muted">${c.course_code ? `${esc(c.course_code)}・` : ''}${c.teacher_name ? esc(c.teacher_name) : '尚未指派 Unassigned'}・${esc(c.department)}${c.department_en ? ` ${esc(c.department_en)}` : ''}</span>
         </div>
         ${blocker
           ? `<span class="pick-blocked${blocker.clash ? ' clash' : ''}">${blocker.html}</span>`

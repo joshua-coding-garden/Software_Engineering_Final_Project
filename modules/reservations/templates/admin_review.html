@@ -605,7 +605,7 @@
             <details
                 class="ar-record"
                 data-status="{{ record.display_status }}"
-                data-search="{{ record.id }} {{ record.event_name }} {{ record.review_name }} {{ record.review_department }} {{ record.room_code }} - {{ record.room_name }} {{ record.room_name_en or '' }} {{ record.reserve_date }}">
+                data-search="{{ record.id }} {{ record.event_name }} {{ record.review_name }} {{ record.review_department }} {{ record.review_department_en or '' }} {{ record.room_code }} - {{ record.room_name }} {{ record.room_name_en or '' }} {{ record.reserve_date }}">
 
                 <summary class="ar-summary">
 
@@ -622,7 +622,7 @@
                         {{ record.review_name }}
 
                         <small class="ar-muted">
-                            {{ record.review_department }}
+                            {{ bi(record.review_department, record.review_department_en) }}
                         </small>
 
                     </span>
@@ -697,7 +697,8 @@
                             {{ field(
                                 '系所單位',
                                 'Department',
-                                record.review_department
+                                bi(record.review_department, record.review_department_en)
+                                if record.review_department else ''
                             ) }}
 
                             {{ field(
@@ -785,7 +786,8 @@
                             {{ field(
                                 '借用物品',
                                 'Reserved Equipment',
-                                record.equipment_names or bi('無', 'None')
+                                bi(record.equipment_names, record.equipment_names_en)
+                                if record.equipment_names else bi('無', 'None')
                             ) }}
 
                             {{ field(

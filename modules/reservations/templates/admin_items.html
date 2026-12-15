@@ -77,7 +77,7 @@
 
             <h2 id="itemFormTitle">
                 {% if editing %}
-                    {{ bi('編輯物品：' ~ editing.item_name, 'Edit Equipment: ' ~ editing.item_name) }}
+                    {{ bi('編輯物品：' ~ editing.item_name, 'Edit Equipment: ' ~ (editing.item_name_en or editing.item_name)) }}
                 {% else %}
                     {{ bi('新增物品', 'Add Equipment') }}
                 {% endif %}
@@ -121,6 +121,22 @@
                        placeholder="例如：延長線 / e.g. Extension Cord"
                        value="{{ form.item_name }}"
                        required>
+
+            </div>
+
+
+            <div class="form-field">
+
+                <label for="item_name_en">
+                    {{ bi('英文名稱', 'English Name') }}
+                </label>
+
+                <input type="text"
+                       id="item_name_en"
+                       name="item_name_en"
+                       maxlength="150"
+                       placeholder="選填，例如 Extension Cord / Optional"
+                       value="{{ form.item_name_en or '' }}">
 
             </div>
 
@@ -336,7 +352,7 @@
                     </td>
 
                     <td class="event-name">
-                        {{ item.item_name }}
+                        {{ bi(item.item_name, item.item_name_en) }}
                     </td>
 
                     <td>

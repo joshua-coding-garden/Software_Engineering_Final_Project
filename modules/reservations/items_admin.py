@@ -46,6 +46,7 @@ ITEM_SELECT = """
     SELECT
         i.id,
         i.item_name,
+        i.item_name_en,
         i.quantity,
         i.is_active,
         (
@@ -106,14 +107,28 @@ def parse_item_form(item_name, quantity):
     return name, number
 
 
+def parse_item_name_en(item_name_en):
+    """英文名稱選填：空白就存 NULL（畫面只顯示中文）"""
+
+    name_en = item_name_en.strip()
+
+    if len(name_en) > 150:
+        raise ValueError(
+            "英文名稱不可超過 150 個字\n"
+            "The English name cannot be longer than 150 characters."
+        )
+
+    return name_en or None
+
+
 def list_items(keyword, status):
 
     conditions = []
     params = []
 
     if keyword:
-        conditions.append("i.item_name ILIKE %s")
-        params.append(f"%{keyword}%")
+        conditions.append("(i.item_name ILIKE %s OR i.item_name_en ILIKE %s)")
+        params.extend([f"%{keyword}%", f"%{keyword}%"])
 
     if status == "active":
         conditions.append("i.is_active")
@@ -178,6 +193,7 @@ def render_items_page(
     if form is None and editing is not None:
         form = {
             "item_name": editing["item_name"],
+            "item_name_en": editing["item_name_en"] or "",
             "quantity": "" if editing["quantity"] is None else editing["quantity"]
         }
 
@@ -191,7 +207,7 @@ def render_items_page(
             "status": status,
             "status_filters": STATUS_FILTERS,
             "editing": editing,
-            "form": form or {"item_name": "", "quantity": ""},
+            "form": form or {"item_name": "", "item_name_en": "", "quantity": ""},
             "csrf_token": CSRF_TOKEN,
             "success": success,
             "error": error
@@ -228,6 +244,7 @@ def items_page(
 def create_item(
     request: Request,
     item_name: str = Form(""),
+    item_name_en: str = Form(""),
     quantity: str = Form(""),
     csrf_token: str = Form(...),
     user: dict = Depends(require_admin_page)
@@ -238,12 +255,13 @@ def create_item(
     try:
 
         name, number = parse_item_form(item_name, quantity)
+        name_en = parse_item_name_en(item_name_en)
 
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO items (item_name, quantity) VALUES (%s, %s) RETURNING id",
-                    (name, number)
+                    "INSERT INTO items (item_name, item_name_en, quantity) VALUES (%s, %s, %s) RETURNING id",
+                    (name, name_en, number)
                 )
                 item_id = cur.fetchone()["id"]
 
@@ -263,7 +281,7 @@ def create_item(
     return render_items_page(
         request,
         user,
-        form={"item_name": item_name, "quantity": quantity},
+        form={"item_name": item_name, "item_name_en": item_name_en, "quantity": quantity},
         error=error,
         status_code=400
     )
@@ -274,6 +292,7 @@ def update_item(
     request: Request,
     item_id: int,
     item_name: str = Form(""),
+    item_name_en: str = Form(""),
     quantity: str = Form(""),
     csrf_token: str = Form(...),
     user: dict = Depends(require_admin_page)
@@ -284,12 +303,13 @@ def update_item(
     try:
 
         name, number = parse_item_form(item_name, quantity)
+        name_en = parse_item_name_en(item_name_en)
 
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "UPDATE items SET item_name = %s, quantity = %s WHERE id = %s RETURNING id",
-                    (name, number, item_id)
+                    "UPDATE items SET item_name = %s, item_name_en = %s, quantity = %s WHERE id = %s RETURNING id",
+                    (name, name_en, number, item_id)
                 )
                 if cur.fetchone() is None:
                     raise HTTPException(status_code=404, detail="找不到這個物品 / Equipment not found.")
@@ -311,7 +331,7 @@ def update_item(
         request,
         user,
         edit_id=item_id,
-        form={"item_name": item_name, "quantity": quantity},
+        form={"item_name": item_name, "item_name_en": item_name_en, "quantity": quantity},
         error=error,
         status_code=400
     )
@@ -379,7 +399,7 @@ def delete_item(
                     raise ValueError(
                         f"「{item['item_name']}」有 {count} 筆借用紀錄，"
                         "不能刪除；不再出借請改用「停用」\n"
-                        f"“{item['item_name']}” has {count} "
+                        f"“{item['item_name_en'] or item['item_name']}” has {count} "
                         f"{'reservation' if count == 1 else 'reservations'} and cannot be deleted. "
                         "Deactivate it instead."
                     )

@@ -164,7 +164,8 @@
 {% endmacro %}
 
 
-{% macro equipment(item_name) %}
+{# 物品：圖示照名稱對照；英文優先用資料庫的 item_name_en，沒填才用下面寫死的對照 #}
+{% macro equipment(item_name, item_name_en=none) %}
 {% set equipment_map = {
     '鑰匙': ('key', 'Room Key'),
     '投影筆': ('pointer', 'Laser Pointer'),
@@ -180,7 +181,7 @@
 <span class="equipment-icon">
     {{ icon(info[0]) }}
 </span>
-{{ bi(item_name, info[1]) }}
+{{ bi(item_name, item_name_en or info[1]) }}
 {% endmacro %}
 
 

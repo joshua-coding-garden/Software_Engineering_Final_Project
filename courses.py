@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # 時間另訂的課 weekday、start_time、end_time 都是 None
 COURSE_SELECT = """
     SELECT c.course_id, c.course_code, c.course_name, c.course_name_en,
-           c.category, c.department, c.credits,
+           c.category, c.department, d.name_en AS department_en, c.credits,
            c.weekday, c.start_time, c.end_time,
            c.teacher_id, u.name AS teacher_name,
            c.space_id, s.room_code, s.room_name, s.room_name_en, c.notes,
@@ -25,6 +25,7 @@ COURSE_SELECT = """
     FROM courses c
     LEFT JOIN users u ON u.id = c.teacher_id
     LEFT JOIN spaces s ON s.space_id = c.space_id
+    LEFT JOIN departments d ON d.name = c.department
 """
 # 依星期、時間排序，時間另訂的課排在最後
 COURSE_ORDER = " ORDER BY c.weekday NULLS LAST, c.start_time, c.course_name"

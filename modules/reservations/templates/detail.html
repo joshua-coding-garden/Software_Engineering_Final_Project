@@ -113,9 +113,11 @@
                       'Applicant Name',
                       applicant.applicant_name) }}
 
+        {# 系所英文來自 departments 對照表（record.applicant_department_en），查不到就只顯示中文 #}
         {{ info_field('系所單位',
                       'Department',
-                      applicant.applicant_department) }}
+                      bi(applicant.applicant_department, record.applicant_department_en)
+                      if applicant.applicant_department else '') }}
 
         {{ info_field('電子郵件',
                       'Email Address',
@@ -250,7 +252,7 @@
                 {{ icon('check') }}
             </span>
 
-            {{ equipment(item.item_name) }}
+            {{ equipment(item.item_name, item.item_name_en) }}
 
             {% if item.total_quantity is not none or item.quantity > 1 %}
 

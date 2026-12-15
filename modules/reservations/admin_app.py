@@ -55,6 +55,8 @@ def get_review_records():
 
         with conn.cursor() as cur:
 
+            # review_department_en：departments 是系所中英對照表，查不到就是 NULL（畫面只顯示中文）
+            # equipment_names_en：借用物品的英文，沒有英文名稱的物品用中文
             cur.execute("""
                 SELECT
                     r.*,
@@ -88,6 +90,12 @@ def get_review_records():
                         u.department
                     ) AS review_department,
 
+                    (
+                        SELECT d.name_en
+                        FROM departments d
+                        WHERE d.name = COALESCE(r.applicant_department, u.department)
+                    ) AS review_department_en,
+
                     COALESCE(
                         r.applicant_email,
                         u.email
@@ -117,6 +125,26 @@ def get_review_records():
                         WHERE ri.reservation_id = r.id
 
                     ) AS equipment_names,
+
+                    (
+                        SELECT STRING_AGG(
+                            COALESCE(i.item_name_en, i.item_name) || CASE
+                                WHEN i.quantity IS NULL
+                                    AND ri.quantity = 1
+                                    THEN ''
+                                ELSE ' ×' || ri.quantity
+                            END,
+                            ', ' ORDER BY i.id
+                        )
+
+                        FROM reservation_items ri
+
+                        JOIN items i
+                            ON ri.item_id = i.id
+
+                        WHERE ri.reservation_id = r.id
+
+                    ) AS equipment_names_en,
 
                     r.status AS display_status,
                     r.borrowed_at AT TIME ZONE 'Asia/Taipei' AS borrowed_at_local,
