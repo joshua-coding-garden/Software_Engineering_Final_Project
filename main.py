@@ -65,14 +65,14 @@ class SpaceInput(BaseModel):
 
 def validate_space(space: SpaceInput):
     if space.space_type not in SPACE_TYPES:
-        raise HTTPException(status_code=422, detail="不支援的空間類型")
+        raise HTTPException(status_code=422, detail="不支援的空間類型\nUnsupported space type.")
     if space.floor_code not in FLOORS:
-        raise HTTPException(status_code=422, detail="不支援的樓層")
+        raise HTTPException(status_code=422, detail="不支援的樓層\nUnsupported floor.")
 
 
 def db_connection():
     if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL")
+        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL\nDATABASE_URL is not set.")
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 
@@ -115,7 +115,7 @@ def list_spaces(
     management_unit: Optional[str] = Query(default=None),
 ):
     if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL")
+        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL\nDATABASE_URL is not set.")
 
     conditions = ["is_active = TRUE"]
     params = []
@@ -146,13 +146,13 @@ def list_spaces(
                 cursor.execute(sql, params)
                 return cursor.fetchall()
     except psycopg.Error as error:
-        raise HTTPException(status_code=503, detail="資料庫連線或查詢失敗") from error
+        raise HTTPException(status_code=503, detail="資料庫連線或查詢失敗\nCould not connect to or query the database.") from error
 
 
 @app.get("/api/spaces/{space_id}")
 def get_space(space_id: int):
     if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL")
+        raise HTTPException(status_code=503, detail="尚未設定 DATABASE_URL\nDATABASE_URL is not set.")
     try:
         with psycopg.connect(DATABASE_URL, row_factory=dict_row) as connection:
             with connection.cursor() as cursor:
@@ -167,9 +167,9 @@ def get_space(space_id: int):
                 )
                 space = cursor.fetchone()
     except psycopg.Error as error:
-        raise HTTPException(status_code=503, detail="資料庫連線或查詢失敗") from error
+        raise HTTPException(status_code=503, detail="資料庫連線或查詢失敗\nCould not connect to or query the database.") from error
     if space is None:
-        raise HTTPException(status_code=404, detail="找不到這個空間")
+        raise HTTPException(status_code=404, detail="找不到這個空間\nSpace not found.")
     return space
 
 
@@ -183,7 +183,7 @@ def create_space(space: SpaceInput, user: dict = Depends(require_admin)):
                 RETURNING space_id""", tuple(space.model_dump().values()))
             space_id = cursor.fetchone()["space_id"]
     except psycopg.errors.UniqueViolation as error:
-        raise HTTPException(status_code=409, detail="空間編號已存在") from error
+        raise HTTPException(status_code=409, detail="空間編號已存在\nThis room code already exists.") from error
     logger.info("管理員 user_id=%s 新增空間 space_id=%s room_code=%r", user["id"], space_id, space.room_code)
     return {"space_id": space_id}
 
@@ -198,9 +198,9 @@ def update_space(space_id: int, space: SpaceInput, user: dict = Depends(require_
                 updated_at=NOW() WHERE space_id=%s RETURNING space_id""",
                 (*space.model_dump().values(), space_id))
             if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="找不到這個空間")
+                raise HTTPException(status_code=404, detail="找不到這個空間\nSpace not found.")
     except psycopg.errors.UniqueViolation as error:
-        raise HTTPException(status_code=409, detail="空間編號已存在") from error
+        raise HTTPException(status_code=409, detail="空間編號已存在\nThis room code already exists.") from error
     logger.info("管理員 user_id=%s 修改空間 space_id=%s room_code=%r", user["id"], space_id, space.room_code)
     return {"space_id": space_id}
 
@@ -210,5 +210,5 @@ def delete_space(space_id: int, user: dict = Depends(require_admin)):
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute("DELETE FROM spaces WHERE space_id=%s", (space_id,))
         if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="找不到這個空間")
+            raise HTTPException(status_code=404, detail="找不到這個空間\nSpace not found.")
     logger.info("管理員 user_id=%s 刪除空間 space_id=%s", user["id"], space_id)
