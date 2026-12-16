@@ -2,10 +2,13 @@ import React, { useState } from 'react';
 import { api, slot } from '../api.js';
 import { Bi, Message } from '../ui.jsx';
 
-export default function Login({ onLogin }) {
+// 登入完成後回到手機版（google_login.py 的 NEXT_PAGES）
+const GOOGLE_START = '/auth/google/start?next=/m/';
+
+export default function Login({ onLogin, initialError = '' }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
 
   const submit = async (event) => {
@@ -25,16 +28,16 @@ export default function Login({ onLogin }) {
     }
   };
 
-  // Google 登入：先問伺服器能不能開始（沒設定金鑰、或不是本機網址時會回錯誤訊息），
-  // 可以的話才整頁轉到 Google
+  // Google 登入：先問伺服器能不能開始（沒設定金鑰、或網址不是本機也不是設定的公開網址時
+  // 會回錯誤訊息），可以的話才整頁轉到 Google
   const googleStart = async () => {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/auth/google/start', { redirect: 'manual' });
+      const response = await fetch(GOOGLE_START, { redirect: 'manual' });
       if (response.type === 'opaqueredirect') {
         slot.clear();
-        location.href = '/auth/google/start';
+        location.href = GOOGLE_START;
         return;
       }
       const body = await response.json().catch(() => ({}));
@@ -56,7 +59,7 @@ export default function Login({ onLogin }) {
     setBusy(true);
     setError('');
     try {
-      const result = await api('/auth/google/link', {
+      const result = await api('/auth/google/link?next=/m/', {
         method: 'POST',
         body: { username: username.trim(), password },
       });

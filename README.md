@@ -116,7 +116,7 @@
 
   build 完重新啟動伺服器（`main.py` 啟動時才會掛上 `/m`）。改了 `mobile/src/` 之後要再 `npm run build`。
 - 開發時可以改用 `npm run dev`（會把 API 轉給 8001 的後端），開它印出來的網址加上 `/m/`。
-- 要用手機連：`ngrok http 8001`，用手機開它給的網址加上 `/m/`（不加 `/m/` 是桌面版）。Google 登入只能在本機的 `http://127.0.0.1:8001` 使用，透過 ngrok 連進來會顯示「只提供本機測試」。
+- 要用手機連：`ngrok http 8001`，用手機開它給的網址加上 `/m/`（不加 `/m/` 是桌面版）。要在 ngrok 網址也能用 Google 登入，見「Google 第三方登入設定」的「透過 ngrok 使用」。
 - 資料庫連線很慢（每個請求要等幾秒）時，把 `.env` 裡的 `localhost` 改成 `127.0.0.1`。
 
 ## 資料庫遷移（Alembic）
@@ -205,7 +205,7 @@
 ### 安裝與設定
 
 1. 安裝依賴套件：`python -m pip install -r requirements.txt`
-2. 複製 `.env.google.example` 為 `.env.google.local`。
+2. 複製 `.env.google.example` 為 `.env.google.local`（Windows：`Copy-Item .env.google.example .env.google.local`）。
 3. 自行填寫 Google Client ID 及 Client Secret。
 4. Google OAuth 重新導向 URI 設定為 `http://127.0.0.1:8001/auth/google/callback`。
 5. 執行資料庫遷移：`python -m alembic upgrade head`
@@ -217,6 +217,21 @@
 - 綁定成功後，即可直接使用 Google 帳號登入。
 - 管理員維持原有帳密登入方式。
 - 一般使用者不需要自行建立 Google Cloud 專案。
+- 本機要用 `http://127.0.0.1:8001` 開，用 `localhost` 會被拒絕。
+
+### 透過 ngrok 使用
+
+預設只有本機能用 Google 登入。要讓手機透過 ngrok 也能用：
+
+1. 在 `.env.google.local` 加一行，網域換成 ngrok 給的網址（只能是 https）：
+
+   ```
+   GOOGLE_PUBLIC_REDIRECT_URI=https://你的網域.ngrok-free.app/auth/google/callback
+   ```
+
+2. 在 Google Cloud Console 同一個 OAuth 用戶端的「已授權的重新導向 URI」加上同一個網址（原本的 `http://127.0.0.1:8001/...` 留著）。
+3. 免費版 ngrok 每次重開網址都會變，變了就要重做第 1、2 步。可以在 ngrok 後台申請一個免費的固定網域，再用 `ngrok http --url=https://固定網域 8001` 啟動。
+4. 從公開網址登入時，網址的網域要和設定的完全相同；手機版（`/m/`）登入後會回到手機版。
 
 ### 安全及費用注意事項
 
