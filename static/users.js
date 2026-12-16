@@ -137,7 +137,9 @@ async function loadUsers() {
 }
 
 async function updateUser(id, changes) {
-  return request(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(changes) });
+  const updated = await request(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(changes) });
+  if (changes.status) document.dispatchEvent(new Event('site:review-updated'));
+  return updated;
 }
 
 async function reviewRegistration(id, approve) {

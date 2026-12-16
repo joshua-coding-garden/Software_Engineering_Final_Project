@@ -5,7 +5,7 @@ from typing import Optional
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -90,7 +90,7 @@ def home():
 
 
 @app.get("/admin")
-def admin_page():
+def admin_page(_: dict = Depends(require_admin_page)):
     return FileResponse(STATIC_DIR / "admin.html")
 
 
@@ -112,6 +112,28 @@ def register_page():
 @app.get("/admin/users")
 def users_page(_: dict = Depends(require_admin_page)):
     return FileResponse(STATIC_DIR / "users.html")
+
+
+@app.get("/api/admin/pending-reviews")
+def pending_reviews(response: Response, _: dict = Depends(require_admin)):
+    try:
+        with db_connection() as connection, connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    (SELECT count(*) FROM courses WHERE status = 'pending') AS courses,
+                    (SELECT count(*) FROM reservations
+                     WHERE status IN ('已申請', '審核中')) AS reservations,
+                    (SELECT count(*) FROM users WHERE status = 'pending') AS accounts
+            """)
+            counts = cursor.fetchone()
+    except psycopg.Error as error:
+        raise HTTPException(
+            status_code=503,
+            detail="目前無法取得待審核件數\nPending review counts are temporarily unavailable."
+        ) from error
+
+    response.headers["Cache-Control"] = "no-store"
+    return counts
 
 
 @app.get("/api/spaces")

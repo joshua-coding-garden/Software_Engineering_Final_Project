@@ -586,6 +586,7 @@ async function approveCourse(course) {
       method: 'POST',
       body: JSON.stringify({ decision: 'approved' }),
     });
+    document.dispatchEvent(new Event('site:review-updated'));
     await refreshAll();
     showMessage(`已核准「${course.course_name}」，學生現在可以選這門課\n`
       + `Approved "${courseNameEn(course)}". Students can enroll in it now.`);
@@ -619,6 +620,7 @@ async function rejectCourse(event) {
       method: 'POST',
       body: JSON.stringify({ decision: 'rejected', comment }),
     });
+    document.dispatchEvent(new Event('site:review-updated'));
     $('rejectDialog').close();
     state.rejecting = null;
     await refreshAll();
@@ -974,6 +976,7 @@ async function deleteCourse(course) {
   if (!confirm(`確定刪除「${course.course_name}」？\nDelete "${courseNameEn(course)}"?`)) return;
   try {
     await api(`/api/courses/${course.course_id}`, { method: 'DELETE' });
+    if (course.status === 'pending') document.dispatchEvent(new Event('site:review-updated'));
     if (state.editingId === course.course_id) resetForm();
     await refreshAll();
     showMessage('課程已刪除\nCourse deleted.');

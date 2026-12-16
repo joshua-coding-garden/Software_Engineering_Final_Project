@@ -1,12 +1,24 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>空間管理員 Space Admin</title>
 <link rel="stylesheet" href="/static/site-header.css">
-<style>body{margin:0;font:16px system-ui,'Microsoft JhengHei',sans-serif;color:#273247}main{max-width:1100px;margin:32px auto;padding:0 18px}h1{color:#319da5}h1 .bi>small{font-size:14px;font-weight:400}form{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0;align-items:center}input,select,button{padding:9px;border:1px solid #ccd2da;border-radius:5px;font:inherit}input,select{flex:1;min-width:130px}select{flex:0 1 auto}button{cursor:pointer;background:#62b9bd;color:white;border:0}.danger{background:#c74d56}.room{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;padding:12px;border-bottom:1px solid #ddd;align-items:center}.hint{color:#697586}#editor{padding:16px;background:#f4f6f7;border-radius:8px}a{color:#287c83}@media(max-width:650px){.room{grid-template-columns:1fr 1fr}}</style></head>
+<style>body{margin:0;font:16px system-ui,'Microsoft JhengHei',sans-serif;color:#273247}main{max-width:1100px;margin:32px auto;padding:0 18px}h1{color:#319da5}h1 .bi>small{font-size:14px;font-weight:400}form{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0;align-items:center}input,select,textarea,button{padding:9px;border:1px solid #ccd2da;border-radius:5px;font:inherit}input,select{flex:1;min-width:130px}select{flex:0 1 auto}textarea{flex:1 1 100%;min-width:0;resize:vertical}#editor[aria-busy=true]{opacity:.75}button{cursor:pointer;background:#62b9bd;color:white;border:0}.danger{background:#c74d56}.room{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;padding:12px;border-bottom:1px solid #ddd;align-items:center}.hint{color:#697586}#editor{padding:16px;background:#f4f6f7;border-radius:8px}a{color:#287c83}@media(max-width:650px){.room{grid-template-columns:1fr 1fr}}</style></head>
 <body><header id="siteHeader" class="site-header"></header>
 <script src="/static/site-header.js"></script>
 <main><h1><span class="bi"><span>管理員｜空間資料管理</span><small lang="en">Admin · Space Data Management</small></span></h1><p class="hint">限管理員（系辦行政人員）使用：可新增、編輯、刪除空間資料。帳號與其他系統共用，請由登入頁登入。<span class="english">For administrators (department office staff) only: add, edit and delete spaces. Accounts are shared with the other systems, so please log in from the login page.</span></p>
-<p id="status" class="hint"></p>
-<form id="editor"><input id="code" placeholder="空間編號 / Room code" required maxlength="20"><input id="name" placeholder="空間名稱 / Room name" required maxlength="120"><input id="nameEn" placeholder="英文名稱（選填）/ English name" maxlength="200"><select id="type"><option value="研討室">研討室 Seminar Room</option><option value="會議室">會議室 Meeting Room</option><option value="會議廳">會議廳 Conference Hall</option><option value="一般教室">一般教室 Classroom</option><option value="階梯教室">階梯教室 Lecture Hall</option><option value="研究室">研究室 Research Room</option><option value="辦公室">辦公室 Office</option><option value="系辦">系辦 Department Office</option></select><select id="floor"><option>B1</option><option>1F</option><option>2F</option><option>3F</option><option>4F</option><option>5F</option></select><input id="capacity" type="number" min="0" placeholder="容量（可空白） / Capacity (optional)"><input id="unit" placeholder="管理單位 / Managing unit"><select id="bookable"><option value="">借用狀態未提供 Status not provided</option><option value="true">開放借用 Open for booking</option><option value="false">暫停借用 Booking paused</option></select><input id="notes" placeholder="備註 / Notes"><button id="save"><span class="bi"><span>新增空間</span><small lang="en">Add Space</small></span></button><button id="cancel" type="button"><span class="bi"><span>取消編輯</span><small lang="en">Cancel Editing</small></span></button></form><div id="spaces"></div></main>
+<p id="status" class="hint" role="status"></p>
+<form id="editor">
+  <input id="code" aria-label="空間編號 / Room code" placeholder="空間編號 / Room code" required maxlength="20">
+  <input id="name" aria-label="教室名稱 / Room name" placeholder="教室名稱 / Room name" required maxlength="120">
+  <input id="nameEn" aria-label="教室英文名稱 / English room name" placeholder="英文名稱（選填）/ English name" maxlength="200">
+  <select id="type" aria-label="空間類型 / Space type"><option value="研討室">研討室 Seminar Room</option><option value="會議室">會議室 Meeting Room</option><option value="會議廳">會議廳 Conference Hall</option><option value="一般教室">一般教室 Classroom</option><option value="階梯教室">階梯教室 Lecture Hall</option><option value="研究室">研究室 Research Room</option><option value="辦公室">辦公室 Office</option><option value="系辦">系辦 Department Office</option></select>
+  <select id="floor" aria-label="樓層 / Floor"><option>B1</option><option>1F</option><option>2F</option><option>3F</option><option>4F</option><option>5F</option></select>
+  <input id="capacity" type="number" min="0" aria-label="容納人數 / Capacity" placeholder="容量（可空白） / Capacity (optional)">
+  <input id="unit" maxlength="100" aria-label="管理單位 / Managing unit" placeholder="管理單位 / Managing unit">
+  <select id="bookable" aria-label="借用狀態 / Booking status"><option value="">借用狀態未提供 Status not provided</option><option value="true">開放借用 Open for booking</option><option value="false">暫停借用 Booking paused</option></select>
+  <textarea id="notes" rows="3" aria-label="詳細資訊與備註 / Details and notes" placeholder="詳細資訊與備註 / Details and notes"></textarea>
+  <button id="save" type="submit"><span class="bi"><span>新增空間</span><small lang="en">Add Space</small></span></button>
+  <button id="cancel" type="button" hidden><span class="bi"><span>取消編輯</span><small lang="en">Cancel Editing</small></span></button>
+</form><div id="spaces"></div></main>
 <script>
 const $=id=>document.getElementById(id), state={editing:null};
 // 空間型態的英文（中文下面一行小字）；資料庫存的還是中文
@@ -20,10 +32,80 @@ async function request(url,options={}){const r=await fetch(url,options);if(r.sta
 function data(){return {room_code:$('code').value.trim(),room_name:$('name').value.trim(),room_name_en:$('nameEn').value.trim()||null,space_type:$('type').value,floor_code:$('floor').value,capacity:$('capacity').value?Number($('capacity').value):null,management_unit:$('unit').value.trim()||null,is_bookable:$('bookable').value===''?null:$('bookable').value==='true',notes:$('notes').value.trim()||null}}
 // 清單的一列：編號和名稱（資料，不翻譯）、樓層・型態、容量・管理單位（中英兩行）、按鈕
 function roomRow(x){const cap=x.capacity==null?['容量未提供','Capacity not provided']:[`${x.capacity} 人`,`${x.capacity} seats`];const unit=x.management_unit?[x.management_unit,x.management_unit]:['管理單位未提供','Unit not provided'];return `<div class="room"><span><b>${esc(x.room_code)}</b> ${bi(x.room_name,x.room_name_en)}</span><span>${bi(`${x.floor_code}・${x.space_type}`,`${x.floor_code} · ${typeNamesEn[x.space_type]||x.space_type}`)}</span><span>${bi(`${cap[0]}・${unit[0]}`,`${cap[1]} · ${unit[1]}`)}</span><span><button data-edit="${x.space_id}">${bi('編輯','Edit')}</button> <button class="danger" data-del="${x.space_id}">${bi('刪除','Delete')}</button></span></div>`}
-async function load(){try{const rows=await request('/api/spaces');$('spaces').innerHTML=rows.map(roomRow).join('')||`<p>${bi('沒有空間資料','No spaces yet')}</p>`;document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(rows.find(x=>x.space_id==b.dataset.edit)));document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>remove(b.dataset.del))}catch(e){message(e.message)}}
+async function load(editId=null){
+  try{
+    const rows=await request('/api/spaces');
+    $('spaces').innerHTML=rows.map(roomRow).join('')||`<p>${bi('沒有空間資料','No spaces yet')}</p>`;
+    $('spaces').querySelectorAll('[data-edit]').forEach(button=>{
+      button.onclick=()=>edit(rows.find(room=>room.space_id===Number(button.dataset.edit)));
+    });
+    $('spaces').querySelectorAll('[data-del]').forEach(button=>{
+      button.onclick=()=>remove(button.dataset.del);
+    });
+    if(editId){
+      const room=rows.find(room=>room.space_id===editId);
+      if(room)edit(room);
+      else message('找不到這個空間\nSpace not found.');
+    }
+  }catch(error){message(error.message)}
+}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function edit(x){state.editing=x.space_id;$('code').value=x.room_code;$('name').value=x.room_name;$('nameEn').value=x.room_name_en||'';$('type').value=x.space_type;$('floor').value=x.floor_code;$('capacity').value=x.capacity??'';$('unit').value=x.management_unit||'';$('bookable').value=x.is_bookable==null?'':String(x.is_bookable);$('notes').value=x.notes||'';saveButton(true);window.scrollTo({top:0,behavior:'smooth'})}
+function edit(room){
+  if($('editor').getAttribute('aria-busy')==='true')return;
+  state.editing=room.space_id;
+  $('code').value=room.room_code;
+  $('name').value=room.room_name;
+  $('nameEn').value=room.room_name_en??'';
+  $('type').value=room.space_type;
+  $('floor').value=room.floor_code;
+  $('capacity').value=room.capacity??'';
+  $('unit').value=room.management_unit??'';
+  $('bookable').value=room.is_bookable==null?'':String(room.is_bookable);
+  $('notes').value=room.notes??'';
+  saveButton(true);
+  $('cancel').hidden=false;
+  $('name').focus({preventScroll:true});
+  $('editor').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
+}
+
+function resetEditor(){
+  $('editor').reset();
+  state.editing=null;
+  saveButton(false);
+  $('cancel').hidden=true;
+  const url=new URL(location.href);
+  if(url.searchParams.has('edit')){
+    url.searchParams.delete('edit');
+    history.replaceState(null,'',url);
+  }
+}
 async function remove(id){if(!confirm('確定刪除這筆空間資料？\nDelete this space?'))return;try{await request(`/api/admin/spaces/${id}`,{method:'DELETE'});message('已刪除空間\nSpace deleted.');load()}catch(e){message(e.message)}}
-$('editor').onsubmit=async e=>{e.preventDefault();try{await request(state.editing?`/api/admin/spaces/${state.editing}`:'/api/admin/spaces',{method:state.editing?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data())});message(state.editing?'空間資料已更新\nSpace updated.':'空間已新增\nSpace added.');$('editor').reset();state.editing=null;saveButton(false);load()}catch(err){message(err.message)}};$('cancel').onclick=()=>{$('editor').reset();state.editing=null;saveButton(false)};
-request('/api/me').then(user=>{if(user.role!=='admin'){$('editor').style.display='none';message('只有管理員（系辦行政人員）可以管理空間資料，請按「切換帳號」改用管理員登入\nOnly administrators (department office staff) can manage spaces. Click "Switch Account" and log in as an administrator.');return}load()}).catch(e=>message(e.message));
+$('editor').onsubmit=async event=>{
+  event.preventDefault();
+  const editor=$('editor');
+  if(editor.getAttribute('aria-busy')==='true')return;
+
+  const editing=state.editing;
+  editor.setAttribute('aria-busy','true');
+  $('save').disabled=true;
+  $('cancel').disabled=true;
+  try{
+    await request(editing?`/api/admin/spaces/${editing}`:'/api/admin/spaces',{
+      method:editing?'PUT':'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(data())
+    });
+    resetEditor();
+    message(editing?'空間資料已更新\nSpace updated.':'空間已新增\nSpace added.');
+    await load();
+  }catch(error){message(error.message)}
+  finally{
+    editor.removeAttribute('aria-busy');
+    $('save').disabled=false;
+    $('cancel').disabled=false;
+  }
+};
+$('cancel').onclick=resetEditor;
+const initialEdit=Number(new URLSearchParams(location.search).get('edit'));
+load(Number.isSafeInteger(initialEdit)&&initialEdit>0?initialEdit:null);
 </script></body></html>
