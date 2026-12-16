@@ -48,6 +48,7 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 const isStudent = () => state.user.role === 'student';
+const usesCourseSearchGrid = () => state.user.role !== 'admin';
 const isRejected = (course) => course.status === 'rejected';
 
 
@@ -273,7 +274,7 @@ function fillDepartmentOptions() {
 
   const current = $('qDepartment').value; // 重新產生選項後，保留原本選的系所
   const department = $('qDepartment');
-  const customPicker = isStudent() && CSS.supports('appearance', 'base-select')
+  const customPicker = usesCourseSearchGrid() && CSS.supports('appearance', 'base-select')
     && CSS.supports('selector(::picker(select))');
   const departmentOption = (value, zh, en) => customPicker
     ? `<option value="${esc(value)}" data-zh="${esc(zh)}" data-en="${esc(en)}">${bi(zh, en)}</option>`
@@ -339,10 +340,11 @@ function renderLayout() {
   $('editorCard').hidden = student;               // 學生不能新增、修改課程
   $('pickerCard').hidden = !student;              // 找課只有學生有
   $('mainGrid').classList.toggle('with-picker', student);
-  $('courseSearch').classList.toggle('student-search', student);
+  $('courseSearch').classList.toggle('course-search-grid', usesCourseSearchGrid());
   $('studentHint').hidden = !student;
   $('statusFilter').hidden = student;             // 學生只看得到已開課的課
   $('teacherFilter').hidden = role === 'teacher'; // 老師只看得到自己的課，不用選老師
+  if (role === 'teacher') $('teacherFilter').before($('statusFilter'));
   $('teacherReviewNote').hidden = role !== 'teacher';
   $('teacherField').hidden = role !== 'admin';
   $('reviewCard').hidden = role !== 'admin';
@@ -384,7 +386,7 @@ function matchesQuery(c) {
 // 查詢條件改變、或資料重新載入後，重畫所有區塊
 function renderAll() {
   if (!state.user) return; // 還在載入使用者資料
-  if (isStudent()) {
+  if (usesCourseSearchGrid()) {
     $('courseSearch').querySelectorAll('select').forEach(select => {
       const selected = select.selectedOptions[0];
       const { zh, en } = selected?.dataset ?? {};
