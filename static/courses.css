@@ -413,7 +413,6 @@ strong .bi > small { font-weight: 400; }
 .status-tag.pending { background: #fff4d6; color: #8a5a00; }
 .status-tag.rejected { background: #fdecee; color: #a8323d; }
 .status-cell { min-width: 90px; }
-.review-comment { display: block; margin-top: 4px; color: #a8323d; font-size: 12px; line-height: 1.4; }
 /* 狀態欄的衝堂：每個衝堂對象一行 */
 .status-cell .clash-text { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; }
 .review-box { margin: -4px 0 14px; padding: 10px 14px; border-radius: 6px; background: #fdecee; color: #a8323d; font-size: 14px; }

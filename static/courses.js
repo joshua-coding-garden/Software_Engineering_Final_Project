@@ -240,15 +240,13 @@ const REJECTED_WARNING = {
 };
 
 // 清單的「狀態」欄：
-//   退回的課下面加上警示和系辦寫的原因（學生看不到原因）
+//   退回的課下面加上警示（系辦寫的原因在「備註」欄：退回時原因直接寫進備註）
 //   conflicts：和這門課衝堂的課（只有老師、管理員會傳），每個對象一行，例如「⚠ 和「統計學」衝堂（同教室）」
 function statusCell(course, conflicts = []) {
   const warning = isRejected(course)
     ? `<span class="reject-warning">${bi(...REJECTED_WARNING[state.user.role])}</span>` : '';
-  const comment = isRejected(course) && course.review_comment && !isStudent()
-    ? `<small class="review-comment">原因 Reason：${esc(course.review_comment)}</small>` : '';
   const clashes = conflicts.map((x) => `<span class="clash-text">${clashHTML(x)}</span>`).join('');
-  return statusTag(course) + warning + comment + clashes;
+  return statusTag(course) + warning + clashes;
 }
 
 const codeText = (course) => (course.course_code ? esc(course.course_code) : '<span class="muted">—</span>');
@@ -1069,10 +1067,10 @@ function startEdit(course) {
   $('space').value = course.space_id ?? '';
   $('teacher').value = course.teacher_id ?? '';
   $('notes').value = course.notes ?? '';
-  // 被退回的課：把系辦寫的原因放在表單上方，老師修改後再送審（原因是系辦寫的，不翻譯）
-  const rejected = course.status === 'rejected' && course.review_comment;
+  // 被退回的課：把備註（退回時系辦寫的原因就寫在備註）放在表單上方，老師修改後再送審（原因是系辦寫的，不翻譯）
+  const rejected = course.status === 'rejected' && course.notes;
   $('formReviewComment').innerHTML = rejected
-    ? `${bi('系辦退回原因：', 'Reason for rejection from the department office:')}<br>${esc(course.review_comment)}` : '';
+    ? `${bi('系辦退回原因（備註）：', 'Reason for rejection from the department office (Notes):')}<br>${esc(course.notes)}` : '';
   $('formReviewComment').hidden = !rejected;
   // 標題是「編輯課程 Edit Course」，課名接在後面（有英文課名時下面一行是英文）
   $('formTitle').innerHTML = `${bi('編輯課程', 'Edit Course')} <span class="form-title-name">${courseNameHTML(course)}</span>`;

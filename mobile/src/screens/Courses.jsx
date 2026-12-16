@@ -56,8 +56,9 @@ function CourseCard({ course, showStatus, children }) {
             <Badge tone={status.tone}>{status.zh} {status.en}</Badge>
           </span>
         ) : null}
-        {course.status === 'rejected' && course.review_comment ? (
-          <p className="reason">退回原因：{course.review_comment}</p>
+        {/* 退回時系辦寫的原因直接寫進備註 */}
+        {course.status === 'rejected' && course.notes ? (
+          <p className="reason">退回原因（備註）：{course.notes}</p>
         ) : null}
         {children}
       </div>
@@ -200,8 +201,8 @@ function StaffCourses({ user, courses, act, busy }) {
                   <textarea
                     rows={2}
                     maxLength={500}
-                    placeholder="退回原因（必填）Reason"
-                    aria-label="退回原因 Reason"
+                    placeholder="退回原因（必填，會取代這門課的備註）Reason"
+                    aria-label="退回原因（會寫進備註）Reason"
                     value={comment}
                     onChange={(event) => setComment(event.target.value)}
                   />

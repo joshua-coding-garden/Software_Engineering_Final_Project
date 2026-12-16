@@ -21,7 +21,7 @@ COURSE_SELECT = """
            c.weekday, c.start_time, c.end_time,
            c.teacher_id, u.name AS teacher_name,
            c.space_id, s.room_code, s.room_name, s.room_name_en, c.notes,
-           c.status, c.review_comment, c.reviewed_at
+           c.status, c.reviewed_at
     FROM courses c
     LEFT JOIN users u ON u.id = c.teacher_id
     LEFT JOIN spaces s ON s.space_id = c.space_id
@@ -65,7 +65,8 @@ class ScheduleInput(BaseModel):
 
 class ReviewInput(BaseModel):
     decision: Literal["approved", "rejected"]
-    comment: Optional[str] = Field(default=None, max_length=500)  # 退回時必填
+    # 退回時必填；會寫進課程的備註（取代原本的備註），老師修改時在備註欄看得到、也可以改。核准時不用填
+    comment: Optional[str] = Field(default=None, max_length=500)
 
 
 class EnrollmentInput(BaseModel):
@@ -345,9 +346,9 @@ def update_course(course_id: int, course: CourseInput,
             resubmit = user["role"] == "teacher" and (current["status"] != "approved" or needs_review)
             if resubmit:
                 check_teacher_overlap(cursor, values, course_id)
-                review = {"status": "pending", "review_comment": None, "reviewed_at": None}
+                review = {"status": "pending", "reviewed_at": None}
             else:
-                review = {key: current[key] for key in ("status", "review_comment", "reviewed_at")}
+                review = {key: current[key] for key in ("status", "reviewed_at")}
 
             cursor.execute(
                 """UPDATE courses
@@ -356,8 +357,7 @@ def update_course(course_id: int, course: CourseInput,
                        credits = %(credits)s, teacher_id = %(teacher_id)s,
                        weekday = %(weekday)s, start_time = %(start_time)s,
                        end_time = %(end_time)s, space_id = %(space_id)s, notes = %(notes)s,
-                       status = %(status)s, review_comment = %(review_comment)s,
-                       reviewed_at = %(reviewed_at)s, updated_at = NOW()
+                       status = %(status)s, reviewed_at = %(reviewed_at)s, updated_at = NOW()
                    WHERE course_id = %(course_id)s""",
                 {**values, **review, "course_id": course_id},
             )
@@ -374,6 +374,7 @@ def update_course(course_id: int, course: CourseInput,
 @router.post("/courses/{course_id}/review")
 def review_course(course_id: int, review: ReviewInput, admin: dict = Depends(require_admin)):
     """審核開課申請（限管理員）：核准就開課，退回要寫原因。
+    退回原因直接寫進課程的備註（取代原本的備註），原因和備註是同一個欄位，畫面上只有一份。
     核准前會檢查有沒有和已開課的課衝堂（同時段而且同教室或同老師）。
     """
     comment = (review.comment or "").strip() or None
@@ -396,12 +397,20 @@ def review_course(course_id: int, review: ReviewInput, admin: dict = Depends(req
                            f"Conflicts with the open course \"{clash['course_name_en'] or clash['course_name']}\" ({reason_en}). "
                            "Please change the time or room before approving.",
                 )
-        cursor.execute(
-            """UPDATE courses
-               SET status = %s, review_comment = %s, reviewed_at = NOW(), updated_at = NOW()
-               WHERE course_id = %s""",
-            (review.decision, comment, course_id),
-        )
+        if review.decision == "rejected":
+            cursor.execute(
+                """UPDATE courses
+                   SET status = 'rejected', notes = %s, reviewed_at = NOW(), updated_at = NOW()
+                   WHERE course_id = %s""",
+                (comment, course_id),
+            )
+        else:
+            cursor.execute(
+                """UPDATE courses
+                   SET status = 'approved', reviewed_at = NOW(), updated_at = NOW()
+                   WHERE course_id = %s""",
+                (course_id,),
+            )
         reviewed = fetch_course(cursor, course_id)
 
     logger.info("管理員 user_id=%s 審核課程 course_id=%s name=%r 結果=%s",
