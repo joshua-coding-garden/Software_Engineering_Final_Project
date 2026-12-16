@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import {
-  Badge, Empty, Loading, Message, Segments, WEEKDAYS, WEEKDAYS_EN, hhmm, roomLabel,
+  Badge, CategoryTag, Empty, Loading, Message, RoomDot, Segments, WEEKDAYS, WEEKDAYS_EN, categoryClass, hhmm, roomLabel,
 } from '../ui.jsx';
 
 const STATUS = {
@@ -28,7 +28,8 @@ function groupByDay(courses) {
 function CourseCard({ course, showStatus, children }) {
   const status = STATUS[course.status] || STATUS.pending;
   return (
-    <li className={`card course ${course.status === 'rejected' ? 'rejected' : ''}`}>
+    // 卡片左邊一條類別顏色；類別標籤放在課名上面
+    <li className={`card course ${categoryClass(course.category)} ${course.status === 'rejected' ? 'rejected' : ''}`}>
       <div className="course-time">
         {course.weekday ? (
           <>
@@ -38,14 +39,17 @@ function CourseCard({ course, showStatus, children }) {
         ) : <strong>另訂</strong>}
       </div>
       <div className="row-main">
+        <CategoryTag category={course.category} />
         <strong>{course.course_name}</strong>
         {course.course_name_en ? <small lang="en">{course.course_name_en}</small> : null}
         <span className="meta">
-          {[course.course_code, course.category, `${course.credits} 學分`].filter(Boolean).join(' · ')}
+          {[course.course_code, `${course.credits} 學分`].filter(Boolean).join(' · ')}
         </span>
         <span className="meta">
-          {[course.teacher_name || '未指派老師', roomLabel(course) || '教室未定', course.department]
-            .filter(Boolean).join(' · ')}
+          {course.teacher_name || '未指派老師'}
+          {' · '}
+          {course.room_code ? <><RoomDot spaceId={course.space_id} />{roomLabel(course)}</> : '教室未定'}
+          {course.department ? ` · ${course.department}` : ''}
         </span>
         {showStatus ? (
           <span className="badges">

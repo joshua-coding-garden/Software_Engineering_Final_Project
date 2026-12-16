@@ -210,7 +210,10 @@ table.calendar { min-width: 900px; table-layout: fixed; }
 .calendar th.period { width: 92px; text-align: center; vertical-align: middle; color: var(--ink); }
 .calendar th.period small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
 .calendar td { height: 56px; padding: 4px; white-space: normal; }
-.chip { margin-bottom: 4px; padding: 4px 6px; border-radius: 5px; background: var(--navy); color: #fff; font-size: 12px; line-height: 1.35; }
+/* 方塊的底色和字色是領域類別的配色（下面「領域類別」那一段的 .cat-*）；沒有類別時是深藍底白字 */
+.chip { margin-bottom: 4px; padding: 4px 6px; border-radius: 5px; background: var(--cat-fill, var(--navy)); color: var(--cat-ink, #fff); font-size: 12px; line-height: 1.35; }
+/* 淡色底的類別（通識、體育）：類別顏色的細框，左邊加粗，和白色的格子分得開 */
+.chip.cat-general, .chip.cat-pe { border: 1px solid var(--cat); border-left-width: 4px; padding-left: 5px; }
 .chip:last-child { margin-bottom: 0; }
 .chip strong, .chip span { display: block; }
 .chip span { opacity: .85; }
@@ -228,7 +231,7 @@ strong .bi > small { font-weight: 400; }
 .tba-list .chip { width: 160px; margin-bottom: 0; }
 
 /* ---------- 衝堂 ---------- */
-.chip.conflict { background: var(--danger); box-shadow: 0 0 0 2px #f6c1c6; }
+.chip.conflict { background: var(--danger); box-shadow: 0 0 0 2px #f6c1c6; color: #fff; }
 /* 方塊上的衝堂對象：一個對象一行，課名太長換行時和「・」後面的字對齊 */
 .chip .chip-clash { padding-left: 1em; text-indent: -1em; font-size: 11px; opacity: 1; }
 /* 英文那一行沒有「・」，和中文「・」後面的字對齊 */
@@ -287,6 +290,9 @@ strong .bi > small { font-weight: 400; }
   line-height: 1.4;
 }
 .chip .chip-remove:hover { background: rgba(255, 255, 255, .35); }
+/* 淡色底的方塊上，「×」改成深色字 */
+.chip:is(.cat-general, .cat-pe) .chip-remove { background: rgba(39, 50, 71, .08); color: var(--cat-ink); }
+.chip:is(.cat-general, .cat-pe) .chip-remove:hover { background: rgba(39, 50, 71, .16); }
 
 /* ---------- 課表拖曳 ---------- */
 .drag-hint { margin: -4px 0 10px; font-size: 13px; }
@@ -296,8 +302,81 @@ strong .bi > small { font-weight: 400; }
 #calendarCard.enrollment-target { outline: 2px dashed #319da5; outline-offset: -2px; }
 .calendar td.drop-target { background: #e8f6f6; outline: 2px dashed var(--teal); outline-offset: -2px; }
 
-/* ---------- 領域類別 ---------- */
-.category-tag { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: #e8f6f6; color: var(--teal-dark); font-size: 11px; font-weight: 600; vertical-align: 1px; }
+/* ---------- 領域類別 ----------
+   依重要程度安排顯眼的程度（顏色要和 courses.js 的 CATEGORY_STYLES 一樣）：
+   必修最深、選修次之，都是實心底白字；通識、體育是淡色底深色字，比較不搶眼。
+   暖色（紅、橘黃）留給衝堂、審核中、退回這些要注意的狀態，類別都用冷色系。
+   --cat：類別的代表色（框、直條）；--cat-fill：底色；--cat-ink：字色 */
+.cat-required { --cat: #253b77; --cat-fill: #253b77; --cat-ink: #fff; }
+.cat-elective { --cat: #167b7d; --cat-fill: #167b7d; --cat-ink: #fff; }
+.cat-general { --cat: #7682ba; --cat-fill: #ebf0fe; --cat-ink: #2f3967; }
+.cat-pe { --cat: #5f9255; --cat-fill: #e9f7e5; --cat-ink: #294925; }
+.cat-other { --cat: var(--navy); --cat-fill: var(--navy); --cat-ink: #fff; }
+
+/* 類別標籤：清單的「類別」欄（中英兩行）、找課清單課名後面（中英一行） */
+.cat-tag, .category-tag {
+  display: inline-block;
+  border-radius: 8px;
+  background: var(--cat-fill, #e8f6f6);
+  color: var(--cat-ink, var(--teal-dark));
+  box-shadow: inset 0 0 0 1px var(--cat, transparent);
+  font-weight: 600;
+}
+.cat-tag { padding: 2px 9px; font-size: 12px; white-space: nowrap; }
+.category-tag { margin-left: 4px; padding: 0 7px; border-radius: 999px; font-size: 11px; vertical-align: 1px; }
+
+/* 週課表方塊最上面的類別標籤：實心底的方塊上是半透明白底；淡色底的方塊上是白底加類別顏色的框 */
+.chip .chip-cat {
+  display: inline-block;
+  margin-bottom: 2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .2);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  opacity: 1;
+}
+.chip .chip-cat small { font-size: 10px; font-weight: 400; opacity: .9; }
+.chip:is(.cat-general, .cat-pe) .chip-cat { background: #fff; box-shadow: inset 0 0 0 1px var(--cat); }
+/* 審核中、退回、衝堂、預覽的方塊維持狀態的樣式，類別只看這個標籤：標籤用類別的配色 */
+.chip:is(.conflict, .preview, .status-pending, .status-rejected) .chip-cat {
+  background: var(--cat-fill);
+  color: var(--cat-ink);
+  box-shadow: inset 0 0 0 1px var(--cat);
+}
+/* 衝堂的紅底上，標籤加一圈白邊才分得開 */
+.chip.conflict:not(.preview, .status-pending) .chip-cat { box-shadow: inset 0 0 0 1px var(--cat), 0 0 0 1px #fff; }
+/* 管理員查詢條件「領域類別」勾選清單裡的色塊 */
+.cat-swatch {
+  flex: none;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: var(--cat-fill);
+  box-shadow: inset 0 0 0 1.5px var(--cat);
+}
+
+/* ---------- 教室的圓點 ----------
+   同一間教室永遠同一個顏色（顏色在 courses.js 的 ROOM_COLORS）；白邊讓它在深色方塊上也看得出來 */
+.room-dot {
+  flex: none;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--room);
+  box-shadow: 0 0 0 1.5px #fff;
+  vertical-align: 0;
+}
+/* 清單「教室」欄：圓點對齊第一行（中文） */
+.room-text { display: inline-flex; align-items: flex-start; }
+.room-text .room-dot { margin-top: 6px; margin-right: 7px; }
+.search-bar .multi-options .room-dot { margin: 5px 0 0; }
 
 /* ---------- 開課審核（管理員） ---------- */
 .card-hint { margin: -6px 0 12px; font-size: 13px; }

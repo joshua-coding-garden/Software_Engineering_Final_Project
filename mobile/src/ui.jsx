@@ -8,6 +8,30 @@ export const hhmm = (value) => (value || '').slice(0, 5);
 export const roomLabel = (item) =>
   item.room_code ? `${item.room_code} ${item.room_name || ''}`.trim() : '';
 
+// 領域類別的標籤，配色和桌面版課程排課頁一樣（styles.css 的 .cat-*）：
+// 必修、選修是實心底白字（必修最深），通識、體育是淡色底，比較不搶眼
+const CATEGORY_KEYS = { 必修: 'required', 選修: 'elective', 通識: 'general', 體育: 'pe' };
+const CATEGORY_EN = { 必修: 'Required', 選修: 'Elective', 通識: 'General Education', 體育: 'Physical Education' };
+export const categoryClass = (category) => `cat-${CATEGORY_KEYS[category] ?? 'other'}`;
+
+export function CategoryTag({ category }) {
+  if (!category) return null;
+  return (
+    <span className={`cat-tag ${categoryClass(category)}`}>
+      {category} <small lang="en">{CATEGORY_EN[category] ?? ''}</small>
+    </span>
+  );
+}
+
+// 教室的圓點：同一間教室永遠同一個顏色，顏色和桌面版一樣（依 space_id 輪流用 8 種顏色）
+const ROOM_COLORS = ['#5182c1', '#59985b', '#c4759c', '#90994e', '#906eb5', '#9f6d4b', '#3a9da2', '#8a9099'];
+
+export function RoomDot({ spaceId }) {
+  if (spaceId == null) return null;
+  const color = ROOM_COLORS[(Number(spaceId) - 1 + ROOM_COLORS.length) % ROOM_COLORS.length];
+  return <i className="room-dot" style={{ '--room': color }} aria-hidden="true" />;
+}
+
 // 中文一行、英文小字一行
 export function Bi({ zh, en }) {
   return (

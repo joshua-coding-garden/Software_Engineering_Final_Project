@@ -313,6 +313,40 @@ legend { padding: 0 6px; font-weight: 700; color: var(--navy); }
 }
 .course-time span { color: var(--muted); font-size: 13px; }
 .course .button.small { margin-top: 8px; align-self: flex-start; }
+
+/* 領域類別的配色，和桌面版課程排課頁一樣：依重要程度，必修最深、選修次之（實心底白字），
+   通識、體育是淡色底，比較不搶眼；暖色留給審核中、退回這些要注意的狀態
+   --cat：類別的代表色；--cat-fill：標籤底色；--cat-ink：標籤字色 */
+.cat-required { --cat: #253b77; --cat-fill: #253b77; --cat-ink: #fff; }
+.cat-elective { --cat: #167b7d; --cat-fill: #167b7d; --cat-ink: #fff; }
+.cat-general { --cat: #7682ba; --cat-fill: #ebf0fe; --cat-ink: #2f3967; }
+.cat-pe { --cat: #5f9255; --cat-fill: #e9f7e5; --cat-ink: #294925; }
+.cat-other { --cat: var(--navy); --cat-fill: var(--navy); --cat-ink: #fff; }
+/* 課程卡片左邊一條類別顏色 */
+.course[class*="cat-"] { box-shadow: inset 4px 0 0 var(--cat); }
+.cat-tag {
+  align-self: flex-start;
+  margin-bottom: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--cat-fill);
+  color: var(--cat-ink);
+  box-shadow: inset 0 0 0 1px var(--cat);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cat-tag small { color: inherit; font-size: 11px; font-weight: 400; opacity: .9; }
+/* 教室的圓點：同一間教室永遠同一個顏色 */
+.room-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--room);
+  vertical-align: 0;
+}
 .inline-form { margin-top: 8px; }
 
 /* ---------- 借用 ---------- */

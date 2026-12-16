@@ -20,6 +20,30 @@ const PERIODS = [
 // 領域類別：資料庫裡存的是中文，英文只用來顯示
 const CATEGORIES = ['必修', '選修', '通識', '體育'];
 const CATEGORY_EN = { 必修: 'Required', 選修: 'Elective', 通識: 'General Education', 體育: 'Physical Education' };
+// 領域類別的配色：週課表的方塊、類別標籤（courses.css 的 .cat-*，顏色要和這裡一樣）、下載的課表圖片都用這一組
+//   依重要程度安排顯眼的程度，暖色（紅、橘黃）留給衝堂、審核中、退回這些要注意的狀態，類別都用冷色系：
+//   必修：最深的藍（頁首深藍色加深），實心底白字，最顯眼
+//   選修：網站的青綠色，實心底白字
+//   通識、體育：淡色底深色字，左邊一條類別顏色，比較不搶眼
+//   edge：類別的代表色（標籤的框、淡色方塊的邊）；fill：方塊底色；ink：方塊上的字
+const CATEGORY_KEYS = { 必修: 'required', 選修: 'elective', 通識: 'general', 體育: 'pe' };
+const CATEGORY_STYLES = {
+  必修: { edge: '#253b77', fill: '#253b77', ink: '#fff' },
+  選修: { edge: '#167b7d', fill: '#167b7d', ink: '#fff' },
+  通識: { edge: '#7682ba', fill: '#ebf0fe', ink: '#2f3967' },
+  體育: { edge: '#5f9255', fill: '#e9f7e5', ink: '#294925' },
+};
+const categoryClass = (category) => `cat-${CATEGORY_KEYS[category] ?? 'other'}`;
+// 沒有類別的舊資料用原本的深藍色
+const categoryStyle = (category) => CATEGORY_STYLES[category] ?? { edge: '#3c425a', fill: '#3c425a', ink: '#fff' };
+
+// 教室的圓點顏色：同一間教室永遠是同一個顏色（依 space_id 輪流用 8 種顏色）
+//   圓點只是輔助，用飽和度低一點的顏色，不和類別、衝堂搶注意力；也避開紅色、橘黃色（衝堂、審核中用）
+//   相鄰的 space_id 顏色分得開；教室比顏色多，不同樓層的教室可能同色，還是以教室代號為準
+const ROOM_COLORS = ['#5182c1', '#59985b', '#c4759c', '#90994e', '#906eb5', '#9f6d4b', '#3a9da2', '#8a9099'];
+const roomColor = (spaceId) => ROOM_COLORS[(Number(spaceId) - 1 + ROOM_COLORS.length) % ROOM_COLORS.length];
+const roomDot = (spaceId) => (spaceId == null ? ''
+  : `<i class="room-dot" style="--room: ${roomColor(spaceId)}" aria-hidden="true"></i>`);
 
 // 開課審核狀態：只有「已開課」的課會占用教室、讓學生選
 const STATUS_LABELS = { approved: '已開課', pending: '審核中', rejected: '退回' };
@@ -27,7 +51,9 @@ const STATUS_EN = { approved: 'Open', pending: 'Pending', rejected: 'Rejected' }
 
 // 中英兩行（bi() 在 site-header.js）
 const weekdayHTML = (weekday) => bi(`星期${WEEKDAY_NAMES[weekday]}`, WEEKDAY_EN[weekday]);
-const categoryHTML = (category) => bi(category, CATEGORY_EN[category]);
+// 類別標籤：類別顏色的底、白字（清單的「類別」欄）
+const categoryHTML = (category) =>
+  `<span class="cat-tag ${categoryClass(category)}">${bi(category, CATEGORY_EN[category])}</span>`;
 const statusHTML = (status) => bi(STATUS_LABELS[status], STATUS_EN[status]);
 
 // 英文的單複數，例如 plural(1, 'course') → "1 course"、plural(3, 'course') → "3 courses"
@@ -228,9 +254,9 @@ function statusCell(course, conflicts = []) {
 const codeText = (course) => (course.course_code ? esc(course.course_code) : '<span class="muted">—</span>');
 const teacherText = (course) => (course.teacher_name
   ? esc(course.teacher_name) : `<span class="muted">${bi('尚未指派', 'Unassigned')}</span>`);
-// 教室：「427 一般教室」，下面一行是英文名稱「Classroom」（沒有英文名稱就只有中文）
+// 教室：「● 427 一般教室」，下面一行是英文名稱「Classroom」（沒有英文名稱就只有中文）；圓點是這間教室的顏色
 const roomText = (course) => (course.room_code
-  ? bi(`${course.room_code} ${course.room_name}`, course.room_name_en)
+  ? `<span class="room-text">${roomDot(course.space_id)}${bi(`${course.room_code} ${course.room_name}`, course.room_name_en)}</span>`
   : `<span class="muted">${bi('未指定', 'Not set')}</span>`);
 
 
@@ -482,7 +508,10 @@ function buildMultiOptions(select) {
   list.innerHTML = [...select.options].filter((o) => o.value).map((o) => {
     const zh = o.dataset.zh ?? o.textContent;
     const en = o.dataset.en && o.dataset.en !== zh ? o.dataset.en : '';
-    return `<label><input type="checkbox" value="${esc(o.value)}">${bi(zh, en)}</label>`;
+    // 類別前面放類別顏色的小方塊、教室前面放教室的圓點，和週課表上的顏色一樣
+    const mark = select.id === 'qCategory' ? `<i class="cat-swatch ${categoryClass(o.value)}" aria-hidden="true"></i>`
+      : select.id === 'filterSpace' ? roomDot(o.value) : '';
+    return `<label><input type="checkbox" value="${esc(o.value)}">${mark}${bi(zh, en)}</label>`;
   }).join('');
   syncMultiFilter(select);
 }
@@ -758,6 +787,8 @@ async function rejectCourse(event) {
 //   preview：學生在找課清單上預覽的課（虛線框）
 //   removable：學生課表上的課，右上角有「×」可以移除
 //   還沒開課的課加上狀態標示：審核中是虛線框，退回是灰紅斜線底、紅框，寫「⚠ 退回」
+//   方塊的底色是領域類別的顏色，最上面有類別標籤（例如「必修 Required」）；
+//   審核中、退回、衝堂、預覽的方塊維持狀態的樣式，類別只看標籤的顏色。教室前面的圓點是這間教室的顏色
 //   方塊裡每一行都是一個 span（.chip span 是 display: block）；要翻譯的行直接用 bi()，它本身就是 span
 function courseChip(c, {
   conflicts = [], listConflicts = false, dragPeriod = null, preview = false, removable = false,
@@ -765,8 +796,8 @@ function courseChip(c, {
   const conflict = conflicts.length > 0;
   const draggable = dragPeriod !== null;
   const notOpen = c.status !== 'approved';
-  const classes = ['chip', conflict && 'conflict', draggable && 'draggable', preview && 'preview',
-    notOpen && `status-${c.status}`].filter(Boolean).join(' ');
+  const classes = ['chip', categoryClass(c.category), conflict && 'conflict', draggable && 'draggable',
+    preview && 'preview', notOpen && `status-${c.status}`].filter(Boolean).join(' ');
   // 衝堂對象：下面一行是英文；學生的課表沒有原因，只有課名，沒有英文課名就只寫中文
   const partner = (x) => (conflictReason(x)
     ? bi(`・${conflictPartnerText(x)}`, conflictPartnerText(x, true))
@@ -775,9 +806,10 @@ function courseChip(c, {
     <div class="${classes}"
       ${draggable ? `draggable="true" data-course-id="${c.course_id}" data-period="${dragPeriod}"` : ''}>
       ${removable ? `<button type="button" class="chip-remove" data-drop="${c.course_id}" title="從我的課表移除 / Remove from my timetable">×</button>` : ''}
+      ${c.category ? `<span class="chip-cat">${esc(c.category)} <small lang="en">${esc(CATEGORY_EN[c.category] ?? '')}</small></span>` : ''}
       <strong>${courseNameHTML(c)}</strong>
       ${c.teacher_name ? `<span>${esc(c.teacher_name)}</span>` : bi('尚未指派', 'Unassigned')}
-      ${c.room_code ? `<span>${esc(c.room_code)}</span>` : bi('未指定教室', 'No room')}
+      ${c.room_code ? `<span>${roomDot(c.space_id)}${esc(c.room_code)}</span>` : bi('未指定教室', 'No room')}
       ${isRejected(c) ? bi('⚠ 退回', 'Rejected')
         : notOpen ? bi(`（${STATUS_LABELS[c.status]}）`, `(${STATUS_EN[c.status]})`) : ''}
       ${conflict ? bi('⚠ 衝堂', 'Conflict') : ''}
@@ -896,7 +928,7 @@ function renderPicker() {
     return `
       <div class="pick-item" data-course-id="${c.course_id}" ${blocker ? '' : 'draggable="true"'}>
         <div class="pick-info">
-          <strong>${courseNameHTML(c)} <span class="category-tag">${esc(category)}</span></strong>
+          <strong>${courseNameHTML(c)} <span class="category-tag ${categoryClass(c.category)}">${esc(category)}</span></strong>
           <span class="muted">${bi(`${shortSchedule(c)}・${c.credits} 學分`,
             `${shortSchedule(c, true)} · ${plural(c.credits, 'credit')}`)}</span>
           <span class="muted">${c.course_code ? `${esc(c.course_code)}・` : ''}${c.teacher_name ? esc(c.teacher_name) : '尚未指派 Unassigned'}・${esc(c.department)}${c.department_en ? ` ${esc(c.department_en)}` : ''}</span>
@@ -1135,7 +1167,8 @@ const IMAGE = {
   tbaWidth: 160,     // 時間未定的課：方塊大小和間距（畫面上也是 160 寬）
   tbaHeight: 92,     // 比畫面高一點，放得下英文課名
   tbaGap: 8,
-  footerHeight: 58,  // 圖例和下載時間（中英兩行）
+  legendRowHeight: 22, // 頁尾圖例每一行的高度（類別一組、審核狀態和衝堂一組，放不下會再換行）
+  footerBottom: 19,  // 下載時間英文那一行到圖片下緣的距離
   swatch: 14,        // 圖例的色塊大小
   font: '"Noto Sans TC", "Microsoft JhengHei", sans-serif',
 };
@@ -1233,31 +1266,71 @@ function layoutDay(courses) {
   return items;
 }
 
-// 課程方塊的配色，和週課表的 .chip 一樣
-//   退回的課：灰底加淡紅斜線（stripe）、紅框（border）
-function chipColors(course, conflict) {
-  if (course.status === 'rejected') return { fill: '#eceef1', stripe: '#f8dfe2', border: '#c74d56', text: '#7a2c33' };
-  if (course.status === 'pending') {
-    return conflict
-      ? { fill: '#fdecee', text: '#a8323d', dash: '#c74d56' }
-      : { fill: '#fffaf0', text: '#6b4a00', dash: '#d9a400' };
-  }
-  return { fill: conflict ? '#c74d56' : '#3c425a', text: '#fff' };
+// 類別的色塊：必修、選修是實心；通識、體育是淡色底加類別顏色的細框
+function categoryColors(category) {
+  const style = categoryStyle(category);
+  return style.fill === style.edge
+    ? { fill: style.fill, text: style.ink }
+    : { fill: style.fill, text: style.ink, border: style.edge, borderWidth: 1 };
 }
 
-// 圖例：只列出這張圖裡有出現的顏色（衝堂的色塊用已開課衝堂的紅色；審核中又衝堂的課是淡紅色虛線框）
-//   說明中英放同一行，例如「已開課 Open」
+// 課程方塊的配色，和週課表的 .chip 一樣
+//   已開課、沒衝堂的課：領域類別的配色（categoryColors）
+//   bar: true 的方塊左邊另外畫一條類別顏色的直條：底色不是類別顏色的（審核中、退回、衝堂），和淡色的通識、體育
+//   退回的課：灰底加淡紅斜線（stripe）、紅框（border）
+function chipColors(course, conflict) {
+  if (course.status === 'rejected') {
+    return { fill: '#eceef1', stripe: '#f8dfe2', border: '#c74d56', text: '#7a2c33', bar: true };
+  }
+  if (course.status === 'pending') {
+    return conflict
+      ? { fill: '#fdecee', text: '#a8323d', dash: '#c74d56', bar: true }
+      : { fill: '#fffaf0', text: '#6b4a00', dash: '#d9a400', bar: true };
+  }
+  if (conflict) return { fill: '#c74d56', text: '#fff', bar: true };
+  const colors = categoryColors(course.category);
+  return colors.border ? { ...colors, bar: true } : colors;
+}
+
+// 圖例：只列出這張圖裡有出現的顏色，分成兩組，各自從新的一行開始
+//   第一組是領域類別；第二組是審核狀態和衝堂（衝堂的色塊用已開課衝堂的紅色；審核中又衝堂的課是淡紅色虛線框）
+//   說明中英放同一行，例如「必修 Required」
 function legendItems(courses, conflicts) {
   const conflict = (c) => conflicts.has(c.course_id);
   const has = (test) => courses.some(test);
   const item = (label, status, isConflict) => ({ label, ...chipColors({ status }, isConflict) });
   const statusLabel = (status) => `${STATUS_LABELS[status]} ${STATUS_EN[status]}`;
-  return [
-    has((c) => c.status === 'approved' && !conflict(c)) && item(statusLabel('approved'), 'approved', false),
+  const categories = CATEGORIES.filter((category) => has((c) => c.category === category))
+    .map((category) => ({ label: `${category} ${CATEGORY_EN[category]}`, ...categoryColors(category) }));
+  const statuses = [
     has((c) => c.status === 'pending' && !conflict(c)) && item(statusLabel('pending'), 'pending', false),
     has((c) => c.status !== 'rejected' && conflict(c)) && item('衝堂 Conflict', 'approved', true),
     has((c) => c.status === 'rejected') && item(statusLabel('rejected'), 'rejected', false),
   ].filter(Boolean);
+  return [categories, statuses].filter((group) => group.length);
+}
+
+// 圖例的排版：一個一個往右排，超過 maxWidth 就換行；每一組從新的一行開始
+//   回傳每一行的圖例，每個圖例多了 x（離左邊多遠）
+function layoutLegend(ctx, groups, maxWidth) {
+  ctx.font = `12px ${IMAGE.font}`;
+  const rows = [];
+  groups.forEach((items) => {
+    let row = [];
+    let x = 0;
+    rows.push(row);
+    items.forEach((item) => {
+      const width = IMAGE.swatch + 6 + ctx.measureText(item.label).width;
+      if (row.length && x + width > maxWidth) {
+        row = [];
+        rows.push(row);
+        x = 0;
+      }
+      row.push({ ...item, x });
+      x += width + 18;
+    });
+  });
+  return rows;
 }
 
 // 斜線底（和畫面上 .chip.status-rejected 的 repeating-linear-gradient 一樣）：base 色底加 stripe 色的斜線
@@ -1282,13 +1355,14 @@ function stripePattern(ctx, base, stripe) {
   return ctx.createPattern(tile, 'repeat');
 }
 
-// 依 chipColors 的配色填滿目前的路徑並畫外框：審核中是虛線框，退回是斜線底加實線紅框
+// 依 chipColors 的配色填滿目前的路徑並畫外框：審核中是虛線框，退回是斜線底加實線紅框，
+// 通識、體育是類別顏色的細框（borderWidth）
 function paintChip(ctx, colors, lineWidth, dash) {
   ctx.fillStyle = colors.stripe ? stripePattern(ctx, colors.fill, colors.stripe) : colors.fill;
   ctx.fill();
   if (colors.dash || colors.border) {
     ctx.setLineDash(colors.dash ? dash : []);
-    ctx.lineWidth = lineWidth;
+    ctx.lineWidth = colors.borderWidth ?? lineWidth;
     ctx.strokeStyle = colors.dash || colors.border;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -1364,26 +1438,44 @@ function clashLines(conflicts, room) {
 }
 
 // 一個課程方塊：課程名稱（最多兩行）、英文課名小字（最多兩行），
-// 下面依序是老師、教室、審核狀態、衝堂對象，放不下的就省略
+// 下面依序是老師、教室（前面是教室顏色的圓點）、審核狀態、衝堂對象、領域類別，放不下的就省略
+//   chipColors 的 bar 是 true 時（審核中、退回、衝堂、淡色的通識和體育），左邊畫一條類別顏色的直條
 //   conflicts：和這門課衝堂的課（findConflicts 的結果）
 function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
   const colors = chipColors(course, conflicts.length > 0);
   const pad = 6;
+  const textX = x + (colors.bar ? pad + 6 : pad); // 有直條時字往右移
   const nameHeight = 17;
   const nameEnHeight = 14;
   const detailHeight = 15;
+  const dotSize = 8;     // 教室圓點的直徑
+  const dotGap = 5;      // 圓點和教室代號之間的距離
 
   ctx.save();
   roundRectPath(ctx, x, y, width, height, 6);
   paintChip(ctx, colors, 2, [5, 3]);
   ctx.clip(); // 字超出方塊的部分不畫
 
-  // 老師的名字只有中文；其他細節中英放同一行
-  const details = [course.teacher_name || '尚未指派 Unassigned', course.room_code || '未指定教室 No room'];
-  if (course.status === 'rejected') details.push('⚠ 退回 Rejected');
-  else if (course.status !== 'approved') details.push(`（${STATUS_LABELS[course.status]} ${STATUS_EN[course.status]}）`);
+  if (colors.bar) {
+    roundRectPath(ctx, x + 3, y + 3, 4, height - 6, 2);
+    ctx.fillStyle = categoryStyle(course.category).edge;
+    ctx.fill();
+    if (conflicts.length && course.status === 'approved') { // 衝堂的紅底上加白邊，直條才看得出來
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    }
+  }
 
-  const innerWidth = width - pad * 2;
+  // 老師的名字只有中文；其他細節中英放同一行；dot 是教室圓點的顏色
+  const details = [
+    { text: course.teacher_name || '尚未指派 Unassigned' },
+    course.room_code ? { text: course.room_code, dot: roomColor(course.space_id) } : { text: '未指定教室 No room' },
+  ];
+  if (course.status === 'rejected') details.push({ text: '⚠ 退回 Rejected' });
+  else if (course.status !== 'approved') details.push({ text: `（${STATUS_LABELS[course.status]} ${STATUS_EN[course.status]}）` });
+
+  const innerWidth = x + width - pad - textX;
   const innerHeight = height - pad * 2;
   const bottom = y + height - pad;
   ctx.fillStyle = colors.text;
@@ -1392,7 +1484,7 @@ function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
 
   let lineY = y + pad;
   const drawName = (lines, lineHeight) => lines.forEach((line) => {
-    ctx.fillText(line, x + pad, lineY);
+    ctx.fillText(line, textX, lineY);
     lineY += lineHeight;
   });
 
@@ -1411,9 +1503,23 @@ function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
 
   ctx.font = `12px ${IMAGE.font}`;
   const room = Math.floor((bottom - lineY) / detailHeight);
-  const lines = [...details, ...clashLines(conflicts, room - details.length)];
-  lines.slice(0, Math.max(room, 0)).forEach((text) => {
-    ctx.fillText(wrapText(ctx, text, innerWidth, 1)[0] ?? '', x + pad, lineY);
+  // 類別（例如「必修 Required」）放最後：方塊的顏色已經看得出類別，放不下就省略
+  const lines = [...details, ...clashLines(conflicts, room - details.length).map((text) => ({ text })),
+    ...(course.category ? [{ text: `${course.category} ${CATEGORY_EN[course.category] ?? ''}`.trim() }] : [])];
+  lines.slice(0, Math.max(room, 0)).forEach(({ text, dot }) => {
+    let lineX = textX;
+    if (dot) {
+      ctx.beginPath();
+      ctx.arc(lineX + dotSize / 2, lineY + detailHeight / 2 - 0.5, dotSize / 2, 0, Math.PI * 2);
+      ctx.fillStyle = dot;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#fff'; // 白邊：深色底上也看得出圓點
+      ctx.stroke();
+      ctx.fillStyle = colors.text;
+      lineX += dotSize + dotGap;
+    }
+    ctx.fillText(wrapText(ctx, text, innerWidth - (lineX - textX), 1)[0] ?? '', lineX, lineY);
     lineY += detailHeight;
   });
   ctx.restore();
@@ -1515,9 +1621,14 @@ function drawTimetable() {
     ? S.sectionGap + S.tbaTitleHeight + clashHeight
     : 0;
 
+  // 頁尾：上面是圖例（類別一組、審核狀態和衝堂一組，各自換行），下面靠右是下載時間（中英兩行）
+  const legendRows = layoutLegend(ctx, legendItems(courses, conflicts), gridWidth);
   const footerTop = gridTop + gridHeight + tbaSectionHeight + clashSectionHeight;
+  const legendTop = footerTop + 22; // 第一行圖例的垂直中心
+  const footerY = legendTop + legendRows.length * S.legendRowHeight + 4; // 下載時間中文那一行的垂直中心
+  const footerEnY = footerY + 17;   // 英文那一行
   const width = S.margin * 2 + gridWidth;
-  const height = footerTop + S.footerHeight;
+  const height = footerEnY + S.footerBottom;
 
   // 改變 canvas 大小會清掉之前的設定（字型、縮放），所以縮放要在這之後才設
   canvas.width = width * S.scale;
@@ -1641,20 +1752,19 @@ function drawTimetable() {
     });
   }
 
-  // 頁尾：左邊是圖例（色塊＋說明），右邊是下載時間（中英兩行）
-  const footerY = footerTop + 22;   // 中文那一行的垂直中心
-  const footerEnY = footerY + 17;   // 英文那一行
-  const legendY = (footerY + footerEnY) / 2; // 圖例只有一行，放在兩行中間
+  // 頁尾：圖例（色塊＋說明），下面靠右是下載時間（中英兩行）
   ctx.textBaseline = 'middle';
   ctx.font = `12px ${S.font}`;
-  let legendX = gridLeft;
-  legendItems(courses, conflicts).forEach((legend) => {
-    roundRectPath(ctx, legendX, legendY - S.swatch / 2, S.swatch, S.swatch, 3);
-    paintChip(ctx, legend, 1.5, [3, 2]);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#273247';
-    ctx.fillText(legend.label, legendX + S.swatch + 6, legendY);
-    legendX += S.swatch + 6 + ctx.measureText(legend.label).width + 18;
+  legendRows.forEach((row, i) => {
+    const legendY = legendTop + i * S.legendRowHeight;
+    row.forEach((legend) => {
+      const legendX = gridLeft + legend.x;
+      roundRectPath(ctx, legendX, legendY - S.swatch / 2, S.swatch, S.swatch, 3);
+      paintChip(ctx, legend, 1.5, [3, 2]);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#273247';
+      ctx.fillText(legend.label, legendX + S.swatch + 6, legendY);
+    });
   });
   const downloadedAt = dateText(new Date(), true);
   ctx.textAlign = 'right';
