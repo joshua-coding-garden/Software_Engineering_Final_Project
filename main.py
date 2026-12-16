@@ -34,6 +34,11 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 # 第二模組（借用預約）的 CSS、JS、圖片；模板用 reservations_static 這個名稱找檔案
 app.mount("/reservations/static", StaticFiles(directory=RESERVATIONS_DIR / "static"),
           name="reservations_static")
+# 手機版（React，原始碼在 mobile/）：在 mobile 資料夾執行 npm install、npm run build 後才有 dist，
+# 沒有 build 過就不掛載，其他頁面照常
+MOBILE_DIR = BASE_DIR / "mobile" / "dist"
+if MOBILE_DIR.is_dir():
+    app.mount("/m", StaticFiles(directory=MOBILE_DIR, html=True), name="mobile")
 app.include_router(courses_router)
 app.include_router(auth_router)
 app.include_router(google_router)
