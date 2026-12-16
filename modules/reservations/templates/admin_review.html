@@ -234,6 +234,7 @@
 
     .ar-record[open] > summary {
         background: #f2fbfb;
+        box-shadow: inset 0 0 0 1px #82c2c5;
     }
 
     .ar-detail {
@@ -446,7 +447,7 @@
 
 <div class="admin-review">
 
-    <div class="page-heading">
+    <div class="page-heading" id="reservation-review">
 
         <div>
 
@@ -459,6 +460,7 @@
                     '借用審核管理',
                     'Reservation Review Management'
                 ) }}
+                <span class="site-review-badge" data-review-count="reservations" hidden></span>
             </h1>
 
             <p>
@@ -578,6 +580,8 @@
 
                     {% endfor %}
 
+                    <option value="pending">待審核 Pending review</option>
+
                 </select>
 
             </div>
@@ -658,6 +662,8 @@
                         <span class="ar-open-label">
                             {{ bi('收合', 'Close') }}
                         </span>
+
+                        <span class="site-chevron" aria-hidden="true"></span>
 
                     </span>
 
@@ -1018,6 +1024,11 @@
     const adminStats = document.querySelectorAll(".ar-stat");
     const adminEmpty = document.getElementById("adminEmpty");
     const adminResultCount = document.getElementById("adminResultCount");
+    const pendingStatuses = new Set(["已申請", "審核中"]);
+
+    if (new URLSearchParams(location.search).get("pending") === "1") {
+        adminStatus.value = "pending";
+    }
 
     function filterAdminRecords() {
         const keyword = adminSearch.value.trim().toLowerCase();
@@ -1028,7 +1039,8 @@
         adminRecords.forEach(record => {
             const matchesStatus =
                 status === "全部申請" ||
-                record.dataset.status === status;
+                record.dataset.status === status ||
+                (status === "pending" && pendingStatuses.has(record.dataset.status));
 
             const matchesKeyword =
                 record.dataset.search.toLowerCase().includes(keyword);

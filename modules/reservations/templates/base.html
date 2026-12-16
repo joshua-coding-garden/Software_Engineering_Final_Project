@@ -207,6 +207,7 @@
     <script defer
             src="{{ request.url_for('reservations_static', path='js/app.js') }}">
     </script>
+    {% block extra_head %}{% endblock %}
 </head>
 
 <body>

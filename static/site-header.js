@@ -122,12 +122,15 @@ function setBi(el, text) {
     { key: 'reservations', href: '/reservations/', text: '借用預約', en: 'Reservations',
       subtitle: '管理學院空間與物品預約借用系統', subtitleEn: 'Space & Equipment Reservations' },
     { key: 'courses', href: '/courses', text: '課程排課', en: 'Courses',
+      review: { key: 'courses', href: '/courses#reviewCard', text: '開課審核', en: 'Course Requests' },
       subtitle: '管理學院課程排課系統', subtitleEn: 'Course Scheduling' },
     { key: 'spaceAdmin', href: '/admin', text: '空間管理', en: 'Space Admin',
       subtitle: '管理學院空間管理系統', subtitleEn: 'Space Administration', adminOnly: true },
     { key: 'review', href: '/reservations/admin/', text: '借用審核', en: 'Review',
+      review: { key: 'reservations', href: '/reservations/admin/?pending=1#reservation-review', text: '借用審核', en: 'Reservation Review' },
       subtitle: '管理學院借用審核管理系統', subtitleEn: 'Reservation Review', adminOnly: true },
     { key: 'users', href: '/admin/users', text: '帳號管理', en: 'Accounts',
+      review: { key: 'accounts', href: '/admin/users#pending-registrations', text: '註冊審核', en: 'Account Requests' },
       subtitle: '管理學院帳號管理系統', subtitleEn: 'Account Administration', adminOnly: true },
   ];
   const DEFAULT_SUBTITLE = { subtitle: '管理學院空間與課程管理系統', subtitleEn: 'Spaces & Courses' };
@@ -155,6 +158,10 @@ function setBi(el, text) {
     location.href = url;
   }
 
+  function reviewBadge(review) {
+    return review ? `<span class="site-review-badge" data-review-count="${review.key}" hidden></span>` : '';
+  }
+
   // user：undefined = 還在讀取，null = 沒登入，物件 = 目前登入的使用者
   function render(user) {
     const current = currentKey();
@@ -162,9 +169,10 @@ function setBi(el, text) {
 
     const links = LINKS
       .filter(link => !link.adminOnly || isAdmin)
-      .map(link => (link.key === current
-        ? `<a href="${link.href}" class="current" aria-current="page">${bi(link.text, link.en)}</a>`
-        : `<a href="${link.href}">${bi(link.text, link.en)}</a>`))
+      .map(link => {
+        const active = link.key === current ? ' class="current" aria-current="page"' : '';
+        return `<a href="${link.href}"${active}>${bi(link.text, link.en)}${isAdmin ? reviewBadge(link.review) : ''}</a>`;
+      })
       .join('');
 
     let account = '';
@@ -194,6 +202,108 @@ function setBi(el, text) {
       ?.addEventListener('click', () => logoutTo(`/login?next=${encodeURIComponent(here)}`));
     header.querySelector('[data-action="logout"]')
       ?.addEventListener('click', () => logoutTo('/login'));
+
+    header.dataset.role = user?.role ?? '';
+    header.dispatchEvent(new Event('site:account'));
+    if (isAdmin) mountReviewBell();
+  }
+
+  function mountReviewBell() {
+    const bell = document.createElement('aside');
+    bell.className = 'site-review';
+    bell.hidden = true;
+    bell.innerHTML = `
+      <button type="button" class="site-review-toggle" aria-label="待審核通知 / Pending reviews"
+        aria-expanded="false" aria-controls="site-review-panel">
+        <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>
+        </svg>
+        <span class="site-review-badge" aria-hidden="true" data-review-count="total" hidden></span>
+      </button>
+      <section id="site-review-panel" class="site-review-panel" aria-labelledby="site-review-title" inert>
+        <h2 id="site-review-title">${bi('待審核通知', 'Pending Reviews')}</h2>
+        <ul></ul>
+        <p>${bi('目前沒有待審核項目', 'No pending reviews')}</p>
+      </section>`;
+    document.body.append(bell);
+
+    const button = bell.querySelector('button');
+    const panel = bell.querySelector('section');
+    const list = panel.querySelector('ul');
+    const empty = panel.querySelector('p');
+    const targets = LINKS.flatMap(link => link.review ? [link.review] : []);
+    const items = targets.map(review => {
+      const item = document.createElement('li');
+      item.innerHTML = `<a href="${review.href}">${bi(review.text, review.en)}${reviewBadge(review)}</a>`;
+      list.append(item);
+      return item;
+    });
+
+    function setOpen(open) {
+      button.setAttribute('aria-expanded', String(open));
+      panel.inert = !open;
+    }
+
+    let request;
+    async function refresh() {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      try {
+        const response = await fetch('/api/admin/pending-reviews', { signal: controller.signal, cache: 'no-store' });
+        if (response.status === 401 || response.status === 403) {
+          document.querySelectorAll('[data-review-count]').forEach(badge => { badge.hidden = true; });
+          setOpen(false);
+          bell.hidden = true;
+          return;
+        }
+        if (!response.ok) return;
+        const counts = await response.json();
+        if (controller.signal.aborted) return;
+        const total = targets.reduce((sum, review) => sum + counts[review.key], 0);
+        document.querySelectorAll('[data-review-count]').forEach(badge => {
+          const count = badge.dataset.reviewCount === 'total' ? total : counts[badge.dataset.reviewCount];
+          badge.textContent = count;
+          badge.hidden = !count;
+          badge.setAttribute('aria-label', `${count} 件待審核 / ${count} pending reviews`);
+        });
+        items.forEach((item, index) => { item.hidden = !counts[targets[index].key]; });
+        empty.hidden = Boolean(total);
+        button.setAttribute('aria-label', `待審核通知，${total} 件 / Pending reviews, ${total} items`);
+        bell.hidden = false;
+      } catch {
+        // 保留最後一次成功取得的件數，下一次更新會重試。
+      }
+    }
+
+    button.addEventListener('click', () => {
+      const open = panel.inert;
+      setOpen(open);
+      if (open) refresh();
+    });
+    list.addEventListener('click', event => {
+      if (event.target.closest('a')) {
+        setOpen(false);
+        button.focus({ preventScroll: true });
+      }
+    });
+    document.addEventListener('click', event => {
+      if (!bell.contains(event.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !panel.inert && !event.defaultPrevented) {
+        setOpen(false);
+        button.focus();
+      }
+    });
+    document.addEventListener('site:review-updated', refresh);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refresh();
+    });
+    window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+    window.setInterval(() => { if (!document.hidden) refresh(); }, 30000);
+    refresh();
   }
 
   render(undefined); // 先畫出校名和連結，不用等 /api/me
@@ -203,3 +313,110 @@ function setBi(el, text) {
     .then(render)
     .catch(() => render(null));
 })();
+
+// 保留系所欄位的自由輸入，將 datalist 的建議交給共用的展開動畫。
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('input[list]').forEach(input => {
+    const source = input.list;
+    if (!source) return;
+
+    const wrapper = document.createElement('span');
+    wrapper.className = 'site-suggestions';
+    input.before(wrapper);
+    wrapper.append(input);
+    const list = document.createElement('span');
+    list.id = `${source.id}-suggestions`;
+    list.className = 'site-suggestions-list';
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', '系所建議 / Department suggestions');
+    list.inert = true;
+    const arrow = document.createElement('span');
+    arrow.className = 'site-chevron';
+    arrow.setAttribute('aria-hidden', 'true');
+    wrapper.append(arrow, list);
+
+    input.removeAttribute('list');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-controls', list.id);
+    input.setAttribute('aria-expanded', 'false');
+
+    let active = -1;
+    let options = [];
+    function setOpen(open) {
+      wrapper.classList.toggle('is-open', open);
+      input.setAttribute('aria-expanded', String(open));
+      list.inert = !open;
+      if (!open) input.removeAttribute('aria-activedescendant');
+    }
+
+    function showOptions() {
+      const query = input.value.trim().toLocaleLowerCase();
+      options = Array.from(source.options).filter(option => !option.disabled && option.value
+        && [option.value, option.label].some(text => text.toLocaleLowerCase().includes(query)));
+      active = -1;
+      input.removeAttribute('aria-activedescendant');
+      if (!options.length) {
+        setOpen(false);
+        return;
+      }
+      list.replaceChildren(...options.map((option, index) => {
+        const row = document.createElement('span');
+        row.id = `${list.id}-${index}`;
+        row.dataset.index = index;
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', 'false');
+        row.innerHTML = bi(option.value, option.getAttribute('label'));
+        return row;
+      }));
+      setOpen(true);
+    }
+
+    function choose(index) {
+      input.value = options[index].value;
+      setOpen(false);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    input.addEventListener('click', () => {
+      if (list.inert) showOptions();
+      else setOpen(false);
+    });
+    input.addEventListener('input', event => { if (event.isTrusted) showOptions(); });
+    input.addEventListener('blur', () => setOpen(false));
+    input.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape' && !list.inert) {
+        event.preventDefault();
+        setOpen(false);
+      } else if (event.key === 'Enter' && !list.inert && active >= 0) {
+        event.preventDefault();
+        choose(active);
+      } else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+        if (list.inert) showOptions();
+        if (list.inert) return;
+        event.preventDefault();
+        list.children[active]?.setAttribute('aria-selected', 'false');
+        active = event.key === 'ArrowDown' ? Math.min(active + 1, options.length - 1)
+          : active < 0 ? options.length - 1 : Math.max(active - 1, 0);
+        const selected = list.children[active];
+        selected.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', selected.id);
+        selected.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    list.addEventListener('mousedown', event => event.preventDefault());
+    list.addEventListener('click', event => {
+      const option = event.target.closest('[data-index]');
+      if (option && !list.inert) {
+        event.preventDefault();
+        choose(Number(option.dataset.index));
+      }
+    });
+    new MutationObserver(() => {
+      if (!list.inert) showOptions();
+    }).observe(source, { childList: true, subtree: true });
+  });
+});

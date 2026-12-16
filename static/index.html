@@ -14,6 +14,18 @@
     @media(max-width:640px){main{width:calc(100% - 28px)}.search-band{margin:0 -14px;padding:15px 14px}.search-grid{grid-template-columns:1fr;gap:10px}.field label{min-width:72px}.content-grid{grid-template-columns:1fr}.room-list{max-height:46vh;min-height:180px}.maps-list{padding:8px;gap:10px}.map-card-head{padding:7px 9px}.map-pin{width:22px;height:30px}}
     .map-stage{container-type:inline-size}
     .map-card-head strong span{font-size:inherit;color:inherit} /* 平面圖標題是中英兩行（span），不要套到右邊筆數的小字樣式 */
+    .map-card-head{flex-wrap:wrap;gap:6px 12px}
+    .map-controls{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+    .map-controls button,.room-edit{border:1px solid var(--site-control-line,#d8d1d3);border-radius:6px;background:#fff;color:#287c83;cursor:pointer}
+    .map-controls button{min-width:32px;min-height:32px;padding:0 5px;font-size:16px;font-weight:600}
+    .map-controls button[data-zoom="reset"]{min-width:48px;font-size:12px}
+    .map-controls button:hover:not(:disabled),.room-edit:hover{background:#f2fbfb;border-color:#82c2c5}
+    .map-controls button:disabled{opacity:.5;cursor:default}
+    .room-description .room-notes{display:block;white-space:pre-line;overflow-wrap:anywhere;margin:3px 0 0}
+    .map-viewport{aspect-ratio:16/9;overflow:auto}
+    .map-viewport:focus-visible{outline:2px solid #287c83;outline-offset:-2px}
+    .map-stage{width:calc(var(--map-zoom,1) * 100%)}
+    .room-edit{display:block;margin:-2px 0 7px;padding:6px 12px;text-align:center;text-decoration:none;font-size:13px}
     .map-panorama{color:#9e2e38;cursor:pointer}
     .map-panorama-label{display:block;width:max-content;max-width:40cqw;padding:5px 9px;border:1px solid #d84652;border-radius:6px;background:#fff;color:#9e2e38;font-size:13px;font-weight:650;line-height:1.3;text-align:left;box-shadow:0 1px 5px #0003}
     .map-panorama:hover .map-panorama-label{background:#fff2f3}
@@ -101,6 +113,10 @@
     const panoramaDialog=document.getElementById("panoramaDialog");
     const panoramaTitle=document.getElementById("panoramaTitle");
     const panoramaFrame=document.getElementById("panoramaFrame");
+    const floorViews=new Map();
+    const header=document.getElementById("siteHeader");
+    const prefersReducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+    let usesLiveSpaces=false;
     let currentSpaces=demoSpaces.slice(),selectedId=null,requestSerial=0,debounceTimer;
     const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     function selectedFilters(){return {floor:floorEl.value,space_type:typeEl.value,min_capacity:capacityEl.value,q:queryEl.value.trim()}}
@@ -115,12 +131,12 @@
       setBi(noticeEl,"正在載入空間資料…\nLoading spaces…");
       listEl.innerHTML=`<div class="empty">${bi("正在載入空間資料…","Loading spaces…")}</div>`;
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
-      try{const response=await fetch(apiUrl(f),{signal:controller.signal});if(!response.ok)throw new Error("API "+response.status);const rows=await response.json();if(serial!==requestSerial)return;currentSpaces=rows;setBi(noticeEl,"空間資料來源：管理學院資料庫。圖釘位置依平面圖標示，僅供導覽參考。\nSpace information comes from the College of Management database. Pin locations follow the floor plans and are for guidance only.")}
-      catch(error){if(serial!==requestSerial)return;currentSpaces=localFilter(demoSpaces,f);noticeEl.classList.add("error");setBi(noticeEl,"目前無法取得資料庫資料，以下為頁面範例資料。請確認 FastAPI 與資料庫連線。\nCould not load data from the database, so sample data is shown below. Please check FastAPI and the database connection.")}
+      try{const response=await fetch(apiUrl(f),{signal:controller.signal});if(!response.ok)throw new Error("API "+response.status);const rows=await response.json();if(serial!==requestSerial)return;currentSpaces=rows;usesLiveSpaces=true;setBi(noticeEl,"空間資料來源：管理學院資料庫。圖釘位置依平面圖標示，僅供導覽參考。\nSpace information comes from the College of Management database. Pin locations follow the floor plans and are for guidance only.")}
+      catch(error){if(serial!==requestSerial)return;currentSpaces=localFilter(demoSpaces,f);usesLiveSpaces=false;noticeEl.classList.add("error");setBi(noticeEl,"目前無法取得資料庫資料，以下為頁面範例資料。請確認 FastAPI 與資料庫連線。\nCould not load data from the database, so sample data is shown below. Please check FastAPI and the database connection.")}
       finally{clearTimeout(timeout)}if(serial===requestSerial)render();
     }
     function visibleFloors(){if(floorEl.value)return [floorEl.value];const active=Boolean(typeEl.value||capacityEl.value||queryEl.value.trim());if(!active)return floors.slice();return floors.filter(f=>currentSpaces.some(r=>r.floor_code===f))}
-    function renderRooms(){const n=currentSpaces.length;countEl.innerHTML=bi(`共 ${n} 個空間`,`${n} ${n===1?"space":"spaces"}`);if(!n){listEl.innerHTML=`<div class="empty">${bi("沒有符合條件的空間，請調整篩選條件。","No spaces match. Please change the filters.")}</div>`;return}listEl.innerHTML="";currentSpaces.forEach(room=>{const item=document.createElement("button");item.type="button";const selected=selectedId===room.space_id;item.className="room-item"+(selected?" selected":"");item.setAttribute("aria-pressed",selected);item.dataset.roomId=room.space_id;const cap=room.capacity==null?`<span class="unknown">${bi("容納人數未提供","Capacity not provided")}</span>`:bi(`可容納 ${room.capacity} 人`,`Seats ${room.capacity}`);const booking=room.is_bookable===true?bi("開放借用","Open for booking"):room.is_bookable===false?bi("暫停借用","Booking paused"):bi("借用狀態未提供","Booking status not provided");const unit=room.management_unit?esc(room.management_unit):bi("管理單位未提供","Unit not provided");item.innerHTML=`<div class="room-titleline"><span class="room-name"><span class="room-code">${esc(room.room_code)}</span>　${bi(room.room_name,room.room_name_en)}</span><span class="type-pill">${bi(room.space_type,typeNamesEn[room.space_type])}</span></div><p class="room-description"><span>${bi(floorNames[room.floor_code]||room.floor_code,floorNamesEn[room.floor_code])}</span><span>${cap}</span><span>${unit}</span></p><p class="room-description">${booking}${room.notes?"　"+esc(room.notes):""}</p>`;item.addEventListener("click",()=>selectRoom(room));listEl.appendChild(item);if(selected){const usage=document.createElement("a");usage.className="room-usage";usage.href="/reservations/schedule?space_id="+encodeURIComponent(room.space_id);setBi(usage,"查看這間教室的使用情況（課程與借用週表）→\nSee how this room is used (weekly courses and bookings) →");listEl.appendChild(usage)}})}
+    function renderRooms(){const n=currentSpaces.length;countEl.innerHTML=bi(`共 ${n} 個空間`,`${n} ${n===1?"space":"spaces"}`);if(!n){listEl.innerHTML=`<div class="empty">${bi("沒有符合條件的空間，請調整篩選條件。","No spaces match. Please change the filters.")}</div>`;return}listEl.innerHTML="";currentSpaces.forEach(room=>{const item=document.createElement("button");item.type="button";const selected=selectedId===room.space_id;item.className="room-item"+(selected?" selected":"");item.setAttribute("aria-pressed",selected);item.dataset.roomId=room.space_id;const cap=room.capacity==null?`<span class="unknown">${bi("容納人數未提供","Capacity not provided")}</span>`:bi(`可容納 ${room.capacity} 人`,`Seats ${room.capacity}`);const booking=room.is_bookable===true?bi("開放借用","Open for booking"):room.is_bookable===false?bi("暫停借用","Booking paused"):bi("借用狀態未提供","Booking status not provided");const unit=room.management_unit?esc(room.management_unit):bi("管理單位未提供","Unit not provided");item.innerHTML=`<div class="room-titleline"><span class="room-name"><span class="room-code">${esc(room.room_code)}</span>　${bi(room.room_name,room.room_name_en)}</span><span class="type-pill">${bi(room.space_type,typeNamesEn[room.space_type])}</span></div><p class="room-description"><span>${bi(floorNames[room.floor_code]||room.floor_code,floorNamesEn[room.floor_code])}</span><span>${cap}</span><span>${unit}</span></p><p class="room-description">${booking}${room.notes?`<span class="room-notes">${esc(room.notes)}</span>`:""}</p>`;item.addEventListener("click",()=>selectRoom(room));listEl.appendChild(item);if(selected){const usage=document.createElement("a");usage.className="room-usage";usage.href="/reservations/schedule?space_id="+encodeURIComponent(room.space_id);setBi(usage,"查看這間教室的使用情況（課程與借用週表）→\nSee how this room is used (weekly courses and bookings) →");listEl.appendChild(usage)}})}
     function pinSvg(){return '<svg viewBox="0 0 30 40" aria-hidden="true"><path d="M15 1C7.4 1 1.5 6.8 1.5 14.2 1.5 23.5 15 39 15 39s13.5-15.5 13.5-24.8C28.5 6.8 22.6 1 15 1Z" fill="var(--pin)" stroke="#fff" stroke-width="1.5"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>'}
 
     function openPanorama(room){
@@ -158,11 +174,40 @@
         const note=document.createElement("span");
         note.innerHTML=bi("此空間尚無平面圖定位","This space is not marked on the floor plans yet");
         fallback.append(pin,note);
-        card.querySelector(".map-stage").after(fallback);
+        card.querySelector(".map-viewport").after(fallback);
       }
     }
 
+    function setMapZoom(card,zoom){
+      const viewport=card.querySelector(".map-viewport");
+      const stage=card.querySelector(".map-stage");
+      const centerX=(viewport.scrollLeft+viewport.clientWidth/2)/stage.offsetWidth;
+      const centerY=(viewport.scrollTop+viewport.clientHeight/2)/stage.offsetHeight;
+      stage.style.setProperty("--map-zoom",zoom);
+      viewport.scrollLeft=centerX*stage.offsetWidth-viewport.clientWidth/2;
+      viewport.scrollTop=centerY*stage.offsetHeight-viewport.clientHeight/2;
+      updateZoomButtons(card,zoom);
+    }
+
+    function updateZoomButtons(card,zoom){
+      card.querySelector('[data-zoom="out"]').disabled=zoom<=1;
+      card.querySelector('[data-zoom="in"]').disabled=zoom>=3;
+      card.querySelector('[data-zoom="reset"]').textContent=Math.round(zoom*100)+"%";
+    }
+
+    function rememberMapViews(){
+      mapsEl.querySelectorAll(".map-card").forEach(card=>{
+        const viewport=card.querySelector(".map-viewport");
+        floorViews.set(card.id,{
+          zoom:Number(card.querySelector(".map-stage").style.getPropertyValue("--map-zoom"))||1,
+          left:viewport.scrollLeft,
+          top:viewport.scrollTop
+        });
+      });
+    }
+
     function renderMaps(){
+      rememberMapViews();
       const shown=visibleFloors();
       mapHint.innerHTML=floorEl.value?bi(`顯示 ${floorNames[floorEl.value]}`,`Showing ${floorNamesEn[floorEl.value]}`):(typeEl.value||capacityEl.value||queryEl.value.trim()?bi("顯示有符合空間的樓層","Showing floors with matching spaces"):bi("預設顯示全部樓層","Showing all floors"));
       if(!shown.length){
@@ -177,19 +222,69 @@
         const card=document.createElement("article");
         card.className="map-card";
         card.id="map-"+floor;
-        card.innerHTML=`<div class="map-card-head"><strong>${bi(`${floorNames[floor]}平面圖`,`Floor Plan: ${floorNamesEn[floor]}`)}</strong><span>${bi(`${count} 個符合條件的空間`,`${count} matching ${count===1?"space":"spaces"}`)}</span></div><div class="map-stage"><img src="${staticBase}maps/${floorImages[floor]}" alt="${floorNames[floor]}平面圖 Floor plan: ${floorNamesEn[floor]}"></div><p class="map-note">圖釘依平面圖房號標示位置，作為空間導覽示意。<small class="english">Pins are placed by room number on the floor plan, as a guide only.</small></p>`;
+        card.innerHTML=`
+          <div class="map-card-head">
+            <strong id="map-title-${floor}">${bi(`${floorNames[floor]}平面圖`,`Floor Plan: ${floorNamesEn[floor]}`)}</strong>
+            <span>${bi(`${count} 個符合條件的空間`,`${count} matching ${count===1?"space":"spaces"}`)}</span>
+            <div class="map-controls" role="group" aria-label="${floorNames[floor]}縮放 / ${floorNamesEn[floor]} zoom">
+              <button type="button" data-zoom="out" aria-label="縮小 / Zoom out">−</button>
+              <button type="button" data-zoom="reset" title="還原大小 / Reset zoom" aria-label="還原大小 / Reset zoom">100%</button>
+              <button type="button" data-zoom="in" aria-label="放大 / Zoom in">+</button>
+            </div>
+          </div>
+          <div class="map-viewport" role="region" aria-labelledby="map-title-${floor}" tabindex="0">
+            <div class="map-stage"><img src="${staticBase}maps/${floorImages[floor]}" alt="${floorNames[floor]}平面圖 Floor plan: ${floorNamesEn[floor]}"></div>
+          </div>
+          <p class="map-note">圖釘依平面圖房號標示位置，作為空間導覽示意。<small class="english">Pins are placed by room number on the floor plan, as a guide only.</small></p>`;
         if(selectedRoom?.floor_code===floor)addMapPin(card,selectedRoom);
-        mapsEl.appendChild(card);
+        mapsEl.append(card);
+        const {zoom=1,left=0,top=0}=floorViews.get(card.id)??{};
+        card.querySelector(".map-stage").style.setProperty("--map-zoom",zoom);
+        const viewport=card.querySelector(".map-viewport");
+        viewport.scrollLeft=left;
+        viewport.scrollTop=top;
+        updateZoomButtons(card,zoom);
       });
     }
 
-    function render(){renderRooms();renderMaps()}
+    function renderRoomEditLink(){
+      listEl.querySelector(".room-edit")?.remove();
+      const usage=listEl.querySelector(".room-usage");
+      if(!usage||!usesLiveSpaces||header.dataset.role!=="admin")return;
+      const edit=document.createElement("a");
+      edit.className="room-edit";
+      edit.href="/admin?edit="+encodeURIComponent(selectedId)+"#editor";
+      setBi(edit,"編輯此空間\nEdit this space");
+      usage.after(edit);
+    }
+
+    function render(){renderRooms();renderRoomEditLink();renderMaps()}
+    header.addEventListener("site:account",renderRoomEditLink);
     function selectRoom(room){
       selectedId=room.space_id;
+      const listScroll=listEl.scrollTop;
       render();
+      listEl.scrollTop=listScroll;
       listEl.querySelector(".room-item.selected")?.focus({preventScroll:true});
-      document.getElementById("map-"+room.floor_code)?.scrollIntoView({behavior:"smooth",block:"center"});
+      const card=document.getElementById("map-"+room.floor_code);
+      const pin=card?.querySelector(".map-pin");
+      if(pin){
+        const viewport=card.querySelector(".map-viewport");
+        viewport.scrollLeft=pin.offsetLeft-viewport.clientWidth/2;
+        viewport.scrollTop=pin.offsetTop-viewport.clientHeight/2;
+      }
+      card?.scrollIntoView({behavior:prefersReducedMotion.matches?"auto":"smooth",block:"center"});
     }
+
+    mapsEl.addEventListener("click",event=>{
+      const control=event.target.closest("[data-zoom]");
+      if(!control)return;
+      const card=control.closest(".map-card");
+      const current=Number(card.querySelector(".map-stage").style.getPropertyValue("--map-zoom"))||1;
+      const action=control.dataset.zoom;
+      const zoom=action==="reset"?1:Math.min(3,Math.max(1,current+(action==="in"?.25:-.25)));
+      setMapZoom(card,zoom);
+    });
 
     document.getElementById("searchButton").addEventListener("click",loadSpaces);
     document.getElementById("resetButton").addEventListener("click",()=>{
