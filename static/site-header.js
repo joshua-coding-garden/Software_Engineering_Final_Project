@@ -122,7 +122,7 @@ function setBi(el, text) {
     { key: 'reservations', href: '/reservations/', text: '借用預約', en: 'Reservations',
       subtitle: '管理學院空間與物品預約借用系統', subtitleEn: 'Space & Equipment Reservations' },
     { key: 'courses', href: '/courses', text: '課程排課', en: 'Courses',
-      review: { key: 'courses', href: '/courses#reviewCard', text: '開課審核', en: 'Course Requests' },
+      review: { key: 'courses', href: '/courses#courseListCard', text: '開課審核', en: 'Course Requests' },
       subtitle: '管理學院課程排課系統', subtitleEn: 'Course Scheduling' },
     { key: 'spaceAdmin', href: '/admin', text: '空間管理', en: 'Space Admin',
       subtitle: '管理學院空間管理系統', subtitleEn: 'Space Administration', adminOnly: true },

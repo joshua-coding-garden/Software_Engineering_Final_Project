@@ -13,37 +13,13 @@
   <script src="/static/site-header.js"></script>
 
   <main>
-    <p id="message" class="message" role="status" hidden></p>
+    <!-- 訊息固定在畫面上方，捲到下面操作時也看得到；成功的訊息幾秒後自動收起 -->
+    <div id="message" class="message" role="status" hidden>
+      <span id="messageText"></span>
+      <button type="button" id="messageClose" class="message-close" aria-label="關閉訊息 Close" title="關閉 / Close">×</button>
+    </div>
 
     <div id="workspace" hidden>
-      <!-- 開課審核（只有管理員）：老師送出的開課申請，核准後才會開課 -->
-      <section id="reviewCard" class="card" hidden>
-        <div class="card-head">
-          <h2><span class="bi"><span>開課審核</span><small lang="en">Course Requests</small></span><span class="site-review-badge" data-review-count="courses" hidden></span></h2>
-          <span id="reviewCount" class="muted"></span>
-        </div>
-        <p class="muted card-hint">核准後課程才會出現在學生的找課清單、占用教室；核准前會檢查有沒有和已開課的課衝堂。<span class="english">Approved courses appear in the students' course search and take up their rooms. Before approving, the system checks for conflicts with courses that are already open.</span></p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th><span class="bi"><span>上課時間</span><small lang="en">Time</small></span></th>
-                <th><span class="bi"><span>課號</span><small lang="en">Course No.</small></span></th>
-                <th><span class="bi"><span>課程名稱</span><small lang="en">Course Name</small></span></th>
-                <th><span class="bi"><span>類別</span><small lang="en">Category</small></span></th>
-                <th><span class="bi"><span>學分</span><small lang="en">Credits</small></span></th>
-                <th><span class="bi"><span>申請老師</span><small lang="en">Teacher</small></span></th>
-                <th><span class="bi"><span>教室</span><small lang="en">Room</small></span></th>
-                <th><span class="bi"><span>衝堂檢查</span><small lang="en">Conflict Check</small></span></th>
-                <th><span class="bi"><span>操作</span><small lang="en">Actions</small></span></th>
-              </tr>
-            </thead>
-            <tbody id="reviewRows"></tbody>
-          </table>
-        </div>
-        <p id="reviewEmpty" class="empty muted" hidden>目前沒有待審核的開課申請<span class="english">No course requests are waiting for review.</span></p>
-      </section>
-
       <!-- 查詢列（所有身分）：老師、管理員篩選週課表和清單；學生篩選「找課」的結果 -->
       <section class="card">
         <div class="card-head">
@@ -67,8 +43,13 @@
         <section id="pickerCard" class="card" hidden>
           <h2><span class="bi"><span>找課</span><small lang="en">Find Courses</small></span></h2>
           <p class="muted picker-hint">滑鼠移到課程上可預覽時段。將課程拖到右側課表並放開即可加入。<span class="english">Hover over a course to preview its time. Drag it onto My Timetable and release to enroll.</span></p>
+          <!-- 在右側課表點空白時段（或按住往下拉）：這裡只列出那個時段的課 -->
+          <div id="slotFilter" class="slot-filter" hidden>
+            <span id="slotFilterText"></span>
+            <button type="button" class="secondary" id="clearSlot"><span class="bi"><span>清除時段</span><small lang="en">Clear Time</small></span></button>
+          </div>
           <div id="pickerList" class="picker-list"></div>
-          <p id="pickerEmpty" class="empty muted" hidden>沒有符合條件的課程<span class="english">No courses match the filters.</span></p>
+          <p id="pickerEmpty" class="empty muted" hidden></p>
         </section>
 
         <!-- 週課表：節次 × 星期。管理員看全部課程；老師只看自己教的課；學生只看自己選的課（我的課表） -->
@@ -81,7 +62,9 @@
               <button type="button" class="secondary" id="downloadTimetable"><span class="bi"><span>下載課表圖片</span><small lang="en">Download Image</small></span></button>
             </div>
           </div>
-          <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）。虛線框的是審核中的課；紅框斜線底的是退回的課，不能拖曳。<span class="english">Drag a course block to another cell to change its day and periods (the number of periods stays the same). Dashed blocks are pending review; blocks with a red border and stripes were rejected and cannot be dragged.</span></p>
+          <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）；點一下方塊會跳到下方清單的那一列。虛線框的是審核中的課；紅框斜線底的是退回的課，不能拖曳。<span class="english">Drag a course block to another cell to change its day and periods (the number of periods stays the same). Click a block to jump to its row in the list below. Dashed blocks are pending review; blocks with a red border and stripes were rejected and cannot be dragged.</span></p>
+          <!-- 老師、學生的課表說明（文字在 courses.js 的 SLOT_HINTS） -->
+          <p id="slotHint" class="muted drag-hint" hidden></p>
           <div class="calendar-wrap">
             <table class="calendar">
               <thead id="calendarHead"></thead>
@@ -136,6 +119,8 @@
           <label><span class="bi"><span>結束節次</span><small lang="en">End Period</small></span><select id="endPeriod" required></select></label>
           <label><span class="bi"><span>希望教室</span><small lang="en">Preferred Room</small></span><select id="space"></select></label>
           <label id="teacherField"><span class="bi"><span>授課老師</span><small lang="en">Teacher</small></span><select id="teacher"></select></label>
+          <!-- 審核狀態：只有管理員編輯課程時出現；改成「退回」時，備註就是退回原因 -->
+          <label id="statusField" hidden><span class="bi"><span>審核狀態</span><small lang="en">Review Status</small></span><select id="courseStatus"></select></label>
           <label class="full"><span class="bi"><span>備註</span><small lang="en">Notes</small></span><input id="notes" maxlength="500" placeholder="選填 / Optional"></label>
           <datalist id="departmentOptions"></datalist>
           <div class="form-actions">
@@ -145,12 +130,14 @@
         </form>
       </section>
 
-      <!-- 課程清單：老師看自己教的課、管理員看全部（都套用查詢條件）；學生看自己選的課 -->
-      <section class="card">
+      <!-- 課程清單：老師看自己教的課、管理員看全部（都套用查詢條件）；學生看自己選的課
+           審核中、退回的課排在最上面，整列用不同底色；管理員在這裡核准、退回 -->
+      <section id="courseListCard" class="card">
         <div class="card-head">
-          <h2 id="listTitle"><span class="bi"><span>我的課程</span><small lang="en">My Courses</small></span></h2>
+          <h2><span id="listTitle"><span class="bi"><span>我的課程</span><small lang="en">My Courses</small></span></span><span class="site-review-badge" data-review-count="courses" hidden></span></h2>
           <span id="courseCount" class="muted"></span>
         </div>
+        <p id="reviewHint" class="muted card-hint" hidden>審核中（黃底）、退回（紅底）的課排在最上面。核准後課程才會出現在學生的找課清單、占用教室；核准前會檢查有沒有和已開課的課衝堂。<span class="english">Pending (yellow) and rejected (red) courses are listed first. Approved courses appear in the students' course search and take up their rooms. Before approving, the system checks for conflicts with courses that are already open.</span></p>
         <p id="studentHint" class="muted" hidden>這裡只列出你選的課；要加課請用上方的「找課」。<span class="english">Only the courses you enrolled in are listed here. To add a course, use "Find Courses" above.</span></p>
         <div class="table-wrap">
           <table>
@@ -189,6 +176,18 @@
       <div class="dialog-actions">
         <button type="button" class="secondary" id="rejectCancel"><span class="bi"><span>取消</span><small lang="en">Cancel</small></span></button>
         <button type="submit" class="danger" id="rejectConfirm"><span class="bi"><span>確定退回</span><small lang="en">Reject</small></span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 衝堂：送出表單或核准時後端回報衝堂，跳出這個視窗，列出撞到的課 -->
+  <dialog id="conflictDialog" class="review-dialog conflict-dialog" role="alertdialog" aria-labelledby="conflictTitle" aria-describedby="conflictMessage">
+    <form method="dialog">
+      <h2 id="conflictTitle"></h2>
+      <p id="conflictMessage"></p>
+      <ul id="conflictList" class="conflict-list"></ul>
+      <div class="dialog-actions">
+        <button type="submit" id="conflictOk"></button>
       </div>
     </form>
   </dialog>

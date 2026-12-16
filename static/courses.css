@@ -29,6 +29,11 @@ button, input, select { font: inherit; }
 main { width: min(1200px, calc(100% - 40px)); margin: 20px auto 40px; }
 .message { margin: 0 0 12px; padding: 10px 14px; border-radius: 6px; background: #e8f6f6; color: #1f6f74; }
 .message.error { background: #fdecee; color: #a8323d; }
+/* 頁面上方的訊息固定在畫面頂端：在下方清單核准、儲存時也看得到；右邊「×」關閉 */
+#message { position: sticky; top: 10px; z-index: 25; display: flex; align-items: flex-start; gap: 10px; box-shadow: 0 2px 10px rgba(39, 50, 71, .14); }
+#messageText { flex: 1; min-width: 0; }
+.message-close { flex: none; padding: 0 6px; background: transparent; color: inherit; font-size: 20px; line-height: 1.2; opacity: .7; }
+.message-close:hover { background: rgba(0, 0, 0, .06); opacity: 1; }
 
 .card {
   margin-bottom: 18px;
@@ -73,13 +78,28 @@ table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14p
 th, td { padding: 10px 8px; border-bottom: 1px solid #eee; text-align: left; vertical-align: middle; }
 th { background: #fcfbfb; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 td:nth-child(1) { white-space: nowrap; } /* 上課時間不換行 */
-/* 課號、類別、開課系所、授課老師不換行 */
-#courseRows td:nth-child(2), #courseRows td:nth-child(4),
-#courseRows td:nth-child(5), #courseRows td:nth-child(7),
-#reviewRows td:nth-child(2), #reviewRows td:nth-child(4), #reviewRows td:nth-child(6) { white-space: nowrap; }
+/* 課號、類別、授課老師不換行 */
+#courseRows td:nth-child(2), #courseRows td:nth-child(4), #courseRows td:nth-child(7) { white-space: nowrap; }
+/* 課程清單有 11 欄：格子左右留白少一點、開課系所可以換行，備註至少留 8 個字寬，操作欄的按鈕才不會被擠出卡片外 */
+#courseListCard th, #courseListCard td { padding-left: 6px; padding-right: 6px; }
+#courseRows td:nth-child(10) { min-width: 8em; }
 tr.editing td { background: #f2fbfb; }
 .row-actions { white-space: nowrap; }
-.row-actions button { padding: 5px 12px; font-size: 13px; }
+.row-actions button { padding: 5px 10px; font-size: 13px; }
+/* 管理員審核中的課：「核准」「退回」一排，下面一排是「編輯」「刪除」 */
+.row-actions .review-actions { display: flex; gap: 4px; margin-bottom: 6px; }
+/* 點週課表上的方塊跳到這一列：整列閃一下底色，再慢慢回到原本的底色 */
+@keyframes row-flash { from { background-color: #b9e2e4; } }
+#courseRows tr.flash td { animation: row-flash 2.2s ease-out; }
+
+/* 衝堂後要改的時間欄位：紅框；從週課表選取時段帶入的欄位：閃一下底色 */
+#courseForm label.needs-change select { border-color: var(--danger); box-shadow: 0 0 0 2px #f6c1c6; }
+@keyframes field-flash { from { background-color: #b9e2e4; } }
+#courseForm label.slot-filled select { animation: field-flash 1.6s ease-out; }
+/* 管理員編輯時的「審核狀態」下拉選單：底色和狀態標籤一樣 */
+#courseForm #courseStatus.approved { background: #e3f5ec; color: #1f7a4d; }
+#courseForm #courseStatus.pending { background: #fff4d6; color: #8a5a00; }
+#courseForm #courseStatus.rejected { background: #fdecee; color: #a8323d; }
 
 @media (max-width: 800px) {
   #courseForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -296,7 +316,20 @@ strong .bi > small { font-weight: 400; }
 
 /* ---------- 課表拖曳 ---------- */
 .drag-hint { margin: -4px 0 10px; font-size: 13px; }
+/* 點一下方塊會跳到下方清單的那一列 */
+.chip[data-course-id] { cursor: pointer; }
+.chip[data-course-id]:hover { outline: 2px solid var(--teal-dark); outline-offset: 1px; }
+.chip[data-course-id]:focus-visible { outline: 3px solid var(--teal-dark); outline-offset: 2px; }
 .chip.draggable, .pick-item[draggable="true"] { cursor: grab; }
+/* 老師、學生選取時段：空白格滑過時淡綠底；按住拉過的格子變深，已經有課的格子是紅色 */
+.calendar.slot-selectable td[data-weekday] { cursor: cell; user-select: none; }
+.calendar.slot-selectable td[data-weekday]:empty:not(.slot-selected):hover { background: #f2fbfb; }
+.calendar td.slot-selected { background: #c6e6e8; box-shadow: inset 0 0 0 2px var(--teal-dark); }
+.calendar td.slot-selected.slot-busy { background: #f7d4d7; box-shadow: inset 0 0 0 2px var(--danger); }
+/* 學生找課上方的「時段」列（沒有課時是紅色） */
+.slot-filter { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; background: #e8f6f6; color: #1f6f74; font-size: 13px; font-weight: 600; }
+.slot-filter.empty { background: #fdecee; color: #a8323d; }
+.slot-filter button { flex: none; padding: 4px 10px; font-size: 12px; }
 .chip.dragging, .pick-item.dragging { opacity: .4; }
 .main-grid.with-picker .chip { overflow-wrap: anywhere; }
 #calendarCard.enrollment-target { outline: 2px dashed #319da5; outline-offset: -2px; }
@@ -406,6 +439,12 @@ strong .bi > small { font-weight: 400; }
 }
 .review-dialog .message { margin: 12px 0 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+/* 衝堂視窗：紅色標題、原因放在淡紅框裡，下面列出撞到的課 */
+.conflict-dialog h2 { color: #a8323d; }
+.conflict-dialog #conflictMessage { padding: 10px 12px; border-radius: 6px; background: #fdecee; color: #a8323d; }
+.conflict-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.conflict-list li { padding: 8px 12px; border-left: 4px solid var(--danger); border-radius: 4px; background: #f8f8f9; font-size: 14px; }
+.conflict-list .muted { display: block; font-size: 13px; }
 
 /* ---------- 審核狀態 ---------- */
 .status-tag { display: inline-block; padding: 1px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; }
@@ -430,6 +469,10 @@ strong .bi > small { font-weight: 400; }
 /* 清單裡退回的課：整列淡紅底，左邊一條紅線，狀態欄多一行警示 */
 tr.rejected-row:not(.editing) td { background: #fdf3f4; }
 tr.rejected-row td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+/* 審核中的課：整列淡黃底、左邊黃色直條（和審核中的標籤、課表上的虛線框同一個顏色） */
+tr.pending-row:not(.editing) td { background: #fffaea; }
+tr.pending-row td:first-child { box-shadow: inset 4px 0 0 #d9a400; }
+.status-cell .ok-text { display: block; margin-top: 4px; font-size: 12px; }
 .status-cell .reject-warning { display: block; margin-top: 4px; color: #a8323d; font-size: 12px; font-weight: 600; line-height: 1.4; }
 
 /* ---------- 下載課表圖片 ---------- */

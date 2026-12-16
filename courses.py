@@ -1,6 +1,6 @@
 import logging
 import re
-from datetime import time
+from datetime import datetime, time, timezone
 from typing import Literal, Optional
 
 import psycopg
@@ -54,6 +54,8 @@ class CourseInput(BaseModel):
     space_id: Optional[int] = None
     teacher_id: Optional[int] = None  # 只有管理員填的才有效；老師一律是自己
     notes: Optional[str] = Field(default=None, max_length=500)
+    # 審核狀態：只有管理員在編輯表單改狀態時有效；老師送的會被忽略，新增課程也不看
+    status: Optional[Literal["pending", "approved", "rejected"]] = None
 
 
 class ScheduleInput(BaseModel):
@@ -154,6 +156,14 @@ def check_can_edit(course: dict, user: dict):
         raise HTTPException(status_code=403, detail="老師只能調整自己的課程\nTeachers can only change their own courses.")
 
 
+# 衝堂的錯誤（409）多帶這個標頭：前端看到就跳出「衝堂」視窗，不只在頁面上方顯示訊息
+CONFLICT_HEADERS = {"X-Course-Conflict": "1"}
+
+
+def conflict_error(detail: str) -> HTTPException:
+    return HTTPException(status_code=409, detail=detail, headers=CONFLICT_HEADERS)
+
+
 def find_approved_conflict(cursor, course: dict):
     """和這門課同時段、而且同教室或同老師的「已開課」課程；沒有就回傳 None"""
     if course["weekday"] is None:
@@ -172,6 +182,32 @@ def find_approved_conflict(cursor, course: dict):
         course,
     )
     return cursor.fetchone()
+
+
+def check_approved_conflict(cursor, course: dict):
+    """核准（改成已開課）前的檢查：和已開課的課衝堂就不能核准"""
+    clash = find_approved_conflict(cursor, course)
+    if clash is None:
+        return
+    reason, reason_en = ("同教室", "same room") if clash["same_room"] else ("同老師", "same teacher")
+    raise conflict_error(
+        f"和已開課的「{clash['course_name']}」衝堂（{reason}），請先調整時間或教室再核准\n"
+        f"Conflicts with the open course \"{clash['course_name_en'] or clash['course_name']}\" ({reason_en}). "
+        "Please change the time or room before approving."
+    )
+
+
+def admin_status_change(cursor, status: str, values: dict, course_id: int) -> dict:
+    """管理員在編輯表單改審核狀態：改成已開課前一樣檢查衝堂；改成退回要寫原因（退回原因就寫在備註）。
+    回傳要寫進資料庫的 status、reviewed_at（改回審核中就沒有審核時間）。
+    """
+    if status == "approved":
+        check_approved_conflict(cursor, {**values, "course_id": course_id})
+    if status == "rejected" and not (values["notes"] or "").strip():
+        raise HTTPException(status_code=422,
+                            detail="改成退回時請在備註寫退回原因，老師才知道要怎麼修改\n"
+                                   "Please write the reason in the notes so the teacher knows what to change.")
+    return {"status": status, "reviewed_at": None if status == "pending" else datetime.now(timezone.utc)}
 
 
 def check_teacher_overlap(cursor, values: dict, course_id: Optional[int] = None):
@@ -196,11 +232,10 @@ def check_teacher_overlap(cursor, values: dict, course_id: Optional[int] = None)
     )
     clash = cursor.fetchone()
     if clash is not None:
-        raise HTTPException(
-            status_code=409,
-            detail=f"和你的另一門課「{clash['course_name']}」時間重疊，請換一個時間\n"
-                   f"This overlaps your other course \"{clash['course_name_en'] or clash['course_name']}\". "
-                   "Please choose another time.",
+        raise conflict_error(
+            f"和你的另一門課「{clash['course_name']}」時間重疊，請換一個時間\n"
+            f"This overlaps your other course \"{clash['course_name_en'] or clash['course_name']}\". "
+            "Please choose another time."
         )
 
 
@@ -333,6 +368,8 @@ def update_course(course_id: int, course: CourseInput,
                   user: dict = Depends(require_teacher_or_admin)):
     """修改課程。老師修改後要重新審核（已開課的課只改備註或英文課名不用）；管理員修改不影響審核狀態。
     老師重新送審時，一樣不能和自己另一門課時間重疊。
+    管理員可以用表單的「審核狀態」改成審核中、已開課或退回：改成已開課一樣要先通過衝堂檢查，
+    改成退回要在備註寫原因。
     """
     try:
         with db_connection() as connection, connection.cursor() as cursor:
@@ -344,9 +381,13 @@ def update_course(course_id: int, course: CourseInput,
             needs_review = any(field in REVIEW_FIELDS for field in changed)
 
             resubmit = user["role"] == "teacher" and (current["status"] != "approved" or needs_review)
+            set_status = (user["role"] == "admin" and course.status is not None
+                          and course.status != current["status"])
             if resubmit:
                 check_teacher_overlap(cursor, values, course_id)
                 review = {"status": "pending", "reviewed_at": None}
+            elif set_status:
+                review = admin_status_change(cursor, course.status, values, course_id)
             else:
                 review = {key: current[key] for key in ("status", "reviewed_at")}
 
@@ -387,16 +428,7 @@ def review_course(course_id: int, review: ReviewInput, admin: dict = Depends(req
         if course["status"] != "pending":
             raise HTTPException(status_code=409, detail="這門課不是審核中，不能審核\nThis course is not pending review, so it cannot be reviewed.")
         if review.decision == "approved":
-            clash = find_approved_conflict(cursor, course)
-            if clash is not None:
-                reason, reason_en = (("同教室", "same room") if clash["same_room"]
-                                     else ("同老師", "same teacher"))
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"和已開課的「{clash['course_name']}」衝堂（{reason}），請先調整時間或教室再核准\n"
-                           f"Conflicts with the open course \"{clash['course_name_en'] or clash['course_name']}\" ({reason_en}). "
-                           "Please change the time or room before approving.",
-                )
+            check_approved_conflict(cursor, course)
         if review.decision == "rejected":
             cursor.execute(
                 """UPDATE courses
