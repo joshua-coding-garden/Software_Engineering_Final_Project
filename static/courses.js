@@ -49,6 +49,10 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const isStudent = () => state.user.role === 'student';
 const usesCourseSearchGrid = () => state.user.role !== 'admin';
+// 查詢列的下拉選單。老師、學生是單選；管理員可以複選（見「管理員的複選查詢條件」）
+const FILTER_IDS = ['qCategory', 'qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace', 'qStatus'];
+// 某個查詢條件選了哪些值；空字串是「全部」，不算
+const selectedValues = (id) => [...$(id).selectedOptions].map((o) => o.value).filter(Boolean);
 const isRejected = (course) => course.status === 'rejected';
 
 
@@ -272,7 +276,7 @@ function fillDepartmentOptions() {
   const names = [...new Set(state.allCourses.map((c) => c.department))].sort();
   const english = new Map(state.allCourses.map((c) => [c.department, c.department_en]));
 
-  const current = $('qDepartment').value; // 重新產生選項後，保留原本選的系所
+  const current = selectedValues('qDepartment'); // 重新產生選項後，保留原本選的系所（管理員可能選了好幾個）
   const department = $('qDepartment');
   const customPicker = usesCourseSearchGrid() && CSS.supports('appearance', 'base-select')
     && CSS.supports('selector(::picker(select))');
@@ -282,7 +286,8 @@ function fillDepartmentOptions() {
   department.innerHTML = (customPicker ? '<button type="button"><selectedcontent></selectedcontent></button>' : '')
     + departmentOption('', '全部系所', 'All departments')
     + names.map((name) => departmentOption(name, name, english.get(name) || '')).join('');
-  department.value = current;
+  [...department.options].forEach((o) => { o.selected = current.includes(o.value); });
+  if (!current.length && !department.multiple) department.value = '';
 
   const suggestions = new Set(names);
   if (state.user.role === 'teacher' && state.user.department) suggestions.add(state.user.department);
@@ -356,6 +361,7 @@ function renderLayout() {
     teacher: bi('我的課程', 'My Courses'),
     student: bi('我選的課', 'My Enrolled Courses'),
   }[role];
+  if (role === 'admin') setupMultiFilters();
 }
 
 
@@ -363,24 +369,21 @@ function renderLayout() {
 // ---------- 查詢 ----------
 
 // 這門課是否符合查詢列的條件
+//   每個條件可以選好幾個值（管理員用勾選），符合其中一個就算；沒選就是不限
 function matchesQuery(c) {
   const keyword = $('qKeyword').value.trim().toLowerCase();
-  const category = $('qCategory').value;
-  const department = $('qDepartment').value;
-  const weekday = $('qWeekday').value;
-  const teacher = $('filterTeacher').value;
-  const space = $('filterSpace').value;
-  const status = $('qStatus').value;
+  const [categories, departments, weekdays, teachers, spaces, statuses] = FILTER_IDS.map(selectedValues);
+  const any = (values, test) => !values.length || values.some(test);
   // 關鍵字比對課程名稱、英文課名和課號（不分大小寫）
   return (!keyword || c.course_name.toLowerCase().includes(keyword)
       || (c.course_name_en ?? '').toLowerCase().includes(keyword)
       || (c.course_code ?? '').toLowerCase().includes(keyword))
-    && (!category || c.category === category)
-    && (!status || c.status === status)
-    && (!department || c.department === department)
-    && (!weekday || (weekday === 'tba' ? isTba(c) : c.weekday === Number(weekday)))
-    && (!teacher || (teacher === 'none' ? c.teacher_id === null : String(c.teacher_id) === teacher))
-    && (!space || String(c.space_id) === space);
+    && any(categories, (v) => c.category === v)
+    && any(statuses, (v) => c.status === v)
+    && any(departments, (v) => c.department === v)
+    && any(weekdays, (v) => (v === 'tba' ? isTba(c) : c.weekday === Number(v)))
+    && any(teachers, (v) => (v === 'none' ? c.teacher_id === null : String(c.teacher_id) === v))
+    && any(spaces, (v) => String(c.space_id) === v);
 }
 
 // 查詢條件改變、或資料重新載入後，重畫所有區塊
@@ -392,6 +395,8 @@ function renderAll() {
       const { zh, en } = selected?.dataset ?? {};
       select.title = zh ? [zh, en === zh ? '' : en].filter(Boolean).join(' / ') : selected?.textContent.trim() || '';
     });
+  } else {
+    FILTER_IDS.forEach((id) => syncMultiFilter($(id))); // 管理員：勾選清單的勾選和摘要跟著更新
   }
   const count = state.allCourses.filter(matchesQuery).length;
   $('searchCount').innerHTML = bi(`符合 ${count} 門課`, plural(count, 'matching course'));
@@ -403,10 +408,106 @@ function renderAll() {
 }
 
 function clearSearch() {
-  ['qKeyword', 'qCategory', 'qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace', 'qStatus'].forEach((id) => {
-    $(id).value = '';
+  $('qKeyword').value = '';
+  FILTER_IDS.forEach((id) => {
+    [...$(id).options].forEach((o) => { o.selected = false; });
+    if (!$(id).multiple) $(id).value = '';
   });
   renderAll();
+}
+
+
+
+// ---------- 管理員的複選查詢條件 ----------
+// 管理員的查詢列每個條件都可以勾選好幾個，例如類別同時勾「必修」和「選修」，課表、清單、
+// 衝堂清單會列出符合其中任一個的課。做法：原本的 <select> 改成 multiple 並藏起來，
+// 篩選（matchesQuery）和課表圖片的標題（timetableFilters）照樣從它讀；旁邊放一個可以展開的
+// 勾選清單，勾選時同步改 <select> 的選取，再觸發 change 重畫。老師、學生維持原本的單選下拉選單。
+
+function setupMultiFilters() {
+  FILTER_IDS.forEach((id) => {
+    const select = $(id);
+    // 外層原本是 <label>；勾選清單裡每個勾選框也有 <label>，label 不能包 label，所以外層改成 <div>
+    const field = select.closest('label');
+    const group = document.createElement('div');
+    for (const { name, value } of field.attributes) group.setAttribute(name, value);
+    group.classList.add('filter-field');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-labelledby', `${id}Caption`);
+    group.append(...field.childNodes);
+    field.replaceWith(group);
+    group.querySelector('.bi').id = `${id}Caption`;
+
+    select.multiple = true;
+    select.hidden = true;
+    [...select.options].forEach((o) => { o.selected = false; });
+
+    const picker = document.createElement('details');
+    picker.className = 'multi-filter';
+    picker.innerHTML = '<summary></summary><div class="multi-panel"><div class="multi-options"></div>'
+      + `<button type="button" class="secondary multi-clear">${bi('清除這一項', 'Clear this filter')}</button></div>`;
+    select.after(picker);
+    buildMultiOptions(select);
+    // 教室、老師、系所的選項是之後才載入的：選項一變就重新產生勾選框
+    new MutationObserver(() => buildMultiOptions(select)).observe(select, { childList: true });
+
+    picker.querySelector('.multi-options').addEventListener('change', (event) => {
+      const chosen = [...select.options].find((o) => o.value === event.target.value);
+      if (chosen) chosen.selected = event.target.checked;
+      select.dispatchEvent(new Event('change'));
+    });
+    picker.querySelector('.multi-clear').addEventListener('click', () => {
+      [...select.options].forEach((o) => { o.selected = false; });
+      select.dispatchEvent(new Event('change'));
+    });
+  });
+
+  // 點清單以外的地方、或按 Esc 就收起來；一次只開一個
+  document.addEventListener('click', (event) => {
+    document.querySelectorAll('details.multi-filter[open]').forEach((picker) => {
+      if (!picker.contains(event.target)) picker.open = false;
+    });
+  });
+  document.addEventListener('keydown', (event) => {
+    const open = document.querySelector('details.multi-filter[open]');
+    if (event.key !== 'Escape' || !open) return;
+    open.open = false;
+    open.querySelector('summary').focus();
+  });
+}
+
+// 依 <select> 的選項產生勾選框（「全部」那一項不列）
+function buildMultiOptions(select) {
+  const list = select.nextElementSibling.querySelector('.multi-options');
+  list.innerHTML = [...select.options].filter((o) => o.value).map((o) => {
+    const zh = o.dataset.zh ?? o.textContent;
+    const en = o.dataset.en && o.dataset.en !== zh ? o.dataset.en : '';
+    return `<label><input type="checkbox" value="${esc(o.value)}">${bi(zh, en)}</label>`;
+  }).join('');
+  syncMultiFilter(select);
+}
+
+// 勾選框和摘要（收起時顯示的字）跟著 <select> 目前的選取更新
+//   沒勾：「全部類別 All categories」；有勾：列出勾了哪些，例如「必修、選修 Required, Elective」
+function syncMultiFilter(select) {
+  const picker = select.nextElementSibling;
+  if (!picker?.classList.contains('multi-filter')) return;
+  const chosen = [...select.options].filter((o) => o.value && o.selected);
+  picker.querySelectorAll('.multi-options input').forEach((box) => {
+    box.checked = chosen.some((o) => o.value === box.value);
+  });
+  const all = select.querySelector('option[value=""]');
+  const zh = chosen.length
+    ? chosen.map((o) => o.dataset.zh ?? o.textContent).join('、')
+    : (all?.dataset.zh ?? all?.textContent ?? '');
+  const en = chosen.length
+    ? chosen.map((o) => o.dataset.en ?? o.textContent).join(', ')
+    : (all?.dataset.en ?? '');
+  const summary = picker.querySelector('summary');
+  summary.innerHTML = `<span class="multi-summary">${bi(zh, en === zh ? '' : en)}</span>`;
+  summary.title = en && en !== zh ? `${zh} / ${en}` : zh;
+  picker.classList.toggle('has-value', chosen.length > 0);
+  picker.querySelector('.multi-clear').hidden = !chosen.length;
 }
 
 
@@ -1057,12 +1158,13 @@ function timetableFilters() {
     ['qCategory', '領域類別', 'Category'], ['qDepartment', '開課系所', 'Department'], ['qWeekday', '星期', 'Day'],
     ['filterTeacher', '老師', 'Teacher'], ['filterSpace', '教室', 'Room'], ['qStatus', '審核狀態', 'Review Status'],
   ].forEach(([id, label, labelEn]) => {
-    const select = $(id);
-    if (!select.value) return;
+    // 管理員可以複選，一個條件可能選了好幾個，例如「領域類別：必修、選修」
+    const chosen = [...$(id).selectedOptions].filter((o) => o.value);
+    if (!chosen.length) return;
     // 「（尚未指派）」這種整個包在括號裡的選項，去掉括號，避免標題出現兩層括號
-    const chosen = select.selectedOptions[0];
-    const text = (chosen.dataset.zh ?? chosen.textContent).replace(/^（(.*)）$/, '$1');
-    filters.push({ zh: `${label}：${text}`, en: `${labelEn}: ${chosen.dataset.en ?? text}` });
+    const texts = chosen.map((o) => (o.dataset.zh ?? o.textContent).replace(/^（(.*)）$/, '$1'));
+    const textsEn = chosen.map((o, i) => o.dataset.en ?? texts[i]);
+    filters.push({ zh: `${label}：${texts.join('、')}`, en: `${labelEn}: ${textsEn.join(', ')}` });
   });
   return filters;
 }
@@ -1597,7 +1699,7 @@ $('weekday').addEventListener('change', updatePeriodFields);
 
 // 查詢列：一邊輸入一邊篩選
 $('qKeyword').addEventListener('input', renderAll);
-['qCategory', 'qDepartment', 'qWeekday', 'filterTeacher', 'filterSpace', 'qStatus'].forEach((id) => {
+FILTER_IDS.forEach((id) => {
   $(id).addEventListener('change', renderAll);
 });
 $('clearSearch').addEventListener('click', clearSearch);

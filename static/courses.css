@@ -103,6 +103,60 @@ tr.editing td { background: #f2fbfb; }
 /* 按鈕是中英兩行，高度不固定，至少和輸入框一樣高 */
 .search-bar button { min-height: 38px; padding: 4px 14px; white-space: nowrap; }
 
+/* 管理員的複選查詢條件（courses.js「管理員的複選查詢條件」）：外層改成 div，樣式和 label 一樣 */
+.search-bar .filter-field { flex: 1 1 130px; display: flex; flex-direction: column; gap: 4px; min-width: 0; color: #6b7280; font-size: 13px; }
+.multi-filter { position: relative; }
+.multi-filter > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 4px 8px 4px 10px;
+  border: 1px solid #d8d1d3;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  list-style: none;
+  cursor: pointer;
+}
+.multi-filter > summary::-webkit-details-marker { display: none; }
+.multi-filter > summary::after { content: "▼"; margin-left: auto; padding-left: 4px; color: #4b5563; font-size: 11px; }
+.multi-filter[open] > summary, .multi-filter > summary:focus-visible { border-color: var(--teal); outline: none; box-shadow: 0 0 0 2px #62b9bd55; }
+/* 有勾選的條件用淺綠底，一眼看出哪些條件有在篩選 */
+.multi-filter.has-value > summary { border-color: var(--teal); background: #f2fbfb; }
+.multi-summary { flex: 1; min-width: 0; }
+.multi-summary, .multi-summary > .bi, .multi-summary > .bi > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multi-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid #d8d1d3;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+}
+.multi-options { max-height: 300px; overflow-y: auto; }
+.search-bar .multi-options label {
+  flex: none;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+}
+.search-bar .multi-options label:hover { background: #f4f5f7; }
+.search-bar .multi-options input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; padding: 0; accent-color: var(--teal-dark); }
+.search-bar .multi-clear { width: 100%; min-height: 0; margin-top: 4px; padding: 5px 10px; font-size: 13px; }
+
 .course-search-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
