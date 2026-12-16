@@ -143,9 +143,9 @@ INSERT INTO demo_courses VALUES
     ('MG2031', '組織行為',                 '選修', '管理學院',     3, 'wang', 2,    '13:30', '16:20', '115', 'approved', NULL, NULL),
     ('MG2021', '行銷管理',                 '選修', '管理學院',     3, 'lee',  3,    '09:10', '12:00', '112', 'approved', NULL, NULL),
     ('IM2041', '資料庫系統',               '必修', '資訊管理學系', 3, 'wang', 3,    '13:30', '16:20', '427', 'approved', NULL, NULL),
-    ('MG1011', '統計學',                   '必修', '管理學院',     3, 'lee',  3,    '14:30', '16:20', '427', 'approved', NULL, '示範：與資料庫系統同教室衝堂'),
+    ('MG1011', '統計學',                   '必修', '管理學院',     3, 'lee',  3,    '14:30', '16:20', '443', 'approved', NULL, '示範：學生不能和資料庫系統同時選（同時段）'),
     ('IM1011', '程式設計',                 '必修', '資訊管理學系', 3, 'wang', 4,    '10:10', '12:00', 'B15', 'approved', NULL, NULL),
-    ('IM3021', '系統分析',                 '必修', '資訊管理學系', 3, 'wang', 4,    '11:10', '13:00', '443', 'approved', NULL, '示範：與程式設計同老師衝堂'),
+    ('IM3021', '系統分析',                 '必修', '資訊管理學系', 3, 'wang', 5,    '11:10', '13:00', '443', 'approved', NULL, NULL),
     ('MG1021', '經濟學',                   '必修', '管理學院',     3, NULL,   4,    '13:30', '15:20', '228', 'approved', NULL, '示範：尚未指派老師'),
     ('IB5021', '國際企業研究方法（碩）',   '必修', '國際企業學系', 3, 'lee',  4,    '13:30', '16:20', '404', 'approved', NULL, '示範：教室尚未確認可否借用'),
     ('IM3031', '作業研究',                 '選修', '資訊管理學系', 2, 'lee',  5,    '09:10', '11:00', '228', 'approved', NULL, NULL),
@@ -189,6 +189,23 @@ FROM demo_courses d
 WHERE c.course_name = d.course_name
   AND c.course_code IS NULL
   AND NOT EXISTS (SELECT 1 FROM courses x WHERE x.course_code = d.course_code);
+
+UPDATE courses c
+SET space_id = s.space_id, notes = '示範：學生不能和資料庫系統同時選（同時段）', updated_at = NOW()
+FROM spaces s, spaces old
+WHERE s.room_code = '443'
+  AND old.room_code = '427'
+  AND c.course_code = 'MG1011'
+  AND c.space_id = old.space_id
+  AND c.notes = '示範：與資料庫系統同教室衝堂';
+
+UPDATE courses
+SET weekday = 5, notes = NULL, updated_at = NOW()
+WHERE course_code = 'IM3021'
+  AND weekday = 4
+  AND start_time = '11:10'
+  AND end_time = '13:00'
+  AND notes = '示範：與程式設計同老師衝堂';
 
 UPDATE courses c
 SET course_name_en = v.course_name_en, updated_at = NOW()

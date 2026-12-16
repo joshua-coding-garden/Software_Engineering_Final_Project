@@ -240,11 +240,18 @@ strong .bi > small { font-weight: 400; }
 /* 編輯課程時，標題「編輯課程 Edit Course」後面接著課名 */
 .form-title-name { margin-left: 8px; }
 
-/* 週課表上還沒開課的課：審核中是虛線框，退回（只會出現在學生已選的課）是灰色 */
+/* 週課表上還沒開課的課：審核中是虛線框，退回是灰紅斜線底、紅框（不算衝堂、不能拖曳） */
 .chip.status-pending { border: 2px dashed #d9a400; background: #fffaf0; color: #6b4a00; }
 .chip.status-pending span { opacity: 1; }
 .chip.status-pending.conflict { border-color: var(--danger); background: #fdecee; color: #a8323d; box-shadow: none; }
-.chip.status-rejected { background: #9aa1ab; text-decoration: line-through; }
+.chip.status-rejected { border: 2px solid var(--danger); background: repeating-linear-gradient(135deg, #eceef1 0 6px, #f8dfe2 6px 12px); color: #7a2c33; box-shadow: none; }
+.chip.status-rejected span { opacity: 1; }
+.chip.status-rejected .chip-remove { background: rgba(199, 77, 86, .15); color: #7a2c33; }
+
+/* 清單裡退回的課：整列淡紅底，左邊一條紅線，狀態欄多一行警示 */
+tr.rejected-row:not(.editing) td { background: #fdf3f4; }
+tr.rejected-row td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+.status-cell .reject-warning { display: block; margin-top: 4px; color: #a8323d; font-size: 12px; font-weight: 600; line-height: 1.4; }
 
 /* ---------- 下載課表圖片 ---------- */
 .card-tools { display: flex; align-items: center; gap: 12px; }

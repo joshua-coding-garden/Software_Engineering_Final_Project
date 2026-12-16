@@ -200,14 +200,23 @@ function clashHTML(x) {
     `Conflicts with "${courseNameEn(x.course)}"${reason ? ` (${conflictReason(x, true)})` : ''}`);
 }
 
+// 退回的課：清單「狀態」欄的警示，老師、管理員、學生各自的說法（中文、英文）
+const REJECTED_WARNING = {
+  teacher: ['⚠ 已被系辦退回，請修改後重新送審', 'Rejected by the department office. Please edit and resubmit.'],
+  admin: ['⚠ 已退回，等老師修改後重新送審', 'Rejected. Waiting for the teacher to edit and resubmit.'],
+  student: ['⚠ 這門課被系辦退回，目前沒有開課', 'This course was rejected by the department office and is not open.'],
+};
+
 // 清單的「狀態」欄：
-//   退回的課下面加上系辦寫的原因（學生看不到原因）
+//   退回的課下面加上警示和系辦寫的原因（學生看不到原因）
 //   conflicts：和這門課衝堂的課（只有老師、管理員會傳），每個對象一行，例如「⚠ 和「統計學」衝堂（同教室）」
 function statusCell(course, conflicts = []) {
-  const comment = course.status === 'rejected' && course.review_comment && !isStudent()
+  const warning = isRejected(course)
+    ? `<span class="reject-warning">${bi(...REJECTED_WARNING[state.user.role])}</span>` : '';
+  const comment = isRejected(course) && course.review_comment && !isStudent()
     ? `<small class="review-comment">原因 Reason：${esc(course.review_comment)}</small>` : '';
   const clashes = conflicts.map((x) => `<span class="clash-text">${clashHTML(x)}</span>`).join('');
-  return statusTag(course) + comment + clashes;
+  return statusTag(course) + warning + comment + clashes;
 }
 
 const codeText = (course) => (course.course_code ? esc(course.course_code) : '<span class="muted">—</span>');
@@ -415,8 +424,11 @@ function renderCourses() {
     : '沒有符合條件的課程\nNo courses match the filters.');
   $('emptyHint').hidden = courses.length > 0;
 
+  // 正在編輯的那一列有底色；退回的課整列標紅
+  const rowClass = (c) => [c.course_id === state.editingId && 'editing', isRejected(c) && 'rejected-row']
+    .filter(Boolean).join(' ');
   $('courseRows').innerHTML = courses.map((c) => `
-    <tr class="${c.course_id === state.editingId ? 'editing' : ''}">
+    <tr class="${rowClass(c)}">
       <td>${scheduleHTML(c)}</td>
       <td>${codeText(c)}</td>
       <td>${courseNameHTML(c)}</td>
@@ -624,7 +636,7 @@ async function rejectCourse(event) {
 //   dragPeriod：不是 null 時（管理員）方塊可以拖曳，並記住它在第幾節那一格
 //   preview：學生在找課清單上預覽的課（虛線框）
 //   removable：學生課表上的課，右上角有「×」可以移除
-//   還沒開課的課（審核中、退回）加上狀態標示
+//   還沒開課的課加上狀態標示：審核中是虛線框，退回是灰紅斜線底、紅框，寫「⚠ 退回」
 //   方塊裡每一行都是一個 span（.chip span 是 display: block）；要翻譯的行直接用 bi()，它本身就是 span
 function courseChip(c, {
   conflicts = [], listConflicts = false, dragPeriod = null, preview = false, removable = false,
@@ -645,7 +657,8 @@ function courseChip(c, {
       <strong>${courseNameHTML(c)}</strong>
       ${c.teacher_name ? `<span>${esc(c.teacher_name)}</span>` : bi('尚未指派', 'Unassigned')}
       ${c.room_code ? `<span>${esc(c.room_code)}</span>` : bi('未指定教室', 'No room')}
-      ${notOpen ? bi(`（${STATUS_LABELS[c.status]}）`, `(${STATUS_EN[c.status]})`) : ''}
+      ${isRejected(c) ? bi('⚠ 退回', 'Rejected')
+        : notOpen ? bi(`（${STATUS_LABELS[c.status]}）`, `(${STATUS_EN[c.status]})`) : ''}
       ${conflict ? bi('⚠ 衝堂', 'Conflict') : ''}
       ${conflict && listConflicts
         ? conflicts.map((x) => `<span class="chip-clash">${partner(x)}</span>`).join('') : ''}
@@ -653,9 +666,10 @@ function courseChip(c, {
     </div>`;
 }
 
-// 週課表上要畫的課：老師、管理員是符合查詢條件、沒被退回的課；學生是自己選的課，加上正在預覽的課
+// 週課表上要畫的課：老師、管理員是符合查詢條件的課（退回的課也畫，用紅框斜線標示，不算衝堂、不能拖曳）；
+// 學生是自己選的課，加上正在預覽的課
 function calendarCourses() {
-  if (!isStudent()) return state.allCourses.filter((c) => !isRejected(c) && matchesQuery(c));
+  if (!isStudent()) return state.allCourses.filter(matchesQuery);
   const previewing = state.preview && !enrolledIds().has(state.preview.course_id);
   return previewing ? [...state.enrolled, state.preview] : state.enrolled;
 }
@@ -691,7 +705,7 @@ function renderCalendar() {
   const chip = (c, periodIndex = null) => courseChip(c, {
     conflicts: conflicts.get(c.course_id) ?? [],
     listConflicts: periodIndex === null || coveredRows(c)?.first === periodIndex,
-    dragPeriod: canDrag ? periodIndex : null,
+    dragPeriod: canDrag && !isRejected(c) ? periodIndex : null, // 退回的課不能拖
     preview: student && !mine.has(c.course_id),
     removable: student && mine.has(c.course_id),
   });
@@ -1090,8 +1104,9 @@ function layoutDay(courses) {
 }
 
 // 課程方塊的配色，和週課表的 .chip 一樣
+//   退回的課：灰底加淡紅斜線（stripe）、紅框（border）
 function chipColors(course, conflict) {
-  if (course.status === 'rejected') return { fill: '#9aa1ab', text: '#fff' };
+  if (course.status === 'rejected') return { fill: '#eceef1', stripe: '#f8dfe2', border: '#c74d56', text: '#7a2c33' };
   if (course.status === 'pending') {
     return conflict
       ? { fill: '#fdecee', text: '#a8323d', dash: '#c74d56' }
@@ -1113,6 +1128,41 @@ function legendItems(courses, conflicts) {
     has((c) => c.status !== 'rejected' && conflict(c)) && item('衝堂 Conflict', 'approved', true),
     has((c) => c.status === 'rejected') && item(statusLabel('rejected'), 'rejected', false),
   ].filter(Boolean);
+}
+
+// 斜線底（和畫面上 .chip.status-rejected 的 repeating-linear-gradient 一樣）：base 色底加 stripe 色的斜線
+//   用一小塊 12×12 的圖重複鋪滿；斜線穿過角落，鋪起來才會接得起來
+function stripePattern(ctx, base, stripe) {
+  const size = 12;
+  const tile = document.createElement('canvas');
+  tile.width = size;
+  tile.height = size;
+  const t = tile.getContext('2d');
+  t.fillStyle = base;
+  t.fillRect(0, 0, size, size);
+  t.strokeStyle = stripe;
+  t.lineWidth = size / (2 * Math.SQRT2); // 斜線和空白一樣寬
+  [[-size / 2, size / 2, size / 2, -size / 2], [0, size, size, 0], [size / 2, size * 1.5, size * 1.5, size / 2]]
+    .forEach(([x1, y1, x2, y2]) => {
+      t.beginPath();
+      t.moveTo(x1, y1);
+      t.lineTo(x2, y2);
+      t.stroke();
+    });
+  return ctx.createPattern(tile, 'repeat');
+}
+
+// 依 chipColors 的配色填滿目前的路徑並畫外框：審核中是虛線框，退回是斜線底加實線紅框
+function paintChip(ctx, colors, lineWidth, dash) {
+  ctx.fillStyle = colors.stripe ? stripePattern(ctx, colors.fill, colors.stripe) : colors.fill;
+  ctx.fill();
+  if (colors.dash || colors.border) {
+    ctx.setLineDash(colors.dash ? dash : []);
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = colors.dash || colors.border;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 }
 
 function roundRectPath(ctx, x, y, width, height, radius) {
@@ -1195,20 +1245,13 @@ function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
 
   ctx.save();
   roundRectPath(ctx, x, y, width, height, 6);
-  ctx.fillStyle = colors.fill;
-  ctx.fill();
-  if (colors.dash) {
-    ctx.setLineDash([5, 3]);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = colors.dash;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  paintChip(ctx, colors, 2, [5, 3]);
   ctx.clip(); // 字超出方塊的部分不畫
 
   // 老師的名字只有中文；其他細節中英放同一行
   const details = [course.teacher_name || '尚未指派 Unassigned', course.room_code || '未指定教室 No room'];
-  if (course.status !== 'approved') details.push(`（${STATUS_LABELS[course.status]} ${STATUS_EN[course.status]}）`);
+  if (course.status === 'rejected') details.push('⚠ 退回 Rejected');
+  else if (course.status !== 'approved') details.push(`（${STATUS_LABELS[course.status]} ${STATUS_EN[course.status]}）`);
 
   const innerWidth = width - pad * 2;
   const innerHeight = height - pad * 2;
@@ -1218,25 +1261,22 @@ function drawCourseBlock(ctx, course, conflicts, x, y, width, height) {
   ctx.textBaseline = 'top';
 
   let lineY = y + pad;
-  const drawName = (lines, lineHeight, strikeY) => lines.forEach((line) => {
+  const drawName = (lines, lineHeight) => lines.forEach((line) => {
     ctx.fillText(line, x + pad, lineY);
-    if (course.status === 'rejected') { // 退回的課：課名加刪除線，和畫面一樣
-      ctx.fillRect(x + pad, lineY + strikeY, ctx.measureText(line).width, 1);
-    }
     lineY += lineHeight;
   });
 
   const nameEn = course.course_name_en;
   ctx.font = `600 13px ${IMAGE.font}`;
   drawName(wrapText(ctx, course.course_name, innerWidth,
-    innerHeight >= nameHeight * 2 + (nameEn ? nameEnHeight : 0) + detailHeight ? 2 : 1), nameHeight, 8);
+    innerHeight >= nameHeight * 2 + (nameEn ? nameEnHeight : 0) + detailHeight ? 2 : 1), nameHeight);
 
   // 英文課名：空間夠（還放得下兩行細節）才斷成兩行；沒有英文課名就不畫這一行
   if (nameEn) {
     const left = bottom - lineY;
     ctx.font = `11px ${IMAGE.font}`;
     drawName(wrapText(ctx, nameEn, innerWidth,
-      left >= nameEnHeight * 2 + detailHeight * 2 ? 2 : Math.min(1, Math.floor(left / nameEnHeight))), nameEnHeight, 7);
+      left >= nameEnHeight * 2 + detailHeight * 2 ? 2 : Math.min(1, Math.floor(left / nameEnHeight))), nameEnHeight);
   }
 
   ctx.font = `12px ${IMAGE.font}`;
@@ -1480,15 +1520,7 @@ function drawTimetable() {
   let legendX = gridLeft;
   legendItems(courses, conflicts).forEach((legend) => {
     roundRectPath(ctx, legendX, legendY - S.swatch / 2, S.swatch, S.swatch, 3);
-    ctx.fillStyle = legend.fill;
-    ctx.fill();
-    if (legend.dash) {
-      ctx.setLineDash([3, 2]);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = legend.dash;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    paintChip(ctx, legend, 1.5, [3, 2]);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#273247';
     ctx.fillText(legend.label, legendX + S.swatch + 6, legendY);

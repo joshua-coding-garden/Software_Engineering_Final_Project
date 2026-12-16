@@ -173,6 +173,34 @@ def find_approved_conflict(cursor, course: dict):
     return cursor.fetchone()
 
 
+def check_teacher_overlap(cursor, values: dict, course_id: Optional[int] = None):
+    """老師送出申請時，不能和自己另一門課（審核中或已開課；退回的不算）時間重疊。
+    和別的老師同教室的衝堂不在這裡擋，留給管理員核准時檢查。
+    course_id：修改時是這門課自己的編號（不和自己比）；新增時是 None。
+    """
+    if values["weekday"] is None or values["teacher_id"] is None:
+        return
+    cursor.execute(
+        """SELECT course_name, course_name_en
+           FROM courses
+           WHERE course_id IS DISTINCT FROM %(course_id)s
+             AND status <> 'rejected'
+             AND teacher_id = %(teacher_id)s
+             AND weekday = %(weekday)s
+             AND start_time < %(end_time)s
+             AND %(start_time)s < end_time
+           ORDER BY start_time
+           LIMIT 1""",
+        {**values, "course_id": course_id},
+    )
+    clash = cursor.fetchone()
+    if clash is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"和你的另一門課「{clash['course_name']}」時間重疊，請換一個時間\n"
+                   f"This overlaps your other course \"{clash['course_name_en'] or clash['course_name']}\". "
+                   "Please choose another time.",
+        )
 
 
 def require_teacher_or_admin(user: dict = Depends(get_current_user)):
@@ -268,11 +296,15 @@ def list_conflicts(_: dict = Depends(require_admin)):
 
 @router.post("/courses", status_code=201)
 def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_admin)):
-    """新增課程。老師新增的是「開課申請」，要等管理員審核；管理員新增的課直接開課。"""
+    """新增課程。老師新增的是「開課申請」，要等管理員審核；管理員新增的課直接開課。
+    老師的申請不能和自己另一門課時間重疊（管理員不受限制）。
+    """
     status = "approved" if user["role"] == "admin" else "pending"
     try:
         with db_connection() as connection, connection.cursor() as cursor:
             values = prepare_course(cursor, course, user)
+            if user["role"] == "teacher":
+                check_teacher_overlap(cursor, values)
             cursor.execute(
                 """INSERT INTO courses (course_code, course_name, course_name_en, category,
                                         department, credits,
@@ -298,7 +330,9 @@ def create_course(course: CourseInput, user: dict = Depends(require_teacher_or_a
 @router.put("/courses/{course_id}")
 def update_course(course_id: int, course: CourseInput,
                   user: dict = Depends(require_teacher_or_admin)):
-    """修改課程。老師修改後要重新審核（已開課的課只改備註或英文課名不用）；管理員修改不影響審核狀態。"""
+    """修改課程。老師修改後要重新審核（已開課的課只改備註或英文課名不用）；管理員修改不影響審核狀態。
+    老師重新送審時，一樣不能和自己另一門課時間重疊。
+    """
     try:
         with db_connection() as connection, connection.cursor() as cursor:
             current = fetch_course(cursor, course_id, lock=True)
@@ -310,6 +344,7 @@ def update_course(course_id: int, course: CourseInput,
 
             resubmit = user["role"] == "teacher" and (current["status"] != "approved" or needs_review)
             if resubmit:
+                check_teacher_overlap(cursor, values, course_id)
                 review = {"status": "pending", "review_comment": None, "reviewed_at": None}
             else:
                 review = {key: current[key] for key in ("status", "review_comment", "reviewed_at")}
