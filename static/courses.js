@@ -41,7 +41,8 @@ const state = {
   conflicts: [],    // 所有衝堂組合（限管理員，後端 /api/courses/conflicts 的結果），衝堂清單從這裡篩選
   preview: null,    // 學生滑鼠停在找課清單上的那門課，在課表上預覽
   editingId: null,  // 正在編輯的課程編號；null 表示新增模式
-  dragInfo: null,   // 拖曳中的課程 { course, offset }；offset = 抓的是這堂課的第幾節
+  dragInfo: null,
+  enrolling: false,
   rejecting: null,  // 管理員正在退回的課程
 };
 
@@ -271,9 +272,16 @@ function fillDepartmentOptions() {
   const english = new Map(state.allCourses.map((c) => [c.department, c.department_en]));
 
   const current = $('qDepartment').value; // 重新產生選項後，保留原本選的系所
-  $('qDepartment').innerHTML = option('', '全部系所', 'All departments') +
-    names.map((name) => option(name, name, english.get(name) || '')).join('');
-  $('qDepartment').value = current;
+  const department = $('qDepartment');
+  const customPicker = isStudent() && CSS.supports('appearance', 'base-select')
+    && CSS.supports('selector(::picker(select))');
+  const departmentOption = (value, zh, en) => customPicker
+    ? `<option value="${esc(value)}" data-zh="${esc(zh)}" data-en="${esc(en)}">${bi(zh, en)}</option>`
+    : option(value, zh, en);
+  department.innerHTML = (customPicker ? '<button type="button"><selectedcontent></selectedcontent></button>' : '')
+    + departmentOption('', '全部系所', 'All departments')
+    + names.map((name) => departmentOption(name, name, english.get(name) || '')).join('');
+  department.value = current;
 
   const suggestions = new Set(names);
   if (state.user.role === 'teacher' && state.user.department) suggestions.add(state.user.department);
@@ -331,6 +339,7 @@ function renderLayout() {
   $('editorCard').hidden = student;               // 學生不能新增、修改課程
   $('pickerCard').hidden = !student;              // 找課只有學生有
   $('mainGrid').classList.toggle('with-picker', student);
+  $('courseSearch').classList.toggle('student-search', student);
   $('studentHint').hidden = !student;
   $('statusFilter').hidden = student;             // 學生只看得到已開課的課
   $('teacherFilter').hidden = role === 'teacher'; // 老師只看得到自己的課，不用選老師
@@ -375,6 +384,13 @@ function matchesQuery(c) {
 // 查詢條件改變、或資料重新載入後，重畫所有區塊
 function renderAll() {
   if (!state.user) return; // 還在載入使用者資料
+  if (isStudent()) {
+    $('courseSearch').querySelectorAll('select').forEach(select => {
+      const selected = select.selectedOptions[0];
+      const { zh, en } = selected?.dataset ?? {};
+      select.title = zh ? [zh, en === zh ? '' : en].filter(Boolean).join(' / ') : selected?.textContent.trim() || '';
+    });
+  }
   const count = state.allCourses.filter(matchesQuery).length;
   $('searchCount').innerHTML = bi(`符合 ${count} 門課`, plural(count, 'matching course'));
   renderCourses();
@@ -635,7 +651,7 @@ async function rejectCourse(event) {
 //   conflicts：和這門課衝堂的課（findConflicts 的結果），有的話方塊是紅色
 //   listConflicts：在「⚠ 衝堂」下面列出每一個衝堂對象和原因，全部列出；
 //     跨好幾節的課只在第一節那一格列出，後面幾格只寫「⚠ 衝堂」，避免同一份清單重複好幾次
-//   dragPeriod：不是 null 時（管理員）方塊可以拖曳，並記住它在第幾節那一格
+//   dragPeriod：不是 null 時管理員可以拖曳方塊，並記住它在第幾節那一格
 //   preview：學生在找課清單上預覽的課（虛線框）
 //   removable：學生課表上的課，右上角有「×」可以移除
 //   還沒開課的課加上狀態標示：審核中是虛線框，退回是灰紅斜線底、紅框，寫「⚠ 退回」
@@ -698,19 +714,22 @@ function renderCalendar() {
   const student = isStudent();
   const courses = calendarCourses();
   const conflicts = calendarConflicts(courses);
-  const canDrag = state.user.role === 'admin'; // 只有管理員可以拖曳
+  const admin = state.user.role === 'admin';
   const mine = enrolledIds();
   const weekdays = calendarWeekdays(student ? courses : state.allCourses);
   const today = ((new Date().getDay() + 6) % 7) + 1; // 今天是星期幾（1～7），標示出來
 
   // periodIndex 是 null 時是「時間未定」區的方塊
-  const chip = (c, periodIndex = null) => courseChip(c, {
-    conflicts: conflicts.get(c.course_id) ?? [],
-    listConflicts: periodIndex === null || coveredRows(c)?.first === periodIndex,
-    dragPeriod: canDrag && !isRejected(c) ? periodIndex : null, // 退回的課不能拖
-    preview: student && !mine.has(c.course_id),
-    removable: student && mine.has(c.course_id),
-  });
+  const chip = (c, periodIndex = null) => {
+    const enrolled = student && mine.has(c.course_id);
+    return courseChip(c, {
+      conflicts: conflicts.get(c.course_id) ?? [],
+      listConflicts: periodIndex === null || coveredRows(c)?.first === periodIndex,
+      dragPeriod: admin && !isRejected(c) ? periodIndex : null,
+      preview: student && !enrolled,
+      removable: enrolled,
+    });
+  };
 
   setBi($('calendarNote'), calendarNoteText());
   $('calendarHead').innerHTML = `
@@ -723,7 +742,7 @@ function renderCalendar() {
     <tr>
       <th class="period">${p.code}<small>${p.start}–${p.end}</small></th>
       ${weekdays.map((w) => {
-        const inCell = courses.filter((c) => c.weekday === w
+        const inCell = courses.filter(c => c.weekday === w
           && hhmm(c.start_time) < p.end && p.start < hhmm(c.end_time));
         // 每一格記住自己的星期和節次，放下課程時用來計算新的位置
         return `<td data-weekday="${w}" data-period="${periodIndex}">${inCell.map((c) => chip(c, periodIndex)).join('')}</td>`;
@@ -772,7 +791,7 @@ function renderPicker() {
     const blocker = enrollBlocker(c);
     const category = [c.category, CATEGORY_EN[c.category]].filter(Boolean).join(' ');
     return `
-      <div class="pick-item" data-course-id="${c.course_id}">
+      <div class="pick-item" data-course-id="${c.course_id}" ${blocker ? '' : 'draggable="true"'}>
         <div class="pick-info">
           <strong>${courseNameHTML(c)} <span class="category-tag">${esc(category)}</span></strong>
           <span class="muted">${bi(`${shortSchedule(c)}・${c.credits} 學分`,
@@ -794,6 +813,8 @@ function setPreview(course) {
 }
 
 async function enrollCourse(course) {
+  if (state.enrolling || enrollBlocker(course)) return;
+  state.enrolling = true;
   try {
     await api('/api/enrollments', {
       method: 'POST',
@@ -804,6 +825,8 @@ async function enrollCourse(course) {
     showMessage(`已將「${course.course_name}」加入我的課表\nAdded "${courseNameEn(course)}" to your timetable.`);
   } catch (error) {
     showMessage(error.message, true);
+  } finally {
+    state.enrolling = false;
   }
 }
 
@@ -1472,7 +1495,7 @@ function drawTimetable() {
   // 課程方塊
   weekdays.forEach((w, col) => {
     const dayLeft = gridLeft + S.periodWidth + col * S.dayWidth;
-    layoutDay(courses.filter((c) => c.weekday === w)).forEach((item) => {
+    layoutDay(courses.filter(c => c.weekday === w)).forEach((item) => {
       const laneWidth = (S.dayWidth - 6) / item.lanes;
       drawCourseBlock(
         ctx,
@@ -1591,12 +1614,13 @@ $('reviewRows').addEventListener('click', (event) => {
 $('rejectForm').addEventListener('submit', rejectCourse);
 $('rejectCancel').addEventListener('click', () => $('rejectDialog').close());
 
-// 找課清單：滑鼠移到哪門課就預覽哪門課，按「＋」加入
+// 找課清單：滑鼠移到哪門課就預覽哪門課。按「＋」也可用鍵盤或觸控加入。
 $('pickerList').addEventListener('mouseover', (event) => {
+  if (state.dragInfo) return;
   const item = event.target.closest('.pick-item');
   setPreview(item ? state.allCourses.find((c) => c.course_id === Number(item.dataset.courseId)) : null);
 });
-$('pickerList').addEventListener('mouseleave', () => setPreview(null));
+$('pickerList').addEventListener('mouseleave', () => { if (!state.dragInfo) setPreview(null); });
 $('pickerList').addEventListener('click', (event) => {
   const button = event.target.closest('[data-enroll]');
   if (!button) return;
@@ -1604,50 +1628,92 @@ $('pickerList').addEventListener('click', (event) => {
   if (course) enrollCourse(course);
 });
 
-// 學生課表上的「×」
-$('calendarBody').addEventListener('click', handleDropClick);
-$('tbaList').addEventListener('click', handleDropClick);
+const calendarCard = $('calendarCard');
+calendarCard.addEventListener('click', handleDropClick);
 
-// 週課表拖曳：事件綁在 calendarBody 上，週課表重畫後也不用重新綁定
-$('calendarBody').addEventListener('dragstart', (event) => {
-  const chip = event.target.closest('.chip.draggable');
-  if (!chip) return;
-  const course = state.allCourses.find((c) => c.course_id === Number(chip.dataset.courseId));
-  if (!course) return;
-  // offset：抓的這一格是這堂課的第幾節（從 0 開始）
-  state.dragInfo = { course, offset: Number(chip.dataset.period) - findPeriod(course.start_time, 'start') };
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData('text/plain', String(course.course_id));
-  chip.classList.add('dragging');
+function startDrag(event, source, info, effect) {
+  state.dragInfo = info;
+  event.dataTransfer.effectAllowed = effect;
+  event.dataTransfer.setData('text/plain', String(info.course.course_id));
+  source.classList.add('dragging');
+}
+
+function clearDropHighlight() {
+  calendarCard.classList.remove('enrollment-target');
+  calendarCard.querySelector('.drop-target')?.classList.remove('drop-target');
+}
+
+function finishDrag() {
+  const info = state.dragInfo;
+  state.dragInfo = null;
+  clearDropHighlight();
+  document.querySelector('.dragging')?.classList.remove('dragging');
+  if (info?.kind === 'enroll') setPreview(null);
+  return info;
+}
+
+$('pickerList').addEventListener('dragstart', event => {
+  const item = event.target.closest('.pick-item[draggable="true"]');
+  if (!item || state.enrolling) {
+    event.preventDefault();
+    return;
+  }
+  const course = state.allCourses.find(c => c.course_id === Number(item.dataset.courseId));
+  if (!course || enrollBlocker(course)) {
+    event.preventDefault();
+    return;
+  }
+  startDrag(event, item, { kind: 'enroll', course }, 'copy');
+  setPreview(course);
 });
 
-$('calendarBody').addEventListener('dragover', (event) => {
-  const cell = event.target.closest('td');
-  if (!state.dragInfo || !cell) return;
-  event.preventDefault(); // 允許放下
+calendarCard.addEventListener('dragstart', event => {
+  if (state.user?.role !== 'admin') return;
+  const chip = event.target.closest('.chip.draggable');
+  if (!chip) return;
+  const course = state.allCourses.find(c => c.course_id === Number(chip.dataset.courseId));
+  if (!course) return;
+  const offset = Number(chip.dataset.period) - findPeriod(course.start_time, 'start');
+  startDrag(event, chip, { kind: 'admin', course, offset }, 'move');
+});
+
+calendarCard.addEventListener('dragover', event => {
+  const info = state.dragInfo;
+  if (!info) return;
+  if (info.kind === 'enroll') {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    calendarCard.classList.add('enrollment-target');
+    return;
+  }
+  const cell = event.target.closest('td[data-weekday]');
+  const previous = calendarCard.querySelector('.drop-target');
+  if (previous !== cell) previous?.classList.remove('drop-target');
+  if (!cell) return;
+  event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
-  document.querySelectorAll('.drop-target').forEach((el) => {
-    if (el !== cell) el.classList.remove('drop-target');
-  });
   cell.classList.add('drop-target');
 });
 
-$('calendarBody').addEventListener('drop', (event) => {
-  const cell = event.target.closest('td');
-  if (!state.dragInfo || !cell) return;
-  event.preventDefault();
-  const info = state.dragInfo;
-  state.dragInfo = null;
-  cell.classList.remove('drop-target');
-  moveCourse(info, Number(cell.dataset.weekday), Number(cell.dataset.period));
+calendarCard.addEventListener('dragleave', event => {
+  if (!calendarCard.contains(event.relatedTarget)) clearDropHighlight();
 });
 
-$('calendarBody').addEventListener('dragend', () => {
-  state.dragInfo = null;
-  document.querySelectorAll('.dragging, .drop-target').forEach((el) => {
-    el.classList.remove('dragging', 'drop-target');
-  });
+calendarCard.addEventListener('drop', event => {
+  const cell = event.target.closest('td[data-weekday]');
+  if (!state.dragInfo || (!cell && state.dragInfo.kind !== 'enroll')) return;
+  event.preventDefault();
+  const info = finishDrag();
+  if (info.kind === 'enroll') {
+    enrollCourse(info.course);
+    return;
+  }
+  const weekday = Number(cell.dataset.weekday);
+  const period = Number(cell.dataset.period);
+  moveCourse(info, weekday, period);
 });
+
+document.addEventListener('dragend', finishDrag);
 
 $('cancelButton').addEventListener('click', () => {
   resetForm();

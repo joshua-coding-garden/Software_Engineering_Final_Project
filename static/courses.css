@@ -103,6 +103,50 @@ tr.editing td { background: #f2fbfb; }
 /* 按鈕是中英兩行，高度不固定，至少和輸入框一樣高 */
 .search-bar button { min-height: 38px; padding: 4px 14px; white-space: nowrap; }
 
+.student-search {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-areas:
+    "keyword keyword department department department clear"
+    "category category weekday teacher room room";
+  gap: 12px 14px;
+}
+.student-search .keyword { grid-area: keyword; }
+.student-search .department-filter { grid-area: department; }
+.student-search label:has(#qCategory) { grid-area: category; }
+.student-search label:has(#qWeekday) { grid-area: weekday; }
+.student-search #teacherFilter { grid-area: teacher; }
+.student-search label:has(#filterSpace) { grid-area: room; }
+.student-search #clearSearch { grid-area: clear; min-width: 0; padding-inline: 6px; }
+.student-search input, .student-search select { min-height: 44px; text-overflow: ellipsis; }
+@supports selector(::picker(select)) {
+  .student-search select::picker-icon { flex-shrink: 0; }
+  .student-search select::picker(select) { max-inline-size: min(460px, calc(100vw - 24px)); }
+  .student-search option { overflow-wrap: anywhere; }
+  .student-search #qDepartment { height: auto; padding-block: 5px; }
+  .student-search #qDepartment > button {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    text-align: start;
+    white-space: normal;
+    translate: none;
+    box-shadow: none;
+    filter: none;
+  }
+  .student-search #qDepartment selectedcontent { display: block; overflow-wrap: anywhere; }
+}
+@media (max-width: 700px) {
+  .student-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "keyword keyword" "department department" "category weekday" "teacher room" "clear clear";
+  }
+  .student-search #clearSearch { justify-self: start; padding-inline: 14px; }
+}
+
 /* ---------- 週曆 ---------- */
 .calendar-wrap { overflow-x: auto; }
 table.calendar { min-width: 900px; table-layout: fixed; }
@@ -157,6 +201,7 @@ strong .bi > small { font-weight: 400; }
 .pick-item { display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-bottom: 1px solid #eee; }
 .pick-item:hover { background: #f2fbfb; }
 .pick-info { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.pick-info, .pick-blocked { overflow-wrap: anywhere; }
 .pick-info strong { font-size: 14px; }
 .pick-add { flex-shrink: 0; width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1; }
 .pick-blocked {
@@ -189,10 +234,12 @@ strong .bi > small { font-weight: 400; }
 }
 .chip .chip-remove:hover { background: rgba(255, 255, 255, .35); }
 
-/* ---------- 拖曳（管理員） ---------- */
+/* ---------- 課表拖曳 ---------- */
 .drag-hint { margin: -4px 0 10px; font-size: 13px; }
-.chip.draggable { cursor: grab; }
-.chip.dragging { opacity: .4; }
+.chip.draggable, .pick-item[draggable="true"] { cursor: grab; }
+.chip.dragging, .pick-item.dragging { opacity: .4; }
+.main-grid.with-picker .chip { overflow-wrap: anywhere; }
+#calendarCard.enrollment-target { outline: 2px dashed #319da5; outline-offset: -2px; }
 .calendar td.drop-target { background: #e8f6f6; outline: 2px dashed var(--teal); outline-offset: -2px; }
 
 /* ---------- 領域類別 ---------- */

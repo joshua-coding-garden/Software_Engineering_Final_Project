@@ -4,6 +4,11 @@
 {{ page_title }} | Reservation Form
 {% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ request.url_for('reservations_static', path='css/reservation-wheel.css') }}">
+<script defer src="{{ request.url_for('reservations_static', path='js/reservation-wheel.js') }}"></script>
+{% endblock %}
+
 {% block content %}
 
 <!-- 頁面標題 -->
@@ -267,6 +272,7 @@
                        id="reserve_date"
                        name="reserve_date"
                        value="{{ values.get('reserve_date', '') }}"
+                       data-reservation-wheel
                        required>
 
             </div>
@@ -281,6 +287,7 @@
                        id="start_time"
                        name="start_time"
                        value="{{ values.get('start_time', '') }}"
+                       data-reservation-wheel
                        required>
 
             </div>
@@ -295,6 +302,7 @@
                        id="end_time"
                        name="end_time"
                        value="{{ values.get('end_time', '') }}"
+                       data-reservation-wheel
                        required>
 
             </div>
@@ -589,5 +597,16 @@
     </div>
 
 </form>
+
+<dialog id="reservation-wheel" aria-labelledby="reservation-wheel-title">
+    <form method="dialog">
+        <h2 id="reservation-wheel-title"></h2>
+        <div class="reservation-wheel-columns"></div>
+        <div class="reservation-wheel-actions">
+            <button type="submit" class="secondary-btn" value="cancel">{{ bi('取消', 'Cancel') }}</button>
+            <button type="submit" class="primary-btn" value="confirm">{{ bi('確定', 'Confirm') }}</button>
+        </div>
+    </form>
+</dialog>
 
 {% endblock %}

@@ -105,12 +105,12 @@ function setBi(el, text) {
       account = `<a class="site-button" href="/login?next=${encodeURIComponent(here)}">${bi('登入', 'Log In')}</a>`;
     }
 
-    const { subtitle, subtitleEn, review } = LINKS.find(link => link.key === current) || DEFAULT_SUBTITLE;
+    const { subtitle, subtitleEn } = LINKS.find(link => link.key === current) || DEFAULT_SUBTITLE;
     header.innerHTML = `
       <div class="site-header-inner">
         <a class="site-brand" href="/">
           <img src="/static/ncnu-seal.png" alt="暨南國際大學校徽 NCNU emblem">
-          <span>國立暨南國際大學<small>${subtitle}${isAdmin ? reviewBadge(review) : ''}</small><small lang="en">National Chi Nan University · ${subtitleEn}</small></span>
+          <span>國立暨南國際大學<small>${subtitle}</small><small lang="en">National Chi Nan University · ${subtitleEn}</small></span>
         </a>
         <nav class="site-nav" aria-label="系統切換 System navigation">${links}</nav>
         <div class="site-account">${account}</div>

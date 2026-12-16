@@ -50,10 +50,10 @@
           <h2><span class="bi"><span>查詢課程</span><small lang="en">Search Courses</small></span></h2>
           <span id="searchCount" class="muted"></span>
         </div>
-        <div class="search-bar">
+        <div class="search-bar" id="courseSearch">
           <label class="keyword"><span class="bi"><span>課程名稱或課號</span><small lang="en">Course name or number</small></span><input id="qKeyword" type="search" maxlength="60" placeholder="例如：軟體工程、IM3011 / e.g. IM3011"></label>
           <label><span class="bi"><span>領域類別</span><small lang="en">Category</small></span><select id="qCategory"></select></label>
-          <label><span class="bi"><span>開課系所</span><small lang="en">Department</small></span><select id="qDepartment"><option value="">全部系所 All departments</option></select></label>
+          <label class="department-filter"><span class="bi"><span>開課系所</span><small lang="en">Department</small></span><select id="qDepartment"><option value="">全部系所 All departments</option></select></label>
           <label><span class="bi"><span>星期</span><small lang="en">Day</small></span><select id="qWeekday"></select></label>
           <label id="teacherFilter"><span class="bi"><span>老師</span><small lang="en">Teacher</small></span><select id="filterTeacher"><option value="">全部老師 All teachers</option></select></label>
           <label><span class="bi"><span>教室</span><small lang="en">Room</small></span><select id="filterSpace"><option value="">全部教室 All rooms</option></select></label>
@@ -63,16 +63,16 @@
       </section>
 
       <div id="mainGrid" class="main-grid">
-        <!-- 找課（只有學生）：查詢結果，按＋加入我的課表 -->
+        <!-- 找課（只有學生）：查詢結果可拖進課表 -->
         <section id="pickerCard" class="card" hidden>
           <h2><span class="bi"><span>找課</span><small lang="en">Find Courses</small></span></h2>
-          <p class="muted picker-hint">滑鼠移到課程上，課表會先預覽；已選或衝堂的課不能加入。<span class="english">Hover over a course to preview it on your timetable. Courses you already have or that conflict cannot be added.</span></p>
+          <p class="muted picker-hint">滑鼠移到課程上可預覽時段。將課程拖到右側課表並放開即可加入。<span class="english">Hover over a course to preview its time. Drag it onto My Timetable and release to enroll.</span></p>
           <div id="pickerList" class="picker-list"></div>
           <p id="pickerEmpty" class="empty muted" hidden>沒有符合條件的課程<span class="english">No courses match the filters.</span></p>
         </section>
 
         <!-- 週課表：節次 × 星期。管理員看全部課程；老師只看自己教的課；學生只看自己選的課（我的課表） -->
-        <section class="card">
+        <section class="card" id="calendarCard">
           <div class="card-head">
             <h2 id="calendarTitle"><span class="bi"><span>週課表</span><small lang="en">Weekly Timetable</small></span></h2>
             <div class="card-tools">

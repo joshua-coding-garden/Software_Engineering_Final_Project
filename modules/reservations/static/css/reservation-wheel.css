@@ -1,0 +1,77 @@
+[data-reservation-wheel][hidden] { display: none; }
+
+.reservation-wheel-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 45px;
+    padding: 8px 12px;
+    border: 1px solid #d8d1d3;
+    border-radius: 5px;
+    background: #fff;
+    color: #273247;
+    text-align: left;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.reservation-wheel-trigger:hover { border-color: #62b9bd; }
+.reservation-wheel-trigger:hover .site-chevron { color: #287c83; }
+.reservation-wheel-trigger[aria-invalid="true"] { border-color: #b93247; }
+
+#reservation-wheel {
+    width: min(420px, calc(100% - 24px));
+    padding: 20px;
+    border: 1px solid #e5e1e2;
+    border-radius: 10px;
+    background: #fff;
+    color: #273247;
+    box-shadow: 0 16px 44px #27324738;
+}
+#reservation-wheel::backdrop { background: #27324766; }
+#reservation-wheel h2 { margin: 0 0 16px; color: #287c83; font-size: 18px; }
+.reservation-wheel-columns { display: flex; gap: 10px; }
+.reservation-wheel-columns > div { flex: 1 1 0; min-width: 0; }
+.reservation-wheel-caption { margin-bottom: 6px; color: #52617a; text-align: center; font-size: 13px; }
+.reservation-wheel-frame {
+    --wheel-row: 40px;
+    position: relative;
+    border-radius: 7px;
+    background: #f4f6f7;
+}
+.reservation-wheel-frame::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--wheel-row) * 2) 4px auto;
+    height: var(--wheel-row);
+    border-block: 1px solid #82c2c5;
+    border-radius: 5px;
+    background: #e8f6f6;
+    pointer-events: none;
+}
+.reservation-wheel-list {
+    position: relative;
+    box-sizing: border-box;
+    height: calc(var(--wheel-row) * 5);
+    padding-block: calc(var(--wheel-row) * 2);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    touch-action: pan-y;
+}
+.reservation-wheel-list [role="option"] {
+    display: grid;
+    place-items: center;
+    height: var(--wheel-row);
+    scroll-snap-align: center;
+    color: #52617a;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    user-select: none;
+}
+.reservation-wheel-list [aria-selected="true"] { color: #226c73; font-weight: 700; }
+.reservation-wheel-list:focus-visible { outline: 2px solid #25838a; outline-offset: 2px; }
+.reservation-wheel-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
