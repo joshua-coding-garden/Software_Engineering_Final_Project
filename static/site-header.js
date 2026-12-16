@@ -2,6 +2,85 @@
 // 用法：頁面放 <header id="siteHeader" class="site-header"></header>，後面接著載入這個檔案。
 // 會自己呼叫 /api/me，依登入身分顯示連結；管理員多看到「空間管理」「借用審核」「帳號管理」。
 // 這個檔案也提供全站共用的中英雙語工具 bi()、setBi()：每一頁都先載入這個檔案，才載入自己的程式。
+// 「每個分頁各自登入」也在這裡：要比其他程式的 fetch 先準備好，所以放在最前面。
+
+
+// ---------- 每個分頁各自登入 ----------
+// 同一個瀏覽器可以開好幾個分頁，各自登入不同帳號（例如管理員、老師、學生各開一個分頁）。
+// 伺服器那邊的說明在 auth.py「每個分頁各自登入」。這裡做的事：
+//   - 分頁把自己的登入代號記在 sessionStorage（每個分頁各一份，重新整理還在）
+//   - fetch 本站網址時，自動加上 X-Session-Slot 標頭，伺服器就知道是哪一個分頁
+//   - 換頁、送出表單時瀏覽器只會帶 cookie，所以在這個分頁被點到、按鍵、被切到前面時，
+//     先把 session_slot cookie 改成這個分頁的代號（一次只會操作一個分頁）
+//   - 從別的分頁點連結開出來的新分頁：沿用 cookie 裡的代號，也就是開出它的那個分頁的帳號
+//   - 自己沒登入過的分頁就是沒登入，不會變成別的分頁的帳號
+const tabSession = (() => {
+  const STORAGE_KEY = 'ncnu_session_slot';
+  const COOKIE = 'session_slot';
+  const HEADER = 'X-Session-Slot';
+  const LOGGED_OUT = '-'; // 這個分頁沒登入（伺服器那邊也認得這個代號）
+  const WAITING = '?';    // 去 Google 登入了：回來時沿用伺服器剛設定的代號
+
+  function read() {
+    try { return sessionStorage.getItem(STORAGE_KEY); } catch { return null; }
+  }
+  function store(slot) {
+    try {
+      if (slot) sessionStorage.setItem(STORAGE_KEY, slot);
+      else sessionStorage.removeItem(STORAGE_KEY);
+    } catch { /* 瀏覽器不讓用 sessionStorage：維持舊做法，整個瀏覽器同一個帳號 */ }
+  }
+  function cookieSlot() {
+    const part = document.cookie.split('; ').find(item => item.startsWith(`${COOKIE}=`));
+    return part ? part.slice(COOKIE.length + 1) : null;
+  }
+  // 這個分頁的代號；null = 不用管（還沒有人用分頁登入過，或正在去 Google 登入）
+  function ownSlot() {
+    const slot = read();
+    if (slot === WAITING) return null;
+    if (slot) return slot;
+    if (!cookieSlot()) return null;
+    store(LOGGED_OUT); // 別的分頁登入了，這個分頁自己還沒登入
+    return LOGGED_OUT;
+  }
+  // 把 cookie 改成這個分頁的代號（代號只有英數字和「-」，不用跳脫）
+  function useThisTab() {
+    const slot = ownSlot();
+    if (slot && cookieSlot() !== slot) document.cookie = `${COOKIE}=${slot}; path=/; samesite=lax`;
+  }
+
+  // 剛打開、還沒有自己代號的頁面（點連結開的新分頁、從 Google 登入回來）：沿用 cookie 裡的代號
+  if (!read() || read() === WAITING) store(cookieSlot());
+  if (document.visibilityState === 'visible') useThisTab();
+
+  for (const type of ['pointerdown', 'keydown', 'submit']) document.addEventListener(type, useThisTab, true);
+  for (const type of ['focus', 'pageshow', 'beforeunload']) window.addEventListener(type, useThisTab);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') useThisTab();
+  });
+
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const slot = ownSlot();
+    let url = null;
+    try {
+      url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    } catch { /* 網址有錯就交給原本的 fetch 回報 */ }
+    if (!slot || !url || url.origin !== location.origin) return originalFetch(input, init);
+    const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+    headers.set(HEADER, slot);
+    return originalFetch(input, { ...init, headers });
+  };
+
+  return {
+    // 登入成功：記住伺服器給的代號（login.js）
+    set(slot) { store(slot); useThisTab(); },
+    // 登出：只有這個分頁變成沒登入，其他分頁不受影響
+    loggedOut() { store(LOGGED_OUT); useThisTab(); },
+    // 改用 Google 登入：先放下代號，從 Google 回來時沿用伺服器剛設定的代號（login.js）
+    forget() { store(WAITING); },
+  };
+})();
 
 
 // ---------- 中英雙語：中文下面一行小字英文 ----------
@@ -69,8 +148,10 @@ function setBi(el, text) {
     return null;
   }
 
+  // 只登出這個分頁的帳號，其他分頁的登入不受影響
   async function logoutTo(url) {
     await fetch('/api/logout', { method: 'POST' });
+    tabSession.loggedOut();
     location.href = url;
   }
 

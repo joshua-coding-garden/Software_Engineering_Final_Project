@@ -1,5 +1,9 @@
 const $ = (id) => document.getElementById(id);
 
+// 每個分頁各自登入（tabSession 在 site-header.js）；瀏覽器還在用快取的舊版 site-header.js 時沒有它，
+// 就照舊整個瀏覽器同一個帳號，登入不會因此失敗
+const thisTab = typeof tabSession === 'object' ? tabSession : { set() {}, forget() {} };
+
 
 // 登入後要回到的頁面（網址上的 ?next=）。
 // 只接受站內頁面，避免被導到其他網站。不能只檢查字串開頭：瀏覽器解析網址時會刪掉 Tab、換行，
@@ -48,7 +52,10 @@ $('loginForm').addEventListener('submit', async (event) => {
       throw new Error(typeof error.detail === 'string'
         ? error.detail : '登入失敗，請稍後再試\nLogin failed. Please try again later.');
     }
-    location.href = nextPage(); // 登入成功：cookie 已由伺服器設定好
+    // 登入成功：cookie 已由伺服器設定好；這個分頁記住自己的登入代號，其他分頁的登入不受影響
+    const user = await response.json();
+    thisTab.set(user.session_slot);
+    location.href = nextPage();
   } catch (error) {
     showError(error.message === 'Failed to fetch'
       ? '無法連線到伺服器\nCannot connect to the server.' : error.message);
@@ -72,6 +79,12 @@ const googleErrors = {
 };
 const googleError = new URLSearchParams(location.search).get('google_error');
 if (Object.hasOwn(googleErrors, googleError)) showError(googleErrors[googleError]);
+
+// 改用 Google 登入：先放下這個分頁原本的登入代號，從 Google 回來時改用新的登入
+// 按住 Ctrl、Shift 開新分頁時不用：這個分頁沒有離開
+document.querySelector('.google-login-button').addEventListener('click', (event) => {
+  if (!event.ctrlKey && !event.metaKey && !event.shiftKey) thisTab.forget();
+});
 $('googleLinkButton').addEventListener('click', async () => {
   if (!$('loginForm').reportValidity()) return;
   $('googleLinkButton').disabled = true;
@@ -87,6 +100,7 @@ $('googleLinkButton').addEventListener('click', async () => {
     }
     const url = new URL(result.url);
     if (url.origin !== 'https://accounts.google.com') throw new Error('登入網址無效\nInvalid sign-in URL.');
+    thisTab.forget();
     location.href = url.href;
   } catch (error) {
     showError(error.message);

@@ -16,8 +16,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 
-from auth import (LoginInput, SESSION_COOKIE, authenticate_password,
-                  create_session, db_connection, set_session_cookie)
+from auth import (LoginInput, add_browser_session, authenticate_password,
+                  create_session, db_connection, set_session_cookies)
 
 router = APIRouter(prefix="/auth/google", tags=["Google 登入"])
 BASE = Path(__file__).resolve().parent
@@ -177,14 +177,14 @@ def google_callback(request: Request, state: str = "", code: str = "", error: st
                 if row is None:
                     return finish("unavailable")
                 user_id = row["id"]
-            old_token = request.cookies.get(SESSION_COOKIE)
-            if old_token:
-                cursor.execute("DELETE FROM user_sessions WHERE token=%s", (old_token,))
+            # 加進這個瀏覽器的登入清單，不登出其他分頁的帳號（見 auth.py「每個分頁各自登入」）；
+            # 登入頁按 Google 登入時已清掉這個分頁的代號，回到首頁時會改用這裡設定的代號
             token = create_session(cursor, user_id)
+            tokens = add_browser_session(cursor, request, token)
     except psycopg.errors.UniqueViolation:
         return finish("linked")
     except (psycopg.Error, HTTPException):
         return finish("database")
     response = finish()
-    set_session_cookie(response, token)
+    set_session_cookies(response, tokens, token)
     return response

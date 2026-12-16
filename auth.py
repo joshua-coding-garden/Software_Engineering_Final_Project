@@ -1,4 +1,5 @@
 """全組共用登入：三個模組都用這裡的登入、登出與權限檢查。"""
+import hashlib
 import logging
 import os
 import secrets
@@ -16,6 +17,20 @@ logger = logging.getLogger(__name__)
 
 SESSION_COOKIE = "session_token"
 SESSION_HOURS = 8  # 登入後 8 小時內有效
+
+# ---------- 每個分頁各自登入 ----------
+# 同一個瀏覽器可以開好幾個分頁，各自登入不同帳號（例如管理員、老師、學生各開一個分頁）。
+# - session_token cookie 存這個瀏覽器所有還沒登出的 token，用「.」隔開（token 只有英數字、- 和 _）。
+#   仍然是 HttpOnly：JavaScript 讀不到 token。
+# - 每個 token 有一個代號（slot）：token 雜湊後的前 16 碼，只用來分辨是哪一個登入，拿到代號也不能登入。
+# - 分頁把自己的代號記在 sessionStorage（static/site-header.js），請求時告訴伺服器要用哪一個登入：
+#   fetch 會加上 X-Session-Slot 標頭；換頁、送出表單時瀏覽器只會帶 cookie，
+#   所以分頁被點到、被切到前面時，site-header.js 會先把 session_slot cookie 改成自己的代號。
+# - 代號「-」表示這個分頁已經登出；完全沒有代號時（舊版的 cookie、測試程式）用最後登入的那一個。
+SLOT_COOKIE = "session_slot"
+SLOT_HEADER = "X-Session-Slot"
+LOGGED_OUT_SLOT = "-"
+MAX_BROWSER_SESSIONS = 8  # 一個瀏覽器最多同時登入幾個帳號；再多時最早登入的會被登出
 
 # 回傳給前端的錯誤訊息都是「中文\nEnglish」：前端的 setBi()（static/site-header.js）會分成中文一行、英文小字一行
 
@@ -38,9 +53,28 @@ def db_connection():
         raise HTTPException(status_code=503, detail="資料庫連線失敗\nCannot connect to the database.") from error
 
 
+def session_tokens(request: Request) -> list:
+    """這個瀏覽器還沒登出的 token：先登入的在前面，最後登入的在最後。"""
+    return [token for token in (request.cookies.get(SESSION_COOKIE) or "").split(".") if token]
+
+
+def session_slot(token: str) -> str:
+    """token 的代號：讓分頁記住自己用的是哪一個登入；從代號推不回 token。"""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+
+
+def request_token(request: Request) -> Optional[str]:
+    """這個請求用哪一個登入：先看 X-Session-Slot 標頭（fetch），再看 session_slot cookie（換頁、表單）。"""
+    tokens = session_tokens(request)
+    slot = request.headers.get(SLOT_HEADER) or request.cookies.get(SLOT_COOKIE)
+    if not slot:
+        return tokens[-1] if tokens else None
+    return next((token for token in tokens if session_slot(token) == slot), None)
+
+
 def find_session_user(request: Request) -> Optional[dict]:
-    """依瀏覽器 cookie 找出目前登入的使用者；沒登入或已過期回傳 None。"""
-    token = request.cookies.get(SESSION_COOKIE)
+    """找出這個分頁目前登入的使用者（見上面「每個分頁各自登入」）；沒登入或已過期回傳 None。"""
+    token = request_token(request)
     if not token:
         return None
     with db_connection() as connection, connection.cursor() as cursor:
@@ -154,32 +188,62 @@ def create_session(cursor, user_id):
     return token
 
 
-def set_session_cookie(response, token):
+def add_browser_session(cursor, request: Request, token: str) -> list:
+    """剛登入：把新的 token 加進這個瀏覽器的登入清單，其他分頁的登入不受影響。
+    清單裡已登出、已過期的順便拿掉；超過 MAX_BROWSER_SESSIONS 個時，最早登入的直接登出。"""
+    tokens = [old for old in session_tokens(request) if old != token]
+    if tokens:
+        cursor.execute(
+            "SELECT token FROM user_sessions WHERE token = ANY(%s) AND expires_at > NOW()", (tokens,)
+        )
+        alive = {row["token"] for row in cursor.fetchall()}
+        tokens = [old for old in tokens if old in alive]
+    tokens.append(token)
+    dropped = tokens[:-MAX_BROWSER_SESSIONS]
+    if dropped:
+        cursor.execute("DELETE FROM user_sessions WHERE token = ANY(%s)", (dropped,))
+    return tokens[-MAX_BROWSER_SESSIONS:]
+
+
+def set_session_cookies(response, tokens: list, active: Optional[str]):
+    """把登入清單寫回 cookie；active 是這個分頁現在的登入（None = 這個分頁剛登出）。"""
+    if not tokens:
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        response.delete_cookie(SLOT_COOKIE, path="/")
+        return
     # httponly：JavaScript 讀不到 token；samesite=lax：其他網站送來的表單不會帶上 cookie
     response.set_cookie(
-        SESSION_COOKIE, token,
+        SESSION_COOKIE, ".".join(tokens),
         max_age=SESSION_HOURS * 3600, httponly=True, samesite="lax", path="/",
+    )
+    # 代號不是密碼，site-header.js 要能改寫，所以不設 httponly；關掉瀏覽器就會清掉
+    response.set_cookie(
+        SLOT_COOKIE, session_slot(active) if active else LOGGED_OUT_SLOT,
+        samesite="lax", path="/",
     )
 
 
 @router.post("/login")
-def login(data: LoginInput, response: Response):
+def login(data: LoginInput, request: Request, response: Response):
     with db_connection() as connection, connection.cursor() as cursor:
         user = authenticate_password(cursor, data)
         token = create_session(cursor, user["id"])
+        tokens = add_browser_session(cursor, request, token)
 
     logger.info("登入成功 user_id=%s username=%s role=%s", user["id"], user["username"], user["role"])
-    set_session_cookie(response, token)
-    return user
+    set_session_cookies(response, tokens, token)
+    # session_slot：登入頁的 login.js 把它記在這個分頁，之後這個分頁就用這個登入
+    return {**user, "session_slot": session_slot(token)}
 
 
 @router.post("/logout", status_code=204)
 def logout(request: Request, response: Response):
-    token = request.cookies.get(SESSION_COOKIE)
+    """只登出這個分頁的帳號；同一個瀏覽器其他分頁的登入不受影響。"""
+    token = request_token(request)
     if token:
         with db_connection() as connection, connection.cursor() as cursor:
             cursor.execute("DELETE FROM user_sessions WHERE token = %s RETURNING user_id", (token,))
             row = cursor.fetchone()
         if row is not None:
             logger.info("登出 user_id=%s", row["user_id"])
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    set_session_cookies(response, [old for old in session_tokens(request) if old != token], None)
