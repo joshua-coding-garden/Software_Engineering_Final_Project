@@ -751,9 +751,10 @@ function clashingCourses(course, forApproval) {
 
 // 衝堂視窗：後端回報衝堂（error.conflict）時跳出來，寫出原因並列出撞到的課
 //   fromForm：表單送出時跳出來的；關掉視窗後回到表單，時間欄位用紅框標出來
-function showConflict(error, clashes, { fromForm = false } = {}) {
-  $('conflictTitle').innerHTML = fromForm
-    ? bi('⚠ 衝堂，沒有送出', 'Schedule conflict: not saved')
+//   moved：老師拖曳課程時跳出來的，課程留在原位
+function showConflict(error, clashes, { fromForm = false, moved = false } = {}) {
+  $('conflictTitle').innerHTML = fromForm ? bi('⚠ 衝堂，沒有送出', 'Schedule conflict: not saved')
+    : moved ? bi('⚠ 衝堂，沒有移動', 'Schedule conflict: not moved')
     : bi('⚠ 衝堂，不能核准', 'Schedule conflict: cannot approve');
   setBi($('conflictMessage'), error.message);
   const teacher = (c, en) => c.teacher_name || (en ? 'Unassigned' : '尚未指派');
@@ -839,7 +840,7 @@ async function rejectCourse(event) {
 //   conflicts：和這門課衝堂的課（findConflicts 的結果），有的話方塊是紅色
 //   listConflicts：在「⚠ 衝堂」下面列出每一個衝堂對象和原因，全部列出；
 //     跨好幾節的課只在第一節那一格列出，後面幾格只寫「⚠ 衝堂」，避免同一份清單重複好幾次
-//   dragPeriod：不是 null 時管理員可以拖曳方塊，並記住它在第幾節那一格
+//   dragPeriod：不是 null 時管理員、老師可以拖曳方塊，並記住它在第幾節那一格
 //   preview：學生在找課清單上預覽的課（虛線框）
 //   removable：學生課表上的課，右上角有「×」可以移除
 //   還沒開課的課加上狀態標示：審核中是虛線框，退回是灰紅斜線底、紅框，寫「⚠ 退回」
@@ -906,7 +907,6 @@ function renderCalendar() {
   const student = isStudent();
   const courses = calendarCourses();
   const conflicts = calendarConflicts(courses);
-  const admin = state.user.role === 'admin';
   const mine = enrolledIds();
   const weekdays = calendarWeekdays(student ? courses : state.allCourses);
   const today = ((new Date().getDay() + 6) % 7) + 1; // 今天是星期幾（1～7），標示出來
@@ -917,7 +917,8 @@ function renderCalendar() {
     return courseChip(c, {
       conflicts: conflicts.get(c.course_id) ?? [],
       listConflicts: periodIndex === null || coveredRows(c)?.first === periodIndex,
-      dragPeriod: admin && !isRejected(c) ? periodIndex : null,
+      // 管理員拖任何課、老師拖自己的課（老師的課表上只有自己的課）；退回的課不能拖
+      dragPeriod: !student && !isRejected(c) ? periodIndex : null,
       preview: student && !enrolled,
       removable: enrolled,
     });
@@ -1049,9 +1050,12 @@ function handleDropClick(event) {
 
 
 
-// ---------- 拖曳（管理員） ----------
+// ---------- 拖曳（管理員、老師） ----------
 
 // 把課程移到星期 newWeekday 的 dropPeriod 那一格；節數不變
+//   管理員：審核狀態不變
+//   老師：和用表單改時間一樣，不能和自己另一門課重疊（撞到就跳出衝堂視窗），移動後要重新審核；
+//         已開課的課移動前先確認，因為審核通過前學生看不到這門課
 async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
   const range = periodRange(course);
   if (!range) {
@@ -1071,21 +1075,30 @@ async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
   }
   if (newWeekday === course.weekday && newFirst === range.first) return; // 放回原位，不用更新
 
+  const teacher = state.user.role === 'teacher';
+  if (teacher && course.status === 'approved' && !confirm(
+    `「${course.course_name}」已經開課，移動後要等管理員重新審核，審核通過前學生看不到這門課。確定要移動嗎？\n`
+    + `"${courseNameEn(course)}" is already open. After moving it, it needs to be reviewed again, `
+    + 'and students cannot see it until it is approved. Move it anyway?')) return;
+
+  const newTime = { weekday: newWeekday, start_time: PERIODS[newFirst].start, end_time: PERIODS[newLast].end };
   try {
-    await api(`/api/courses/${course.course_id}/schedule`, {
+    const moved = await api(`/api/courses/${course.course_id}/schedule`, {
       method: 'PATCH',
-      body: JSON.stringify({
-        weekday: newWeekday,
-        start_time: PERIODS[newFirst].start,
-        end_time: PERIODS[newLast].end,
-      }),
+      body: JSON.stringify(newTime),
     });
     if (state.editingId === course.course_id) resetForm(); // 表單裡的舊資料已經過時
+    if (moved.status !== course.status) document.dispatchEvent(new Event('site:review-updated'));
     await refreshAll();
-    showMessage(`已將「${course.course_name}」移到星期${WEEKDAY_NAMES[newWeekday]} ${codesText(newFirst, newLast)} 節\n`
-      + `Moved "${courseNameEn(course)}" to ${WEEKDAY_EN[newWeekday]}, ${periodsEn(newFirst, newLast)}.`);
+    const where = `星期${WEEKDAY_NAMES[newWeekday]} ${codesText(newFirst, newLast)} 節`;
+    const whereEn = `${WEEKDAY_EN[newWeekday]}, ${periodsEn(newFirst, newLast)}`;
+    showMessage(teacher
+      ? `已將「${course.course_name}」移到${where}，送出申請，等待管理員審核\n`
+        + `Moved "${courseNameEn(course)}" to ${whereEn} and submitted it for review.`
+      : `已將「${course.course_name}」移到${where}\nMoved "${courseNameEn(course)}" to ${whereEn}.`);
   } catch (error) {
-    showMessage(error.message, true);
+    if (error.conflict) showConflict(error, clashingCourses({ ...course, ...newTime }, false), { moved: true });
+    else showMessage(error.message, true);
   }
 }
 
@@ -1101,8 +1114,11 @@ async function moveCourse({ course, offset }, newWeekday, dropPeriod) {
 
 // 週課表上方的說明（「中文\nEnglish」）
 const SLOT_HINTS = {
-  teacher: '點課程方塊會跳到下方清單的那一列。在空白格按住滑鼠往下拉選取時段，放開後會跳到「申請開課」表單並帶入星期和節次；紅色的格子表示那一節已經有課。\n'
-    + 'Click a course block to jump to its row in the list below. Press and drag down over empty cells to pick a time; '
+  teacher: '點課程方塊會跳到下方清單的那一列；把課程方塊拖到別的格子可以換時間（節數不變，移動後要重新審核；退回的課請用「編輯」）。'
+    + '在空白格按住滑鼠往下拉選取時段，放開後會跳到「申請開課」表單並帶入星期和節次；紅色的格子表示那一節已經有課。\n'
+    + 'Click a course block to jump to its row in the list below. Drag a course block to another cell to change its time '
+    + '(the number of periods stays the same; it then needs to be reviewed again; edit rejected courses instead). '
+    + 'Press and drag down over empty cells to pick a time; '
     + 'when you release, the "Request a Course" form is filled in with that day and those periods. Red cells already have a course.',
   student: '點課程方塊會跳到下方「我選的課」的那一列。點一下空白時段（或按住往下拉選好幾節），左邊「找課」會列出那個時段有哪些課。\n'
     + 'Click a course block to jump to its row in My Enrolled Courses. Click an empty time (or press and drag down over several periods) '
@@ -2120,13 +2136,13 @@ $('pickerList').addEventListener('dragstart', event => {
 });
 
 calendarCard.addEventListener('dragstart', event => {
-  if (state.user?.role !== 'admin') return;
+  if (!state.user || isStudent()) return;
   const chip = event.target.closest('.chip.draggable');
   if (!chip) return;
   const course = state.allCourses.find(c => c.course_id === Number(chip.dataset.courseId));
   if (!course) return;
   const offset = Number(chip.dataset.period) - findPeriod(course.start_time, 'start');
-  startDrag(event, chip, { kind: 'admin', course, offset }, 'move');
+  startDrag(event, chip, { kind: 'move', course, offset }, 'move');
 });
 
 calendarCard.addEventListener('dragover', event => {

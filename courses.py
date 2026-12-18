@@ -452,22 +452,41 @@ def review_course(course_id: int, review: ReviewInput, admin: dict = Depends(req
 
 @router.patch("/courses/{course_id}/schedule")
 def move_course(course_id: int, schedule: ScheduleInput,
-                admin: dict = Depends(require_admin)):
-    """拖曳課程：只修改星期和時間（限管理員），不影響審核狀態。"""
+                user: dict = Depends(require_teacher_or_admin)):
+    """拖曳課程：只修改星期和時間。
+    管理員：不影響審核狀態。
+    老師：和用表單修改時間一樣，只能拖自己的課、不能和自己另一門課時間重疊，移動後要重新審核（改成審核中）；
+    退回的課不能拖，要用「編輯」修改後重新送審。
+    """
     check_schedule(schedule.weekday, schedule.start_time, schedule.end_time)
+    new_time = schedule.model_dump()
     with db_connection() as connection, connection.cursor() as cursor:
-        fetch_course(cursor, course_id)  # 確認課程存在，不存在會回 404
+        current = fetch_course(cursor, course_id, lock=True)  # 不存在會回 404
+        check_can_edit(current, user)
+        if all(current[key] == value for key, value in new_time.items()):
+            return current  # 放回原位：什麼都不改，老師的課也不用重新審核
+
+        review = {key: current[key] for key in ("status", "reviewed_at")}
+        if user["role"] == "teacher":
+            if current["status"] == "rejected":
+                raise HTTPException(status_code=409,
+                                    detail="退回的課不能拖曳，請用「編輯」修改後重新送審\n"
+                                           "Rejected courses cannot be dragged. Please edit the course and submit it again.")
+            check_teacher_overlap(cursor, {**current, **new_time}, course_id)
+            review = {"status": "pending", "reviewed_at": None}
+
         cursor.execute(
-            """UPDATE courses SET weekday = %s, start_time = %s, end_time = %s,
-                      updated_at = NOW()
-               WHERE course_id = %s""",
-            (schedule.weekday, schedule.start_time, schedule.end_time, course_id),
+            """UPDATE courses SET weekday = %(weekday)s, start_time = %(start_time)s, end_time = %(end_time)s,
+                      status = %(status)s, reviewed_at = %(reviewed_at)s, updated_at = NOW()
+               WHERE course_id = %(course_id)s""",
+            {**new_time, **review, "course_id": course_id},
         )
         moved = fetch_course(cursor, course_id)
 
-    logger.info("管理員 user_id=%s 拖曳課程 course_id=%s 到星期%s %s–%s",
-                admin["id"], course_id, schedule.weekday,
-                schedule.start_time.strftime("%H:%M"), schedule.end_time.strftime("%H:%M"))
+    logger.info("user_id=%s（%s）拖曳課程 course_id=%s 到星期%s %s–%s 狀態 %s → %s",
+                user["id"], user["role"], course_id, schedule.weekday,
+                schedule.start_time.strftime("%H:%M"), schedule.end_time.strftime("%H:%M"),
+                current["status"], moved["status"])
     return moved
 
 

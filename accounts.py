@@ -102,6 +102,27 @@ def check_email(email: str):
         raise HTTPException(status_code=422, detail="請輸入有效的電子郵件\nPlease enter a valid email address.")
 
 
+def check_student_name(cursor, name: str, username: str, email: str):
+    """學生註冊：一個人只能有一個帳號。信箱（學號）重複由資料庫的 UNIQUE 擋；
+    這裡擋同一個姓名換一個學號再註冊：姓名和已經有的學生帳號一樣就不能註冊。
+    未通過的帳號不算。信箱或學號相同的那一筆不在這裡比，讓 INSERT 回報「學號已經註冊過」，訊息比較準。
+    """
+    # 鎖住這個姓名到交易結束：兩個人同時用同一個姓名註冊時，第二個會等第一個寫完再檢查
+    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"student-name:{name}",))
+    cursor.execute(
+        """SELECT 1 FROM users
+           WHERE role = 'student' AND status <> 'rejected' AND name = %s
+             AND username <> %s AND email IS DISTINCT FROM %s
+           LIMIT 1""",
+        (name, username, email),
+    )
+    if cursor.fetchone() is not None:
+        logger.warning("學生註冊失敗：姓名已經有學生帳號 username=%s", username)
+        raise HTTPException(status_code=409,
+                            detail="這個姓名已經有學生帳號了，同一個人不能註冊兩個帳號\n"
+                                   "A student account with this name already exists. One person cannot register two accounts.")
+
+
 def unique_error(error: psycopg.errors.UniqueViolation) -> HTTPException:
     message = UNIQUE_MESSAGES.get(error.diag.constraint_name,
                                   "資料重複，請檢查後再送出\nSome of this data already exists. Please check and try again.")
@@ -112,7 +133,9 @@ def unique_error(error: psycopg.errors.UniqueViolation) -> HTTPException:
 
 @router.post("/register", status_code=201)
 def register(data: RegisterInput):
-    """學生：學校信箱＋中文姓名，註冊後等管理員審核。老師：輸入邀請碼，註冊後直接可以登入。"""
+    """學生：學校信箱＋中文姓名，註冊後等管理員審核；信箱（學號）和姓名都不能和已有的學生帳號重複。
+    老師：輸入邀請碼，註冊後直接可以登入。
+    """
     if not data.confirmed:
         raise HTTPException(status_code=422,
                             detail="請先確認資料正確再送出\nPlease confirm your details before submitting.")
@@ -165,6 +188,9 @@ def register(data: RegisterInput):
                     raise HTTPException(status_code=422,
                                         detail="邀請碼不正確、已經用過或已過期\n"
                                                "The invite code is wrong, already used, or expired.")
+
+            if data.role == "student":
+                check_student_name(cursor, name, username, email)
 
             cursor.execute(
                 """INSERT INTO users (username, password, name, role, department, email,
@@ -251,6 +277,15 @@ def update_user(user_id: int, data: UserUpdate, admin: dict = Depends(require_ad
             if not changes:
                 return current
 
+            # 退回註冊 = 刪除帳號（DELETE /api/admin/users/{id}），不能再把帳號改成「未通過」
+            if changes.get("status") == "rejected":
+                raise HTTPException(status_code=422,
+                                    detail="不能改成「未通過」：要退回註冊申請，請按「等待審核的註冊」的「退回」，帳號會直接刪除；"
+                                           "已核准的帳號要禁止登入，請把帳號改成停用\n"
+                                           "Accounts can no longer be set to Rejected. To reject a registration, use Reject under "
+                                           "Registrations Awaiting Review (the account is deleted). To stop an approved account "
+                                           "from logging in, set it to Disabled.")
+
             if user_id == admin["id"] and changes.keys() & {"role", "status", "is_active"}:
                 raise HTTPException(status_code=422,
                                     detail="不能變更自己的身分、審核狀態或停用自己的帳號\n"
@@ -274,6 +309,38 @@ def update_user(user_id: int, data: UserUpdate, admin: dict = Depends(require_ad
     logger.info("管理員 user_id=%s 修改帳號 user_id=%s 欄位=%s %s",
                 admin["id"], user_id, ",".join(sorted(changes)), summary or "")
     return updated
+
+
+@router.delete("/admin/users/{user_id}", status_code=204)
+def reject_registration(user_id: int, admin: dict = Depends(require_admin)):
+    """退回註冊申請：直接刪除帳號（限管理員，只能刪審核中的帳號）。
+    刪除後對方可以用同一個信箱、學號重新註冊。已核准的帳號不能刪，要禁止登入請改成停用。
+    """
+    with db_connection() as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT id, username, name, role, status FROM users WHERE id = %s FOR UPDATE", (user_id,))
+        user = cursor.fetchone()
+        if user is None:
+            raise HTTPException(status_code=404, detail="找不到這個帳號\nAccount not found.")
+        if user["status"] != "pending":
+            raise HTTPException(status_code=409,
+                                detail="只有審核中的註冊申請可以退回；已核准的帳號要禁止登入，請把帳號改成停用\n"
+                                       "Only pending registrations can be rejected. To stop an approved account "
+                                       "from logging in, set it to Disabled.")
+        # 審核中的帳號不能登入，照理不會有課程或預約；曾經核准過、又被改回審核中的帳號才可能有，那就不刪
+        cursor.execute("SELECT 1 FROM courses WHERE teacher_id = %s LIMIT 1", (user_id,))
+        if cursor.fetchone() is not None:
+            raise HTTPException(status_code=409,
+                                detail="這個帳號有授課的課程，不能刪除，請改成停用\n"
+                                       "This account teaches courses, so it cannot be deleted. Please disable it instead.")
+        try:
+            cursor.execute("DELETE FROM users WHERE id = %s", (user_id,))
+        except psycopg.errors.ForeignKeyViolation as error:
+            raise HTTPException(status_code=409,
+                                detail="這個帳號有預約紀錄，不能刪除，請改成停用\n"
+                                       "This account has reservations, so it cannot be deleted. Please disable it instead.") from error
+
+    logger.info("管理員 user_id=%s 退回註冊並刪除帳號 user_id=%s username=%s role=%s",
+                admin["id"], user_id, user["username"], user["role"])
 
 
 # ===== 老師邀請碼（限管理員）=====

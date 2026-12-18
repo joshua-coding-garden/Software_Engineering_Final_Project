@@ -142,15 +142,21 @@ async function updateUser(id, changes) {
   return updated;
 }
 
+// 核准：改成已核准。退回：直接刪除這個帳號（對方可以用同一個信箱、學號重新註冊）
 async function reviewRegistration(id, approve) {
   const user = users.find(item => item.id === id);
-  if (!approve && !confirm(`確定要退回「${user.name}」的註冊申請嗎？退回後對方不能登入。\n`
-    + `Reject the registration of "${user.name}"? They will not be able to log in.`)) return;
+  if (!approve && !confirm(`確定要退回「${user.name}」的註冊申請嗎？退回後這個帳號會直接刪除，對方要重新註冊。\n`
+    + `Reject the registration of "${user.name}"? The account will be deleted and they will need to register again.`)) return;
   try {
-    await updateUser(id, { status: approve ? 'approved' : 'rejected' });
+    if (approve) {
+      await updateUser(id, { status: 'approved' });
+    } else {
+      await request(`/api/admin/users/${id}`, { method: 'DELETE' });
+      document.dispatchEvent(new Event('site:review-updated'));
+    }
     showMessage(approve
       ? `已核准「${user.name}」，對方現在可以登入了。\nApproved "${user.name}". They can log in now.`
-      : `已退回「${user.name}」的註冊申請。\nRejected the registration of "${user.name}".`);
+      : `已退回「${user.name}」的註冊申請，帳號已刪除。\nRejected the registration of "${user.name}" and deleted the account.`);
     await Promise.all([loadUsers(), loadLogs()]);
   } catch (error) {
     showMessage(error.message, true);
@@ -170,6 +176,9 @@ function openEdit(id) {
   $('editStudentId').value = editing.student_id || '';
   $('editEmail').value = editing.email || '';
   $('editPhone').value = editing.phone || '';
+  // 退回註冊 = 刪除帳號，所以不能改成「未通過」；只有以前就是未通過的帳號才看得到這個選項
+  const rejectedOption = $('editStatus').querySelector('option[value="rejected"]');
+  rejectedOption.hidden = rejectedOption.disabled = editing.status !== 'rejected';
   $('editStatus').value = editing.status;
   $('editActive').value = String(editing.is_active);
   $('editPassword').value = '';
