@@ -35,6 +35,8 @@ UNIQUE_MESSAGES = {
     "users_email_key": "這個信箱已經註冊過\nThis email address is already registered.",
     "users_student_id_key": "這個學號已經註冊過\nThis student ID is already registered.",
 }
+# 學生註冊時這三個重複：學號（帳號就是學號）或學校信箱已經註冊過
+STUDENT_DUPLICATE_KEYS = ("users_username_key", "users_email_key", "users_student_id_key")
 
 INVITE_SELECT = """
     SELECT i.code, i.note, i.created_at, i.expires_at, i.used_at,
@@ -102,27 +104,6 @@ def check_email(email: str):
         raise HTTPException(status_code=422, detail="請輸入有效的電子郵件\nPlease enter a valid email address.")
 
 
-def check_student_name(cursor, name: str, username: str, email: str):
-    """學生註冊：一個人只能有一個帳號。信箱（學號）重複由資料庫的 UNIQUE 擋；
-    這裡擋同一個姓名換一個學號再註冊：姓名和已經有的學生帳號一樣就不能註冊。
-    未通過的帳號不算。信箱或學號相同的那一筆不在這裡比，讓 INSERT 回報「學號已經註冊過」，訊息比較準。
-    """
-    # 鎖住這個姓名到交易結束：兩個人同時用同一個姓名註冊時，第二個會等第一個寫完再檢查
-    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"student-name:{name}",))
-    cursor.execute(
-        """SELECT 1 FROM users
-           WHERE role = 'student' AND status <> 'rejected' AND name = %s
-             AND username <> %s AND email IS DISTINCT FROM %s
-           LIMIT 1""",
-        (name, username, email),
-    )
-    if cursor.fetchone() is not None:
-        logger.warning("學生註冊失敗：姓名已經有學生帳號 username=%s", username)
-        raise HTTPException(status_code=409,
-                            detail="這個姓名已經有學生帳號了，同一個人不能註冊兩個帳號\n"
-                                   "A student account with this name already exists. One person cannot register two accounts.")
-
-
 def unique_error(error: psycopg.errors.UniqueViolation) -> HTTPException:
     message = UNIQUE_MESSAGES.get(error.diag.constraint_name,
                                   "資料重複，請檢查後再送出\nSome of this data already exists. Please check and try again.")
@@ -133,7 +114,7 @@ def unique_error(error: psycopg.errors.UniqueViolation) -> HTTPException:
 
 @router.post("/register", status_code=201)
 def register(data: RegisterInput):
-    """學生：學校信箱＋中文姓名，註冊後等管理員審核；信箱（學號）和姓名都不能和已有的學生帳號重複。
+    """學生：學校信箱＋中文姓名，註冊後等管理員審核；學號、學校信箱都只能註冊一次（資料庫的 UNIQUE 擋重複），姓名不限制。
     老師：輸入邀請碼，註冊後直接可以登入。
     """
     if not data.confirmed:
@@ -189,9 +170,6 @@ def register(data: RegisterInput):
                                         detail="邀請碼不正確、已經用過或已過期\n"
                                                "The invite code is wrong, already used, or expired.")
 
-            if data.role == "student":
-                check_student_name(cursor, name, username, email)
-
             cursor.execute(
                 """INSERT INTO users (username, password, name, role, department, email,
                                       phone, student_id, status)
@@ -207,9 +185,18 @@ def register(data: RegisterInput):
                     (user_id, code),
                 )
     except psycopg.errors.UniqueViolation as error:
-        # 學生的帳號就是學號：帳號重複其實就是學號已經註冊過
-        if data.role == "student" and error.diag.constraint_name == "users_username_key":
-            raise HTTPException(status_code=409, detail=UNIQUE_MESSAGES["users_student_id_key"]) from error
+        # 學生用學號和學校信箱限制：兩個都只能註冊一次（資料庫的 UNIQUE 擋）。
+        # 學生的帳號就是學號，所以帳號重複也是學號重複
+        constraint = error.diag.constraint_name
+        if data.role == "student" and constraint in STUDENT_DUPLICATE_KEYS:
+            logger.warning("學生註冊失敗：%s 重複 username=%s", constraint, username)
+            if constraint == "users_email_key":
+                taken, taken_en = f"信箱 {email} 已經註冊過", f"The email {email} is already registered."
+            else:
+                taken, taken_en = f"學號 {student_id} 已經註冊過", f"Student ID {student_id} is already registered."
+            raise HTTPException(status_code=409,
+                                detail=f"{taken}，一個學號、一個學校信箱都只能註冊一次\n"
+                                       f"{taken_en} Each student ID and school email can be registered only once.") from error
         raise unique_error(error) from error
 
     logger.info("註冊 user_id=%s username=%s role=%s status=%s invite_code=%s",
