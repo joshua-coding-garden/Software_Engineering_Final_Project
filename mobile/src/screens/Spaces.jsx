@@ -87,6 +87,22 @@ function SpaceDetail({ space, onClose, onBook }) {
       </dl>
       {space.notes ? <p className="muted">{space.notes}</p> : null}
 
+      {space.photo_ids?.length ? (
+        <section>
+          <h3><Bi zh="空間照片" en="Space Photos" /></h3>
+          <div className="space-photo-grid">
+            {space.photo_ids.map((id, index) => {
+              const url = `/api/spaces/${space.space_id}/photos/${id}`;
+              return (
+                <a key={id} href={url} target="_blank" rel="noopener">
+                  <img src={url} alt={`${space.room_name} 照片 ${index + 1} / Photo ${index + 1}`} />
+                </a>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       <h3><Bi zh={`${space.floor_code} 平面圖`} en="Floor plan — drag to pan" /></h3>
       <FloorMap space={space} />
       {PINS[space.room_code] ? null : (

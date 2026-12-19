@@ -1,11 +1,24 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>空間管理員 Space Admin</title>
 <link rel="stylesheet" href="/static/site-header.css">
-<style>body{margin:0;font:16px system-ui,'Microsoft JhengHei',sans-serif;color:#273247}main{max-width:1100px;margin:32px auto;padding:0 18px}h1{color:#319da5}h1 .bi>small{font-size:14px;font-weight:400}form{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0;align-items:center}input,select,textarea,button{padding:9px;border:1px solid #ccd2da;border-radius:5px;font:inherit}input,select{flex:1;min-width:130px}select{flex:0 1 auto}textarea{flex:1 1 100%;min-width:0;resize:vertical}#editor[aria-busy=true]{opacity:.75}button{cursor:pointer;background:#62b9bd;color:white;border:0}.danger{background:#c74d56}.room{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;padding:12px;border-bottom:1px solid #ddd;align-items:center}.hint{color:#697586}#editor{padding:16px;background:#f4f6f7;border-radius:8px}a{color:#287c83}@media(max-width:650px){.room{grid-template-columns:1fr 1fr}}</style></head>
+<style>body{margin:0;font:16px system-ui,'Microsoft JhengHei',sans-serif;color:#273247}main{max-width:1100px;margin:32px auto;padding:0 18px}h1{color:#319da5}h1 .bi>small{font-size:14px;font-weight:400}form{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0;align-items:center}input,select,textarea,button{padding:9px;border:1px solid #ccd2da;border-radius:5px;font:inherit}input,select{flex:1;min-width:130px}select{flex:0 1 auto}textarea{flex:1 1 100%;min-width:0;resize:vertical}#editor[aria-busy=true]{opacity:.75}button{cursor:pointer;background:#62b9bd;color:white;border:0}.danger{background:#c74d56}.room{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;padding:12px;border-bottom:1px solid #ddd;align-items:center}.hint{color:#697586}#editor{padding:16px;background:#f4f6f7;border-radius:8px}a{color:#287c83}@media(max-width:650px){.room{grid-template-columns:1fr 1fr}}
+.photo-field{flex:1 1 100%;min-width:0;margin:0;padding:12px;border:1px solid #ccd2da;border-radius:6px}
+.photo-field legend{padding:0 5px;font-weight:600}
+.photo-field .hint{font-size:.85rem;margin:4px 0 10px}
+.photo-field input[type=file]{box-sizing:border-box;max-width:100%;background:#fff}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.photo-card{margin:0;background:#fff;border:1px solid #ccd2da;border-radius:6px;overflow:hidden}
+.photo-card img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#eef1f2}
+.photo-actions{display:flex;flex-wrap:wrap;gap:6px;padding:7px}
+.photo-actions button{flex:1;background:#fff;color:#287c83;border:1px solid #ccd2da}
+.photo-actions button[data-remove]{color:#a33c48}
+.photo-status{margin:6px 0 0;color:#a33c48}
+.photo-status:empty{display:none}
+</style></head>
 <body><header id="siteHeader" class="site-header"></header>
 <script src="/static/site-header.js"></script>
-<main><h1><span class="bi"><span>管理員｜空間資料管理</span><small lang="en">Admin · Space Data Management</small></span></h1><p class="hint">限管理員（系辦行政人員）使用：可新增、編輯、刪除空間資料。帳號與其他系統共用，請由登入頁登入。<span class="english">For administrators (department office staff) only: add, edit and delete spaces. Accounts are shared with the other systems, so please log in from the login page.</span></p>
-<p id="status" class="hint" role="status"></p>
+<main><h1><span class="bi"><span>管理員｜空間資料管理</span><small lang="en">Admin · Space Data Management</small></span></h1>
+<p><a href="/"><span class="bi"><span>返回空間查詢</span><small lang="en">Back to Space Search</small></span></a></p>
 <form id="editor">
   <input id="code" aria-label="空間編號 / Room code" placeholder="空間編號 / Room code" required maxlength="20">
   <input id="name" aria-label="教室名稱 / Room name" placeholder="教室名稱 / Room name" required maxlength="120">
@@ -16,11 +29,21 @@
   <input id="unit" maxlength="100" aria-label="管理單位 / Managing unit" placeholder="管理單位 / Managing unit">
   <select id="bookable" aria-label="借用狀態 / Booking status"><option value="">借用狀態未提供 Status not provided</option><option value="true">開放借用 Open for booking</option><option value="false">暫停借用 Booking paused</option></select>
   <textarea id="notes" rows="3" aria-label="詳細資訊與備註 / Details and notes" placeholder="詳細資訊與備註 / Details and notes"></textarea>
+  <fieldset id="photoField" class="photo-field">
+    <legend><span class="bi"><span>空間照片</span><small lang="en">Space Photos</small></span></legend>
+    <label for="photos"><span class="bi"><span>加入照片</span><small lang="en">Add Photos</small></span></label>
+    <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="photoHint photoStatus">
+    <p id="photoHint" class="hint">照片會公開顯示於空間查詢。支援 JPG、PNG、WebP，最多 6 張，每張 5 MB。<small class="english" lang="en">Photos appear in public Space Search. Up to 6 JPG, PNG or WebP photos, 5 MB each.</small></p>
+    <div id="photoGrid" class="photo-grid"></div>
+    <p id="photoStatus" class="photo-status" role="status"></p>
+  </fieldset>
   <button id="save" type="submit"><span class="bi"><span>新增空間</span><small lang="en">Add Space</small></span></button>
   <button id="cancel" type="button" hidden><span class="bi"><span>取消編輯</span><small lang="en">Cancel Editing</small></span></button>
-</form><div id="spaces"></div></main>
+</form><p id="status" class="hint" role="status"></p><div id="spaces"></div></main>
 <script>
-const $=id=>document.getElementById(id), state={editing:null};
+const $=id=>document.getElementById(id), state={editing:null, originalPhotos:[], photos:[]};
+const maxPhotos=6;
+const maxPhotoBytes=5*1024*1024;
 // 空間型態的英文（中文下面一行小字）；資料庫存的還是中文
 const typeNamesEn={"研討室":"Seminar Room","會議室":"Meeting Room","會議廳":"Conference Hall","一般教室":"Classroom","階梯教室":"Lecture Hall","研究室":"Research Room","辦公室":"Office","系辦":"Department Office"};
 // 訊息是「中文\nEnglish」：中文一行、英文小字一行（bi()、setBi() 在 site-header.js）
@@ -50,6 +73,87 @@ async function load(editId=null){
   }catch(error){message(error.message)}
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function photoMessage(text){setBi($('photoStatus'),text)}
+function selectedPhotos(files, total){
+  if(total>maxPhotos){
+    photoMessage('每個空間最多可加入 6 張照片\nA space can have up to 6 photos.');
+    return null;
+  }
+  if(files.some(file=>file.size>maxPhotoBytes)){
+    photoMessage('每張照片最多 5 MB\nEach photo must be 5 MB or smaller.');
+    return null;
+  }
+  photoMessage('');
+  return files.map(file=>({file,url:URL.createObjectURL(file)}));
+}
+
+function renderPhotos(){
+  const cards=state.photos.map((photo,index)=>{
+    const card=document.createElement('div');
+    card.className='photo-card';
+    card.innerHTML=`
+      <img>
+      <div class="photo-actions">
+        <input type="file" hidden accept="image/jpeg,image/png,image/webp">
+        <button type="button" data-replace>${bi('更換','Replace')}</button>
+        <button type="button" data-remove>${bi('移除','Remove')}</button>
+      </div>`;
+    const image=card.querySelector('img');
+    image.src=photo.url??`/api/spaces/${state.editing}/photos/${photo.id}`;
+    image.alt=`空間照片 ${index+1} / Space photo ${index+1}`;
+    const input=card.querySelector('input');
+    const replace=card.querySelector('[data-replace]');
+    const remove=card.querySelector('[data-remove]');
+    replace.setAttribute('aria-label',`更換照片 ${index+1} / Replace photo ${index+1}`);
+    remove.setAttribute('aria-label',`移除照片 ${index+1} / Remove photo ${index+1}`);
+    replace.onclick=()=>input.click();
+    input.onchange=()=>{
+      const files=Array.from(input.files);
+      input.value='';
+      if(!files.length)return;
+      const replacement=selectedPhotos(files,state.photos.length);
+      if(!replacement)return;
+      forgetPhotoPreview(photo);
+      state.photos[index]=replacement[0];
+      renderPhotos();
+      $('photoGrid').querySelectorAll('[data-replace]')[index]?.focus();
+    };
+    remove.onclick=()=>{
+      forgetPhotoPreview(photo);
+      state.photos.splice(index,1);
+      photoMessage('');
+      renderPhotos();
+      const next=$('photoGrid').querySelectorAll('[data-remove]')[index]??$('photos');
+      next.focus();
+    };
+    return card;
+  });
+  $('photoGrid').replaceChildren(...cards);
+}
+
+function forgetPhotoPreview(photo){
+  if(photo.url)URL.revokeObjectURL(photo.url);
+}
+
+function resetPhotos(ids=[]){
+  state.photos.forEach(forgetPhotoPreview);
+  state.originalPhotos=ids;
+  state.photos=ids.map(id=>({id}));
+  $('photos').value='';
+  photoMessage('');
+  renderPhotos();
+}
+
+$('photos').onchange=()=>{
+  const files=Array.from($('photos').files);
+  $('photos').value='';
+  if(!files.length)return;
+  const added=selectedPhotos(files,state.photos.length+files.length);
+  if(!added)return;
+  state.photos.push(...added);
+  renderPhotos();
+};
+
 function edit(room){
   if($('editor').getAttribute('aria-busy')==='true')return;
   state.editing=room.space_id;
@@ -62,6 +166,7 @@ function edit(room){
   $('unit').value=room.management_unit??'';
   $('bookable').value=room.is_bookable==null?'':String(room.is_bookable);
   $('notes').value=room.notes??'';
+  resetPhotos(room.photo_ids??[]);
   saveButton(true);
   $('cancel').hidden=false;
   $('name').focus({preventScroll:true});
@@ -71,6 +176,7 @@ function edit(room){
 function resetEditor(){
   $('editor').reset();
   state.editing=null;
+  resetPhotos();
   saveButton(false);
   $('cancel').hidden=true;
   const url=new URL(location.href);
@@ -79,7 +185,15 @@ function resetEditor(){
     history.replaceState(null,'',url);
   }
 }
-async function remove(id){if(!confirm('確定刪除這筆空間資料？\nDelete this space?'))return;try{await request(`/api/admin/spaces/${id}`,{method:'DELETE'});message('已刪除空間\nSpace deleted.');load()}catch(e){message(e.message)}}
+async function remove(id){
+  if($('editor').getAttribute('aria-busy')==='true'||!confirm('確定刪除這筆空間資料？\nDelete this space?'))return;
+  try{
+    await request(`/api/admin/spaces/${id}`,{method:'DELETE'});
+    if(state.editing===Number(id))resetEditor();
+    message('已刪除空間\nSpace deleted.');
+    await load();
+  }catch(error){message(error.message)}
+}
 $('editor').onsubmit=async event=>{
   event.preventDefault();
   const editor=$('editor');
@@ -89,11 +203,20 @@ $('editor').onsubmit=async event=>{
   editor.setAttribute('aria-busy','true');
   $('save').disabled=true;
   $('cancel').disabled=true;
+  $('photoField').disabled=true;
   try{
-    await request(editing?`/api/admin/spaces/${editing}`:'/api/admin/spaces',{
+    const body=new FormData();
+    body.append('details',JSON.stringify({
+      space:data(),
+      original_photo_ids:state.originalPhotos,
+      photo_order:state.photos.map(photo=>photo.id??null)
+    }));
+    state.photos.forEach(photo=>{
+      if(photo.file)body.append('uploads',photo.file);
+    });
+    await request(editing?`/api/admin/spaces/${editing}/with-photos`:'/api/admin/spaces/with-photos',{
       method:editing?'PUT':'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(data())
+      body
     });
     resetEditor();
     message(editing?'空間資料已更新\nSpace updated.':'空間已新增\nSpace added.');
@@ -103,6 +226,7 @@ $('editor').onsubmit=async event=>{
     editor.removeAttribute('aria-busy');
     $('save').disabled=false;
     $('cancel').disabled=false;
+    $('photoField').disabled=false;
   }
 };
 $('cancel').onclick=resetEditor;

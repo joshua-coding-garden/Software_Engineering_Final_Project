@@ -417,6 +417,9 @@ legend { padding: 0 6px; font-weight: 700; color: var(--navy); }
 }
 
 /* ---------- 平面圖與全景 ---------- */
+.space-photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.space-photo-grid img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: contain; background: #eef1f2; border-radius: 6px; }
+
 .map-viewport {
   flex: none;
   height: 260px;

@@ -22,6 +22,10 @@
     .map-controls button:hover:not(:disabled),.room-edit:hover{background:#f2fbfb;border-color:#82c2c5}
     .map-controls button:disabled{opacity:.5;cursor:default}
     .room-description .room-notes{display:block;white-space:pre-line;overflow-wrap:anywhere;margin:3px 0 0}
+    .room-photos{padding:10px 12px;border:1px solid #82c2c5;border-block:0;background:#f2fbfb}
+    .room-photos h3{margin:0 0 7px;font-size:14px}
+    .room-photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:7px}
+    .room-photo-grid img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#e8eff1;border-radius:5px}
     .map-viewport{aspect-ratio:16/9;overflow:auto}
     .map-viewport:focus-visible{outline:2px solid #287c83;outline-offset:-2px}
     .map-stage{width:calc(var(--map-zoom,1) * 100%)}
@@ -136,7 +140,65 @@
       finally{clearTimeout(timeout)}if(serial===requestSerial)render();
     }
     function visibleFloors(){if(floorEl.value)return [floorEl.value];const active=Boolean(typeEl.value||capacityEl.value||queryEl.value.trim());if(!active)return floors.slice();return floors.filter(f=>currentSpaces.some(r=>r.floor_code===f))}
-    function renderRooms(){const n=currentSpaces.length;countEl.innerHTML=bi(`共 ${n} 個空間`,`${n} ${n===1?"space":"spaces"}`);if(!n){listEl.innerHTML=`<div class="empty">${bi("沒有符合條件的空間，請調整篩選條件。","No spaces match. Please change the filters.")}</div>`;return}listEl.innerHTML="";currentSpaces.forEach(room=>{const item=document.createElement("button");item.type="button";const selected=selectedId===room.space_id;item.className="room-item"+(selected?" selected":"");item.setAttribute("aria-pressed",selected);item.dataset.roomId=room.space_id;const cap=room.capacity==null?`<span class="unknown">${bi("容納人數未提供","Capacity not provided")}</span>`:bi(`可容納 ${room.capacity} 人`,`Seats ${room.capacity}`);const booking=room.is_bookable===true?bi("開放借用","Open for booking"):room.is_bookable===false?bi("暫停借用","Booking paused"):bi("借用狀態未提供","Booking status not provided");const unit=room.management_unit?esc(room.management_unit):bi("管理單位未提供","Unit not provided");item.innerHTML=`<div class="room-titleline"><span class="room-name"><span class="room-code">${esc(room.room_code)}</span>　${bi(room.room_name,room.room_name_en)}</span><span class="type-pill">${bi(room.space_type,typeNamesEn[room.space_type])}</span></div><p class="room-description"><span>${bi(floorNames[room.floor_code]||room.floor_code,floorNamesEn[room.floor_code])}</span><span>${cap}</span><span>${unit}</span></p><p class="room-description">${booking}${room.notes?`<span class="room-notes">${esc(room.notes)}</span>`:""}</p>`;item.addEventListener("click",()=>selectRoom(room));listEl.appendChild(item);if(selected){const usage=document.createElement("a");usage.className="room-usage";usage.href="/reservations/schedule?space_id="+encodeURIComponent(room.space_id);setBi(usage,"查看這間教室的使用情況（課程與借用週表）→\nSee how this room is used (weekly courses and bookings) →");listEl.appendChild(usage)}})}
+    function roomPhotos(room){
+      const section=document.createElement("div");
+      section.className="room-photos";
+      section.innerHTML=`<h3>${bi("空間照片","Space Photos")}</h3><div class="room-photo-grid"></div>`;
+      const grid=section.querySelector(".room-photo-grid");
+      room.photo_ids.forEach((id,index)=>{
+        const link=document.createElement("a");
+        link.href=`/api/spaces/${room.space_id}/photos/${id}`;
+        link.target="_blank";
+        link.rel="noopener";
+        const image=document.createElement("img");
+        image.src=link.href;
+        image.alt=`${room.room_name} 照片 ${index+1} / Photo ${index+1}`;
+        link.append(image);
+        grid.append(link);
+      });
+      return section;
+    }
+
+    function renderRooms(){
+      const n=currentSpaces.length;
+      countEl.innerHTML=bi(`共 ${n} 個空間`,`${n} ${n===1?"space":"spaces"}`);
+      if(!n){
+        listEl.innerHTML=`<div class="empty">${bi("沒有符合條件的空間，請調整篩選條件。","No spaces match. Please change the filters.")}</div>`;
+        return;
+      }
+      listEl.replaceChildren();
+      currentSpaces.forEach(room=>{
+        const item=document.createElement("button");
+        item.type="button";
+        const selected=selectedId===room.space_id;
+        item.className="room-item"+(selected?" selected":"");
+        item.setAttribute("aria-pressed",selected);
+        item.dataset.roomId=room.space_id;
+        const cap=room.capacity==null
+          ?`<span class="unknown">${bi("容納人數未提供","Capacity not provided")}</span>`
+          :bi(`可容納 ${room.capacity} 人`,`Seats ${room.capacity}`);
+        const booking=room.is_bookable===true?bi("開放借用","Open for booking")
+          :room.is_bookable===false?bi("暫停借用","Booking paused")
+          :bi("借用狀態未提供","Booking status not provided");
+        const unit=room.management_unit?esc(room.management_unit):bi("管理單位未提供","Unit not provided");
+        item.innerHTML=`
+          <div class="room-titleline">
+            <span class="room-name"><span class="room-code">${esc(room.room_code)}</span>　${bi(room.room_name,room.room_name_en)}</span>
+            <span class="type-pill">${bi(room.space_type,typeNamesEn[room.space_type])}</span>
+          </div>
+          <p class="room-description"><span>${bi(floorNames[room.floor_code]||room.floor_code,floorNamesEn[room.floor_code])}</span><span>${cap}</span><span>${unit}</span></p>
+          <p class="room-description">${booking}${room.notes?`<span class="room-notes">${esc(room.notes)}</span>`:""}</p>`;
+        item.addEventListener("click",()=>selectRoom(room));
+        listEl.append(item);
+        if(!selected)return;
+        if(room.photo_ids?.length)listEl.append(roomPhotos(room));
+        const usage=document.createElement("a");
+        usage.className="room-usage";
+        usage.href="/reservations/schedule?space_id="+encodeURIComponent(room.space_id);
+        setBi(usage,"查看這間教室的使用情況（課程與借用週表）→\nSee how this room is used (weekly courses and bookings) →");
+        listEl.append(usage);
+      });
+    }
     function pinSvg(){return '<svg viewBox="0 0 30 40" aria-hidden="true"><path d="M15 1C7.4 1 1.5 6.8 1.5 14.2 1.5 23.5 15 39 15 39s13.5-15.5 13.5-24.8C28.5 6.8 22.6 1 15 1Z" fill="var(--pin)" stroke="#fff" stroke-width="1.5"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>'}
 
     function openPanorama(room){

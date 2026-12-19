@@ -201,7 +201,7 @@ function setBi(el, text) {
     header.querySelector('[data-action="switch"]')
       ?.addEventListener('click', () => logoutTo(`/login?next=${encodeURIComponent(here)}`));
     header.querySelector('[data-action="logout"]')
-      ?.addEventListener('click', () => logoutTo('/login'));
+      ?.addEventListener('click', () => logoutTo('/'));
 
     header.dataset.role = user?.role ?? '';
     header.dispatchEvent(new Event('site:account'));
