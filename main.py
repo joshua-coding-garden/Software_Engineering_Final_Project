@@ -5,8 +5,8 @@ from typing import Optional
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from pydantic import BaseModel, Field, ValidationError
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
@@ -18,6 +18,7 @@ from auth import require_admin, require_admin_page, router as auth_router
 from modules.reservations.admin_app import router as reservations_admin_router
 from modules.reservations.controller import router as reservations_router
 from modules.reservations.items_admin import router as reservations_items_router
+from space_photos import PhotoSelection, save_photos, validate_photo_selection
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -67,6 +68,10 @@ class SpaceInput(BaseModel):
     management_unit: Optional[str] = Field(default=None, max_length=100)
     is_bookable: Optional[bool] = None
     notes: Optional[str] = None
+
+
+class SpacePhotoInput(PhotoSelection):
+    space: SpaceInput
 
 
 def validate_space(space: SpaceInput):
@@ -172,7 +177,9 @@ def list_spaces(
 
     sql = """
         SELECT space_id, room_code, room_name, room_name_en, space_type, floor_code,
-               capacity, management_unit, is_bookable, notes
+               capacity, management_unit, is_bookable, notes,
+               ARRAY(SELECT photo_id FROM space_photos WHERE space_id = spaces.space_id
+                     ORDER BY position, photo_id) AS photo_ids
         FROM spaces
         WHERE """ + " AND ".join(conditions) + " ORDER BY floor_code, room_code"
     try:
@@ -195,7 +202,9 @@ def get_space(space_id: int):
                     """
                     SELECT space_id, room_code, room_name, room_name_en, space_type, floor_code,
                            capacity, management_unit, is_active, is_bookable, notes,
-                           source_url, updated_at
+                           source_url, updated_at,
+                           ARRAY(SELECT photo_id FROM space_photos WHERE space_id = spaces.space_id
+                                 ORDER BY position, photo_id) AS photo_ids
                     FROM spaces WHERE space_id = %s
                     """,
                     (space_id,),
@@ -208,40 +217,94 @@ def get_space(space_id: int):
     return space
 
 
-@app.post("/api/admin/spaces", status_code=201)
-def create_space(space: SpaceInput, user: dict = Depends(require_admin)):
+@app.get("/api/spaces/{space_id}/photos/{photo_id}")
+def get_space_photo(space_id: int, photo_id: int):
+    with db_connection() as connection, connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT p.media_type, p.content
+            FROM space_photos p JOIN spaces s ON s.space_id = p.space_id
+            WHERE p.space_id = %s AND p.photo_id = %s AND s.is_active
+        """, (space_id, photo_id))
+        photo = cursor.fetchone()
+    if photo is None:
+        raise HTTPException(404, "找不到這張照片\nPhoto not found.")
+    return Response(photo["content"], media_type=photo["media_type"], headers={
+        "Cache-Control": "no-cache",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+def save_space(
+    space: SpaceInput,
+    user: dict,
+    space_id: int | None = None,
+    photo_edit: tuple[PhotoSelection, list[tuple[str, bytes]]] | None = None,
+):
     validate_space(space)
+    values = space_values(space)
     try:
         with db_connection() as connection, connection.cursor() as cursor:
-            cursor.execute("""INSERT INTO spaces (room_code, room_name, room_name_en, space_type,
-                floor_code, capacity, management_unit, is_bookable, notes)
-                VALUES (%(room_code)s, %(room_name)s, %(room_name_en)s, %(space_type)s,
-                %(floor_code)s, %(capacity)s, %(management_unit)s, %(is_bookable)s, %(notes)s)
-                RETURNING space_id""", space_values(space))
-            space_id = cursor.fetchone()["space_id"]
+            if space_id is None:
+                cursor.execute("""INSERT INTO spaces (room_code, room_name, room_name_en, space_type,
+                    floor_code, capacity, management_unit, is_bookable, notes)
+                    VALUES (%(room_code)s, %(room_name)s, %(room_name_en)s, %(space_type)s,
+                    %(floor_code)s, %(capacity)s, %(management_unit)s, %(is_bookable)s, %(notes)s)
+                    RETURNING space_id""", values)
+            else:
+                cursor.execute("""UPDATE spaces SET room_code=%(room_code)s, room_name=%(room_name)s,
+                    room_name_en=%(room_name_en)s, space_type=%(space_type)s, floor_code=%(floor_code)s,
+                    capacity=%(capacity)s, management_unit=%(management_unit)s,
+                    is_bookable=%(is_bookable)s, notes=%(notes)s,
+                    updated_at=NOW() WHERE space_id=%(space_id)s RETURNING space_id""",
+                    {**values, "space_id": space_id})
+            saved = cursor.fetchone()
+            if saved is None:
+                raise HTTPException(404, "找不到這個空間\nSpace not found.")
+            if photo_edit is not None:
+                save_photos(cursor, saved["space_id"], *photo_edit)
     except psycopg.errors.UniqueViolation as error:
         raise HTTPException(status_code=409, detail="空間編號已存在\nThis room code already exists.") from error
-    logger.info("管理員 user_id=%s 新增空間 space_id=%s room_code=%r", user["id"], space_id, space.room_code)
-    return {"space_id": space_id}
+    logger.info("管理員 user_id=%s %s空間 space_id=%s room_code=%r",
+                user["id"], "新增" if space_id is None else "修改", saved["space_id"], space.room_code)
+    return saved
+
+
+@app.post("/api/admin/spaces", status_code=201)
+def create_space(space: SpaceInput, user: dict = Depends(require_admin)):
+    return save_space(space, user)
 
 
 @app.put("/api/admin/spaces/{space_id}")
 def update_space(space_id: int, space: SpaceInput, user: dict = Depends(require_admin)):
-    validate_space(space)
+    return save_space(space, user, space_id)
+
+
+def save_space_with_photos(details: str, uploads: list[UploadFile], user: dict, space_id: int | None = None):
     try:
-        with db_connection() as connection, connection.cursor() as cursor:
-            cursor.execute("""UPDATE spaces SET room_code=%(room_code)s, room_name=%(room_name)s,
-                room_name_en=%(room_name_en)s, space_type=%(space_type)s, floor_code=%(floor_code)s,
-                capacity=%(capacity)s, management_unit=%(management_unit)s,
-                is_bookable=%(is_bookable)s, notes=%(notes)s,
-                updated_at=NOW() WHERE space_id=%(space_id)s RETURNING space_id""",
-                {**space_values(space), "space_id": space_id})
-            if cursor.fetchone() is None:
-                raise HTTPException(status_code=404, detail="找不到這個空間\nSpace not found.")
-    except psycopg.errors.UniqueViolation as error:
-        raise HTTPException(status_code=409, detail="空間編號已存在\nThis room code already exists.") from error
-    logger.info("管理員 user_id=%s 修改空間 space_id=%s room_code=%r", user["id"], space_id, space.room_code)
-    return {"space_id": space_id}
+        selection = SpacePhotoInput.model_validate_json(details)
+    except ValidationError as error:
+        raise HTTPException(422, "請檢查空間欄位與照片數量\nCheck the space fields and photo count.") from error
+    photos = validate_photo_selection(selection, uploads)
+    return save_space(selection.space, user, space_id, photo_edit=(selection, photos))
+
+
+@app.post("/api/admin/spaces/with-photos", status_code=201)
+def create_space_with_photos(
+    details: str = Form(),
+    uploads: list[UploadFile] | None = File(None),
+    user: dict = Depends(require_admin),
+):
+    return save_space_with_photos(details, uploads or [], user)
+
+
+@app.put("/api/admin/spaces/{space_id}/with-photos")
+def update_space_with_photos(
+    space_id: int,
+    details: str = Form(),
+    uploads: list[UploadFile] | None = File(None),
+    user: dict = Depends(require_admin),
+):
+    return save_space_with_photos(details, uploads or [], user, space_id)
 
 
 @app.delete("/api/admin/spaces/{space_id}", status_code=204)
