@@ -222,14 +222,40 @@ tr.editing td { background: #f2fbfb; }
 }
 
 /* ---------- 週曆 ---------- */
+/* 週課表是 CSS grid（欄、列由 courses.js 的 renderCalendar 設定）：
+   第一列是星期，第一欄是節次；底下是空白格子（.cal-cell），課程方塊（.cal-item）蓋在格子上，
+   跨好幾節的課是一個長方塊，時間重疊的課並排 */
 .calendar-wrap { overflow-x: auto; }
-table.calendar { min-width: 900px; table-layout: fixed; }
-.calendar th, .calendar td { border: 1px solid #eee; vertical-align: top; }
-.calendar thead th { text-align: center; }
-.calendar thead th.today { background: #e8f6f6; color: var(--teal-dark); }
-.calendar th.period { width: 92px; text-align: center; vertical-align: middle; color: var(--ink); }
-.calendar th.period small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
-.calendar td { height: 56px; padding: 4px; white-space: normal; }
+/* 最小寬度 = 節次欄 + 每一天的寬度比例 × --day-min-width（courses.js 設定），再窄就左右捲動 */
+.calendar {
+  --period-width: 92px;
+  --row-height: 56px;
+  --day-min-width: 100px;
+  display: grid;
+  border-top: 1px solid #eee;
+  border-left: 1px solid #eee;
+  font-size: 14px;
+}
+.cal-head, .cal-period, .cal-cell { border-right: 1px solid #eee; border-bottom: 1px solid #eee; }
+.cal-head { padding: 8px 4px; background: #fafbfc; color: var(--ink); font-weight: 600; text-align: center; }
+.cal-head.today { background: #e8f6f6; color: var(--teal-dark); }
+.cal-period { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 4px; color: var(--ink); font-weight: 600; }
+.cal-period small { color: var(--muted); font-size: 11px; font-weight: 400; }
+/* 課程方塊蓋在格子上面；四周留一點空，看得到格線，也分得出並排的兩門課 */
+.cal-item { z-index: 1; min-width: 0; padding: 3px; container-type: inline-size; }
+/* 英文照音節斷字（加連字號），不會從單字中間硬切 */
+.cal-item .chip { height: 100%; margin: 0; overflow-wrap: break-word; hyphens: auto; }
+/* 並排後方塊很窄時，字小一點、類別標籤只留中文，方塊不會被拉得太長 */
+@container (max-width: 110px) {
+  .cal-item .chip { padding: 3px 4px; font-size: 11px; }
+  .cal-item .chip .chip-cat small { display: none; }
+}
+/* 再窄就只留中文：英文單字放不下會從中間被切斷；點方塊跳到下方清單可以看完整的中英文 */
+@container (max-width: 80px) {
+  .cal-item .chip small[lang="en"] { display: none; }
+}
+/* 拖曳課程時其他方塊變淡，看得到底下要放的格子 */
+.calendar.moving .cal-item { opacity: .55; }
 /* 方塊的底色和字色是領域類別的配色（下面「領域類別」那一段的 .cat-*）；沒有類別時是深藍底白字 */
 .chip { margin-bottom: 4px; padding: 4px 6px; border-radius: 5px; background: var(--cat-fill, var(--navy)); color: var(--cat-ink, #fff); font-size: 12px; line-height: 1.35; }
 /* 淡色底的類別（通識、體育）：類別顏色的細框，左邊加粗，和白色的格子分得開 */
@@ -269,7 +295,7 @@ strong .bi > small { font-weight: 400; }
 
 /* ---------- 學生：左邊找課、右邊我的課表 ---------- */
 .main-grid.with-picker { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start; }
-.main-grid.with-picker table.calendar { min-width: 620px; }
+.main-grid.with-picker .calendar { --day-min-width: 85px; }
 @media (max-width: 900px) {
   .main-grid.with-picker { grid-template-columns: 1fr; }
 }
@@ -322,18 +348,18 @@ strong .bi > small { font-weight: 400; }
 .chip[data-course-id]:focus-visible { outline: 3px solid var(--teal-dark); outline-offset: 2px; }
 .chip.draggable, .pick-item[draggable="true"] { cursor: grab; }
 /* 老師、學生選取時段：空白格滑過時淡綠底；按住拉過的格子變深，已經有課的格子是紅色 */
-.calendar.slot-selectable td[data-weekday] { cursor: cell; user-select: none; }
-.calendar.slot-selectable td[data-weekday]:empty:not(.slot-selected):hover { background: #f2fbfb; }
-.calendar td.slot-selected { background: #c6e6e8; box-shadow: inset 0 0 0 2px var(--teal-dark); }
-.calendar td.slot-selected.slot-busy { background: #f7d4d7; box-shadow: inset 0 0 0 2px var(--danger); }
+.calendar.slot-selectable .cal-cell { cursor: cell; user-select: none; }
+.calendar.slot-selectable .cal-cell:not([data-busy], .slot-selected):hover { background: #f2fbfb; }
+.calendar .cal-cell.slot-selected { background: #c6e6e8; box-shadow: inset 0 0 0 2px var(--teal-dark); }
+.calendar .cal-cell.slot-selected.slot-busy { background: #f7d4d7; box-shadow: inset 0 0 0 2px var(--danger); }
 /* 學生找課上方的「時段」列（沒有課時是紅色） */
 .slot-filter { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; background: #e8f6f6; color: #1f6f74; font-size: 13px; font-weight: 600; }
 .slot-filter.empty { background: #fdecee; color: #a8323d; }
 .slot-filter button { flex: none; padding: 4px 10px; font-size: 12px; }
 .chip.dragging, .pick-item.dragging { opacity: .4; }
-.main-grid.with-picker .chip { overflow-wrap: anywhere; }
+.main-grid.with-picker .tba-list .chip { overflow-wrap: anywhere; }
 #calendarCard.enrollment-target { outline: 2px dashed #319da5; outline-offset: -2px; }
-.calendar td.drop-target { background: #e8f6f6; outline: 2px dashed var(--teal); outline-offset: -2px; }
+.calendar .cal-cell.drop-target { background: #e8f6f6; outline: 2px dashed var(--teal); outline-offset: -2px; }
 
 /* ---------- 領域類別 ----------
    依重要程度安排顯眼的程度（顏色要和 courses.js 的 CATEGORY_STYLES 一樣）：

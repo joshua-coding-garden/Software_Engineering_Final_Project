@@ -1318,6 +1318,17 @@ td {
     transform: none;
 }
 
+/* 必借的物品（鑰匙）：已勾選、鎖住不能取消 */
+
+.item-required,
+.item-option.item-required input[type="checkbox"] {
+    cursor: not-allowed;
+}
+
+.item-required:hover {
+    transform: none;
+}
+
 .item-check {
     position: absolute;
     top: 12px;

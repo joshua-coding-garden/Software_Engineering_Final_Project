@@ -184,9 +184,56 @@ function openEdit(id) {
   $('editPassword').value = '';
   ['editRole', 'editStatus', 'editActive'].forEach(field => { $(field).disabled = isSelf; });
   $('editSelfNote').hidden = !isSelf;
+  // 自己的帳號不顯示「刪除帳號」（editSelfNote 已經說明）；不能刪的帳號按鈕是灰的，下面寫原因
+  const blocker = deleteBlocker(editing);
+  $('editDelete').hidden = isSelf;
+  $('editDelete').disabled = Boolean(blocker);
+  $('editDeleteNote').hidden = isSelf || !blocker;
+  if (blocker) setBi($('editDeleteNote'), blocker);
   $('editError').hidden = true;
   $('editDialog').showModal();
 }
+
+// 不能刪除的原因（「中文\nEnglish」）；可以刪就回傳 null。後端 DELETE /api/admin/users/{id} 也會檢查
+function deleteBlocker(user) {
+  if (user.id === me.id) return '不能刪除自己的帳號。\nYou cannot delete your own account.';
+  if (user.course_count) {
+    return `這個帳號有 ${user.course_count} 門授課課程，不能刪除；請先把課程改給別的老師或刪除，或把帳號改成停用。\n`
+      + `This account teaches ${user.course_count} course(s), so it cannot be deleted. `
+      + 'Reassign or delete those courses first, or disable the account instead.';
+  }
+  if (user.reservation_count) {
+    return `這個帳號有 ${user.reservation_count} 筆借用預約紀錄，不能刪除，請把帳號改成停用。\n`
+      + `This account has ${user.reservation_count} reservation(s), so it cannot be deleted. Please disable it instead.`;
+  }
+  return null;
+}
+
+// 刪除帳號：先確認，列出會一起刪掉的資料（選課紀錄、Google 登入綁定）
+$('editDelete').addEventListener('click', async () => {
+  const user = editing;
+  const extras = [];
+  if (user.enrollment_count) extras.push([`選課紀錄 ${user.enrollment_count} 筆`, `${user.enrollment_count} enrolled course(s)`]);
+  if (user.google_linked) extras.push(['Google 登入綁定', 'the Google sign-in link']);
+  const extraZh = extras.length ? `會一起刪除：${extras.map(x => x[0]).join('、')}。` : '';
+  const extraEn = extras.length ? ` This also deletes ${extras.map(x => x[1]).join(' and ')}.` : '';
+  if (!confirm(`確定要刪除「${user.name}」（${user.username}）的帳號嗎？刪除後不能復原。${extraZh}\n`
+    + `Delete the account of "${user.name}" (${user.username})? This cannot be undone.${extraEn}`)) return;
+
+  $('editDelete').disabled = true;
+  try {
+    await request(`/api/admin/users/${user.id}`, { method: 'DELETE' });
+    $('editDialog').close();
+    if (user.status === 'pending') document.dispatchEvent(new Event('site:review-updated'));
+    showMessage(`已刪除「${user.name}」（${user.username}）的帳號。\n`
+      + `Deleted the account of "${user.name}" (${user.username}).`);
+    await Promise.all([loadUsers(), loadLogs()]);
+  } catch (error) {
+    setBi($('editError'), error.message);
+    $('editError').hidden = false;
+    $('editDelete').disabled = false;
+  }
+});
 
 $('editForm').addEventListener('submit', async (event) => {
   event.preventDefault();

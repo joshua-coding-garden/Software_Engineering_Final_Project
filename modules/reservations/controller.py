@@ -266,6 +266,18 @@ def is_borrowable(item):
     return item["is_active"] and item["quantity"] != 0
 
 
+# 借教室一定要借的物品（用物品名稱判斷）：表單預設勾選、不能取消，存檔時沒有勾也會自動加上；
+# 物品停用或數量是 0 時就不強制
+REQUIRED_ITEM_NAMES = ("鑰匙",)
+
+
+def required_item_ids(items):
+    return [
+        item["id"] for item in items
+        if item["item_name"] in REQUIRED_ITEM_NAMES and is_borrowable(item)
+    ]
+
+
 def render_form(
     request,
     user,
@@ -280,11 +292,25 @@ def render_form(
 
     values = dict(values or {})
 
-    selected_items = selected_items or []
+    all_items = model.get_items()
+
+    # 必借的物品（鑰匙）一律勾選
+    required_items = [
+        str(item_id) for item_id in required_item_ids(all_items)
+    ]
+
+    selected_items = [
+        str(item_id) for item_id in (selected_items or [])
+    ]
+
+    selected_items += [
+        item_id for item_id in required_items
+        if item_id not in selected_items
+    ]
 
     # 表單只列出可以借的物品；編輯時原本選的物品如果已停用，也列出來讓使用者取消勾選
     items = [
-        item for item in model.get_items()
+        item for item in all_items
         if is_borrowable(item) or str(item["id"]) in selected_items
     ]
 
@@ -307,6 +333,7 @@ def render_form(
             "values": values,
             "applicant_roles": APPLICANT_ROLES,
             "selected_items": selected_items,
+            "required_items": required_items,
             "selected_quantities": selected_quantities or {},
             "error": error,
             "is_edit": is_edit,
@@ -597,6 +624,12 @@ def validate_form(data):
         raise ValueError(
             "包含無效的借用物品\nSome of the selected equipment is invalid."
         )
+
+    # 借教室一定要借鑰匙：沒有勾也自動加上
+    item_ids += [
+        item_id for item_id in required_item_ids(items.values())
+        if item_id not in item_ids
+    ]
 
     item_quantities = validate_item_quantities(
         item_ids,

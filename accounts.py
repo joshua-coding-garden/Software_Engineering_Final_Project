@@ -1,4 +1,4 @@
-"""帳號註冊與管理：學生、老師註冊；管理員審核與編輯帳號、產生老師邀請碼、查看系統日誌。"""
+"""帳號註冊與管理：學生、老師註冊；管理員審核、編輯與刪除帳號、產生老師邀請碼、查看系統日誌。"""
 import logging
 import re
 import secrets
@@ -210,11 +210,17 @@ def register(data: RegisterInput):
 def list_users(_: dict = Depends(require_admin)):
     """所有帳號；等待審核的排最前面。篩選在前端做。
     department_en：系所英文，查 departments 中英對照表，查不到就是 None（畫面只顯示中文）
+    enrollment_count、google_linked：刪除帳號時會一起刪掉的資料（刪除前的確認視窗列出來）
+    course_count、reservation_count：有的話不能刪除帳號（見 delete_user）
     """
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(
             f"SELECT {USER_FIELDS}, "
-            "(SELECT d.name_en FROM departments d WHERE d.name = users.department) AS department_en "
+            "(SELECT d.name_en FROM departments d WHERE d.name = users.department) AS department_en, "
+            "(SELECT count(*) FROM course_enrollments e WHERE e.user_id = users.id) AS enrollment_count, "
+            "EXISTS (SELECT 1 FROM google_account_links g WHERE g.user_id = users.id) AS google_linked, "
+            "(SELECT count(*) FROM courses c WHERE c.teacher_id = users.id) AS course_count, "
+            "(SELECT count(*) FROM reservations r WHERE r.user_id = users.id) AS reservation_count "
             "FROM users "
             "ORDER BY status = 'pending' DESC, created_at DESC, id"
         )
@@ -299,35 +305,47 @@ def update_user(user_id: int, data: UserUpdate, admin: dict = Depends(require_ad
 
 
 @router.delete("/admin/users/{user_id}", status_code=204)
-def reject_registration(user_id: int, admin: dict = Depends(require_admin)):
-    """退回註冊申請：直接刪除帳號（限管理員，只能刪審核中的帳號）。
-    刪除後對方可以用同一個信箱、學號重新註冊。已核准的帳號不能刪，要禁止登入請改成停用。
+def delete_user(user_id: int, admin: dict = Depends(require_admin)):
+    """刪除帳號（限管理員），刪了不能復原。兩個地方會用到：
+    - 「等待審核的註冊」的「退回」：退回註冊 = 直接刪除帳號，對方可以用同一個學號、信箱重新註冊。
+    - 「編輯帳號」的「刪除帳號」：任何狀態的帳號都可以刪。
+    選課紀錄、Google 登入綁定、登入狀態會一起刪除（資料表設定 ON DELETE CASCADE）；
+    用過的邀請碼保留，只是「使用者」變成空白。
+    不能刪自己；有授課課程或借用預約紀錄的帳號不能刪（刪了會留下沒有老師的課、找不到申請人的預約），請改成停用。
     """
+    if user_id == admin["id"]:
+        raise HTTPException(status_code=422, detail="不能刪除自己的帳號\nYou cannot delete your own account.")
     with db_connection() as connection, connection.cursor() as cursor:
         cursor.execute("SELECT id, username, name, role, status FROM users WHERE id = %s FOR UPDATE", (user_id,))
         user = cursor.fetchone()
         if user is None:
             raise HTTPException(status_code=404, detail="找不到這個帳號\nAccount not found.")
-        if user["status"] != "pending":
+        cursor.execute("SELECT count(*) AS n FROM courses WHERE teacher_id = %s", (user_id,))
+        courses = cursor.fetchone()["n"]
+        if courses:
             raise HTTPException(status_code=409,
-                                detail="只有審核中的註冊申請可以退回；已核准的帳號要禁止登入，請把帳號改成停用\n"
-                                       "Only pending registrations can be rejected. To stop an approved account "
-                                       "from logging in, set it to Disabled.")
-        # 審核中的帳號不能登入，照理不會有課程或預約；曾經核准過、又被改回審核中的帳號才可能有，那就不刪
-        cursor.execute("SELECT 1 FROM courses WHERE teacher_id = %s LIMIT 1", (user_id,))
-        if cursor.fetchone() is not None:
+                                detail=f"這個帳號有 {courses} 門授課課程，不能刪除；請先把課程改給別的老師或刪除，或把帳號改成停用\n"
+                                       f"This account teaches {courses} course(s), so it cannot be deleted. Reassign or "
+                                       "delete those courses first, or disable the account instead.")
+        cursor.execute("SELECT count(*) AS n FROM reservations WHERE user_id = %s", (user_id,))
+        reservations = cursor.fetchone()["n"]
+        if reservations:
             raise HTTPException(status_code=409,
-                                detail="這個帳號有授課的課程，不能刪除，請改成停用\n"
-                                       "This account teaches courses, so it cannot be deleted. Please disable it instead.")
+                                detail=f"這個帳號有 {reservations} 筆借用預約紀錄，不能刪除，請把帳號改成停用\n"
+                                       f"This account has {reservations} reservation(s), so it cannot be deleted. "
+                                       "Please disable it instead.")
         try:
             cursor.execute("DELETE FROM users WHERE id = %s", (user_id,))
         except psycopg.errors.ForeignKeyViolation as error:
+            # 上面檢查過了；這裡是保險（例如以後新增了參照 users 的資料表）
             raise HTTPException(status_code=409,
-                                detail="這個帳號有預約紀錄，不能刪除，請改成停用\n"
-                                       "This account has reservations, so it cannot be deleted. Please disable it instead.") from error
+                                detail="這個帳號還有其他資料參照它，不能刪除，請把帳號改成停用\n"
+                                       "Other records still refer to this account, so it cannot be deleted. "
+                                       "Please disable it instead.") from error
 
-    logger.info("管理員 user_id=%s 退回註冊並刪除帳號 user_id=%s username=%s role=%s",
-                admin["id"], user_id, user["username"], user["role"])
+    action = "退回註冊並刪除帳號" if user["status"] == "pending" else "刪除帳號"
+    logger.info("管理員 user_id=%s %s user_id=%s username=%s role=%s status=%s",
+                admin["id"], action, user_id, user["username"], user["role"], user["status"])
 
 
 # ===== 老師邀請碼（限管理員）=====

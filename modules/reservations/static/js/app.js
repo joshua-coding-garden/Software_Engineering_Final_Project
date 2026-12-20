@@ -87,8 +87,9 @@ document.addEventListener("DOMContentLoaded", function () {
     // 02. 借用物品選取數量
     // ======================================
 
+    // 必借的物品（鑰匙）是鎖住的勾選框（data-required），一起算進已選數量，但不能清除
     const itemCheckboxes = document.querySelectorAll(
-        'input[name="item_ids"]'
+        'input[type="checkbox"][name="item_ids"], input[type="checkbox"][data-required]'
     );
 
     const selectedCount = document.getElementById(
@@ -108,10 +109,17 @@ document.addEventListener("DOMContentLoaded", function () {
 
         let count = 0;
 
+        // 可以清除的（不是必借的）已選物品數
+        let clearable = 0;
+
         itemCheckboxes.forEach(function (checkbox) {
 
             if (checkbox.checked) {
                 count++;
+
+                if (!checkbox.hasAttribute("data-required")) {
+                    clearable++;
+                }
             }
 
             // 沒勾選的物品，數量欄位停用：不會送出，也不會擋住表單驗證
@@ -139,7 +147,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (clearItems) {
 
-            clearItems.disabled = count === 0;
+            clearItems.disabled = clearable === 0;
 
         }
 
@@ -164,7 +172,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             itemCheckboxes.forEach(function (checkbox) {
 
-                checkbox.checked = false;
+                if (!checkbox.hasAttribute("data-required")) {
+                    checkbox.checked = false;
+                }
 
             });
 

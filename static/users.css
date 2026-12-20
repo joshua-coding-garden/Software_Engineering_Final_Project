@@ -118,6 +118,9 @@ code.invite-code { padding: 2px 8px; border-radius: 5px; background: #f1f5f9; fo
 .edit-grid select:disabled { background: #f3f4f6; color: var(--muted); }
 .edit-dialog .muted, .edit-dialog .message { margin: 14px 0 0; font-size: 13px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+/* 刪除帳號放在左邊，和取消、儲存分開，避免按錯；不能刪時是灰的 */
+.dialog-actions #editDelete { margin-right: auto; }
+.dialog-actions #editDelete:disabled { cursor: not-allowed; }
 
 @media (max-width: 720px) {
   .filter-bar, .invite-form, .edit-grid { grid-template-columns: 1fr; }

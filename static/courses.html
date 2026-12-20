@@ -65,11 +65,9 @@
           <p id="dragHint" class="muted drag-hint" hidden>管理員可以用滑鼠拖曳課程方塊到其他格子，修改星期與節次（節數不變）；點一下方塊會跳到下方清單的那一列。虛線框的是審核中的課；紅框斜線底的是退回的課，不能拖曳。<span class="english">Drag a course block to another cell to change its day and periods (the number of periods stays the same). Click a block to jump to its row in the list below. Dashed blocks are pending review; blocks with a red border and stripes were rejected and cannot be dragged.</span></p>
           <!-- 老師、學生的課表說明（文字在 courses.js 的 SLOT_HINTS） -->
           <p id="slotHint" class="muted drag-hint" hidden></p>
+          <!-- 節次 × 星期的格子；一門課只畫一個方塊，從第一節延伸到最後一節，時間重疊的課並排（courses.js 的 renderCalendar） -->
           <div class="calendar-wrap">
-            <table class="calendar">
-              <thead id="calendarHead"></thead>
-              <tbody id="calendarBody"></tbody>
-            </table>
+            <div class="calendar" id="calendarGrid"></div>
           </div>
           <!-- 時間另訂的課沒有固定時段，放在週課表下方 -->
           <div class="tba">

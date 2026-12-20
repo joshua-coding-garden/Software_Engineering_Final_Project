@@ -437,10 +437,10 @@
                     {{ bi('借用物品', 'Equipment Selection') }}
                 </h2>
 
-                <p>可同時選擇多項物品，若無需求可不勾選。有數量的物品請填借用數量；填好日期和時間後，會顯示該時段還剩幾個可借。</p>
+                <p>借教室一定要借鑰匙，已經幫你勾好；其他物品可同時選擇多項，若無需求可不勾選。有數量的物品請填借用數量；填好日期和時間後，會顯示該時段還剩幾個可借。</p>
 
                 <small class="english">
-                    Select multiple items if needed, and enter a quantity for counted items.
+                    The room key is required and already selected. Select other items if needed, and enter a quantity for counted items.
                 </small>
             </div>
 
@@ -456,18 +456,36 @@
 
             {% for item in items %}
 
-            <label class="item-option">
+            {% set required = item.id|string in required_items %}
+
+            <label class="item-option{% if required %} item-required{% endif %}">
+
+                {# 必借的物品（鑰匙）：勾選框鎖住不能取消；停用的勾選框不會送出，所以另外用隱藏欄位送 #}
+                {% if required %}
+                <input type="hidden" name="item_ids" value="{{ item.id }}">
+                {% endif %}
 
                 <input type="checkbox"
-                       name="item_ids"
-                       value="{{ item.id }}"
-                       {% if item.id|string in selected_items %}
+                       {% if required %}
                            checked
+                           disabled
+                           data-required
+                           aria-label="{{ item.item_name }}（必借）Required"
+                       {% else %}
+                           name="item_ids"
+                           value="{{ item.id }}"
+                           {% if item.id|string in selected_items %}
+                               checked
+                           {% endif %}
                        {% endif %}>
 
                 {{ equipment(item.item_name, item.item_name_en) }}
 
-                {% if not item.is_active %}
+                {% if required %}
+
+                <small class="item-note">借教室必借，不能取消<small class="english" lang="en">Required for every room reservation.</small></small>
+
+                {% elif not item.is_active %}
 
                 <small class="item-note">已停用，請取消勾選<small class="english" lang="en">Disabled. Please uncheck it.</small></small>
 

@@ -27,6 +27,9 @@ const FAILURE = {
   db_failed: '資料庫操作失敗，請稍後再試。\nA database error occurred.',
 };
 const ROLES = ['學生', '教師', '行政人員'];
+// 借教室一定要借的物品（和 modules/reservations/controller.py 的 REQUIRED_ITEM_NAMES 一樣）：一律勾選、不能取消
+const REQUIRED_ITEM_NAMES = ['鑰匙'];
+const isRequired = (item) => REQUIRED_ITEM_NAMES.includes(item.item_name);
 
 function tomorrow() {
   const date = new Date(Date.now() + 86400000);
@@ -113,6 +116,8 @@ function NewReservation({ presetSpace, onClose, onDone, onExpired }) {
       params.append('item_ids', id);
       params.append(`item_qty_${id}`, String(quantity));
     }
+    items.filter((item) => isRequired(item) && !(item.id in picked))
+      .forEach((item) => params.append('item_ids', String(item.id)));
     try {
       onDone(await postForm('/reservations/new', params));
     } catch (problem) {
@@ -206,22 +211,29 @@ function NewReservation({ presetSpace, onClose, onDone, onExpired }) {
           </fieldset>
 
           <fieldset>
-            <legend><Bi zh="借用物品（選填）" en="Equipment (optional)" /></legend>
+            <legend><Bi zh="借用物品（鑰匙必借，其他選填）" en="Equipment (key required, others optional)" /></legend>
             <ul className="items">
               {items.map((item) => {
                 const left = availability[item.id];
                 const limit = item.quantity === null ? null : Math.min(item.quantity, left ?? item.quantity);
-                const checked = item.id in picked;
+                const required = isRequired(item);
+                const checked = required || item.id in picked;
                 return (
                   <li key={item.id}>
                     <label className="check">
-                      <input type="checkbox" checked={checked} disabled={limit === 0 && !checked} onChange={() => toggle(item)} />
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={required || (limit === 0 && !checked)}
+                        onChange={() => toggle(item)}
+                      />
                       <span>
                         {item.item_name}
                         <small lang="en"> {item.item_name_en}</small>
                         {item.quantity !== null ? (
                           <small className="meta"> · 剩 {left ?? item.quantity}／{item.quantity}</small>
                         ) : null}
+                        {required ? <small className="meta"> · 必借 Required</small> : null}
                       </span>
                     </label>
                     {checked && item.quantity !== null ? (

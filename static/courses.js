@@ -401,7 +401,7 @@ function renderLayout() {
   // 老師、學生可以在週課表的空白格選取時段（管理員的格子是拖曳課程用的）
   $('slotHint').hidden = role === 'admin';
   if (role !== 'admin') setBi($('slotHint'), SLOT_HINTS[role]);
-  document.querySelector('table.calendar').classList.toggle('slot-selectable', role !== 'admin');
+  $('calendarGrid').classList.toggle('slot-selectable', role !== 'admin');
   $('calendarTitle').innerHTML = role === 'admin' ? bi('週課表', 'Weekly Timetable') : bi('我的課表', 'My Timetable');
   $('listTitle').innerHTML = {
     admin: bi('所有課程', 'All Courses'),
@@ -838,9 +838,8 @@ async function rejectCourse(event) {
 
 // 課程方塊：課程名稱、老師、教室
 //   conflicts：和這門課衝堂的課（findConflicts 的結果），有的話方塊是紅色
-//   listConflicts：在「⚠ 衝堂」下面列出每一個衝堂對象和原因，全部列出；
-//     跨好幾節的課只在第一節那一格列出，後面幾格只寫「⚠ 衝堂」，避免同一份清單重複好幾次
-//   dragPeriod：不是 null 時管理員、老師可以拖曳方塊，並記住它在第幾節那一格
+//   listConflicts：在「⚠ 衝堂」下面列出每一個衝堂對象和原因，全部列出
+//   draggable：管理員、老師可以拖曳方塊（抓在第幾節由拖曳開始時滑鼠底下的格子決定）
 //   preview：學生在找課清單上預覽的課（虛線框）
 //   removable：學生課表上的課，右上角有「×」可以移除
 //   還沒開課的課加上狀態標示：審核中是虛線框，退回是灰紅斜線底、紅框，寫「⚠ 退回」
@@ -849,10 +848,9 @@ async function rejectCourse(event) {
 //   方塊裡每一行都是一個 span（.chip span 是 display: block）；要翻譯的行直接用 bi()，它本身就是 span
 //   點一下方塊（或用鍵盤按 Enter）會跳到下方清單的那一列；預覽的課不在清單裡，不能點
 function courseChip(c, {
-  conflicts = [], listConflicts = false, dragPeriod = null, preview = false, removable = false,
+  conflicts = [], listConflicts = false, draggable = false, preview = false, removable = false,
 } = {}) {
   const conflict = conflicts.length > 0;
-  const draggable = dragPeriod !== null;
   const notOpen = c.status !== 'approved';
   const classes = ['chip', categoryClass(c.category), conflict && 'conflict', draggable && 'draggable',
     preview && 'preview', notOpen && `status-${c.status}`].filter(Boolean).join(' ');
@@ -862,7 +860,7 @@ function courseChip(c, {
     : bi(`・${x.course.course_name}`, x.course.course_name_en));
   return `
     <div class="${classes}"${preview ? '' : ` data-course-id="${c.course_id}" tabindex="0"`}
-      ${draggable ? `draggable="true" data-period="${dragPeriod}"` : ''}>
+      ${draggable ? 'draggable="true"' : ''}>
       ${removable ? `<button type="button" class="chip-remove" data-drop="${c.course_id}" title="從我的課表移除 / Remove from my timetable">×</button>` : ''}
       ${c.category ? `<span class="chip-cat">${esc(c.category)} <small lang="en">${esc(CATEGORY_EN[c.category] ?? '')}</small></span>` : ''}
       <strong>${courseNameHTML(c)}</strong>
@@ -902,7 +900,14 @@ function calendarConflicts(courses) {
     : findConflicts(state.allCourses.filter((c) => !isRejected(c)));
 }
 
-// 畫出週課表：每一列是一個節次，每一欄是星期幾；課程跨幾節就出現在幾格
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const lcm = (a, b) => (a * b) / gcd(a, b);
+
+// 畫出週課表：每一列是一個節次，每一欄是星期幾（CSS grid）
+//   底下是空白格子（.cal-cell），記住自己的星期和節次：選取時段、放下拖曳的課程都看這些格子
+//   上面是課程方塊（.cal-item）：一門課只畫一個，從第一節延伸到最後一節；時間重疊的課並排（layoutDay，和下載的圖片一樣）
+//   並排時把那一天分成 lanes 個小欄（各組並排數的最小公倍數），並排 n 門的方塊佔 lanes / n 欄；
+//   有並排的那一天欄位寬一點（並排 2 門是 1.5 倍、3 門是 2 倍），方塊才不會太窄
 function renderCalendar() {
   const student = isStudent();
   const courses = calendarCourses();
@@ -911,36 +916,55 @@ function renderCalendar() {
   const weekdays = calendarWeekdays(student ? courses : state.allCourses);
   const today = ((new Date().getDay() + 6) % 7) + 1; // 今天是星期幾（1～7），標示出來
 
-  // periodIndex 是 null 時是「時間未定」區的方塊
-  const chip = (c, periodIndex = null) => {
+  const chip = (c) => {
     const enrolled = student && mine.has(c.course_id);
     return courseChip(c, {
       conflicts: conflicts.get(c.course_id) ?? [],
-      listConflicts: periodIndex === null || coveredRows(c)?.first === periodIndex,
-      // 管理員拖任何課、老師拖自己的課（老師的課表上只有自己的課）；退回的課不能拖
-      dragPeriod: !student && !isRejected(c) ? periodIndex : null,
+      listConflicts: true,
+      // 管理員拖任何課、老師拖自己的課（老師的課表上只有自己的課）；退回的課、時間未定的課不能拖
+      draggable: !student && !isRejected(c) && !isTba(c),
       preview: student && !enrolled,
       removable: enrolled,
     });
   };
 
-  setBi($('calendarNote'), calendarNoteText());
-  $('calendarHead').innerHTML = `
-    <tr>
-      <th class="period">${bi('節次＼星期', 'Period / Day')}</th>
-      ${weekdays.map((w) => `<th class="${w === today ? 'today' : ''}">${weekdayHTML(w)}</th>`).join('')}
-    </tr>`;
+  let start = 2; // 第 1 欄是節次
+  const days = weekdays.map((w) => {
+    const items = layoutDay(courses.filter((c) => c.weekday === w));
+    const lanes = items.map((item) => item.lanes).reduce(lcm, 1);
+    const widest = Math.max(1, ...items.map((item) => item.lanes));
+    const day = { w, items, lanes, start, width: 1 + 0.5 * (widest - 1) };
+    start += lanes;
+    return day;
+  });
+  const column = (d, from = 0, span = d.lanes) => `grid-column: ${d.start + from} / span ${span}`;
+  const row = (first, last = first) => `grid-row: ${first + 2} / ${last + 3}`;
+  // 每一格有沒有課（學生、老師選取時段時，有課的格子標成紅色）
+  const busy = new Set(days.flatMap((d) => d.items.flatMap((item) => {
+    const keys = [];
+    for (let p = item.first; p <= item.last; p += 1) keys.push(`${d.w}-${p}`);
+    return keys;
+  })));
 
-  $('calendarBody').innerHTML = PERIODS.map((p, periodIndex) => `
-    <tr>
-      <th class="period">${p.code}<small>${p.start}–${p.end}</small></th>
-      ${weekdays.map((w) => {
-        const inCell = courses.filter(c => c.weekday === w
-          && hhmm(c.start_time) < p.end && p.start < hhmm(c.end_time));
-        // 每一格記住自己的星期和節次，放下課程時用來計算新的位置
-        return `<td data-weekday="${w}" data-period="${periodIndex}">${inCell.map((c) => chip(c, periodIndex)).join('')}</td>`;
-      }).join('')}
-    </tr>`).join('');
+  setBi($('calendarNote'), calendarNoteText());
+  const grid = $('calendarGrid');
+  grid.style.gridTemplateColumns = `var(--period-width) ${days.map((d) =>
+    `repeat(${d.lanes}, minmax(0, ${(d.width / d.lanes).toFixed(4)}fr))`).join(' ')}`;
+  grid.style.gridTemplateRows = `auto repeat(${PERIODS.length}, minmax(var(--row-height), auto))`;
+  grid.style.minWidth = `calc(var(--period-width) + ${days.reduce((sum, d) => sum + d.width, 0)} * var(--day-min-width))`;
+  grid.innerHTML = `
+    <div class="cal-head cal-corner" style="grid-area: 1 / 1">${bi('節次＼星期', 'Period / Day')}</div>
+    ${days.map((d) => `
+      <div class="cal-head${d.w === today ? ' today' : ''}" style="grid-row: 1; ${column(d)}">${weekdayHTML(d.w)}</div>`).join('')}
+    ${PERIODS.map((p, periodIndex) => `
+      <div class="cal-period" style="${row(periodIndex)}; grid-column: 1">${p.code}<small>${p.start}–${p.end}</small></div>
+      ${days.map((d) => `<div class="cal-cell" data-weekday="${d.w}" data-period="${periodIndex}"
+        ${busy.has(`${d.w}-${periodIndex}`) ? 'data-busy' : ''} style="${row(periodIndex)}; ${column(d)}"></div>`).join('')}
+    `).join('')}
+    ${days.map((d) => d.items.map((item) => `
+      <div class="cal-item" style="${row(item.first, item.last)}; ${column(d, item.lane * (d.lanes / item.lanes), d.lanes / item.lanes)}">
+        ${chip(item.course)}
+      </div>`).join('')).join('')}`;
 
   // 時間另訂的課沒有固定時段，放在週課表下方
   const tbaCourses = courses.filter(isTba);
@@ -1138,15 +1162,22 @@ const inSlot = (c) => !state.slot || overlaps(c, slotTime(state.slot));
 
 // 把選取的格子標出來（slot 是 null 就全部清掉）；格子裡已經有課的標成紅色
 function paintSlot(slot) {
-  $('calendarBody').querySelectorAll('td.slot-selected')
-    .forEach((td) => td.classList.remove('slot-selected', 'slot-busy'));
+  $('calendarGrid').querySelectorAll('.cal-cell.slot-selected')
+    .forEach((cell) => cell.classList.remove('slot-selected', 'slot-busy'));
   if (!slot) return;
   for (let period = slot.first; period <= slot.last; period += 1) {
-    const td = $('calendarBody').querySelector(`td[data-weekday="${slot.weekday}"][data-period="${period}"]`);
-    if (!td) continue; // 週末沒有課時，星期六、日的欄位不會畫出來
-    td.classList.add('slot-selected');
-    td.classList.toggle('slot-busy', Boolean(td.querySelector('.chip')));
+    const cell = $('calendarGrid').querySelector(`.cal-cell[data-weekday="${slot.weekday}"][data-period="${period}"]`);
+    if (!cell) continue; // 週末沒有課時，星期六、日的欄位不會畫出來
+    cell.classList.add('slot-selected');
+    cell.classList.toggle('slot-busy', cell.hasAttribute('data-busy'));
   }
+}
+
+// 滑鼠底下的格子：課程方塊蓋在格子上面，所以用座標找出底下的那一格（不在課表上回傳 null）
+function cellAt(event) {
+  return event.target.closest?.('.cal-cell')
+    ?? document.elementsFromPoint(event.clientX, event.clientY).find((el) => el.classList.contains('cal-cell'))
+    ?? null;
 }
 
 // 學生找課上方的「時段」列：選了哪個時段、有幾門課（沒有課時是紅色），旁邊可以清除
@@ -2068,19 +2099,19 @@ calendarCard.addEventListener('keydown', (event) => {
 });
 
 // 選取時段（老師、學生）：在格子上按下 → 拉 → 放開（見「選取時段」）
-$('calendarBody').addEventListener('mousedown', (event) => {
+$('calendarGrid').addEventListener('mousedown', (event) => {
   if (!canSelectSlot() || event.button !== 0 || event.target.closest('.chip')) return;
-  const cell = event.target.closest('td[data-weekday]');
+  const cell = cellAt(event);
   if (!cell) return;
   event.preventDefault(); // 拉的時候不要選到文字
   const period = Number(cell.dataset.period);
   state.slotDrag = { weekday: Number(cell.dataset.weekday), from: period, to: period };
   paintSlot(dragRange(state.slotDrag));
 });
-// 只能在同一天（同一欄）裡上下拉
-$('calendarBody').addEventListener('mouseover', (event) => {
+// 只能在同一天（同一欄）裡上下拉；經過課程方塊時看方塊底下的格子
+$('calendarGrid').addEventListener('mouseover', (event) => {
   const drag = state.slotDrag;
-  const cell = drag && event.target.closest('td[data-weekday]');
+  const cell = drag && cellAt(event);
   if (!cell || Number(cell.dataset.weekday) !== drag.weekday) return;
   drag.to = Number(cell.dataset.period);
   paintSlot(dragRange(drag));
@@ -2115,6 +2146,7 @@ function finishDrag() {
   const info = state.dragInfo;
   state.dragInfo = null;
   clearDropHighlight();
+  $('calendarGrid').classList.remove('moving');
   document.querySelector('.dragging')?.classList.remove('dragging');
   if (info?.kind === 'enroll') setPreview(null);
   return info;
@@ -2141,8 +2173,12 @@ calendarCard.addEventListener('dragstart', event => {
   if (!chip) return;
   const course = state.allCourses.find(c => c.course_id === Number(chip.dataset.courseId));
   if (!course) return;
-  const offset = Number(chip.dataset.period) - findPeriod(course.start_time, 'start');
+  // 抓在方塊的第幾節：看滑鼠底下的格子（例如抓著 b～d 的 c 節，offset = 1）
+  const grabbed = cellAt(event);
+  const first = periodRange(course)?.first;
+  const offset = grabbed && first !== undefined ? Number(grabbed.dataset.period) - first : 0;
   startDrag(event, chip, { kind: 'move', course, offset }, 'move');
+  $('calendarGrid').classList.add('moving');
 });
 
 calendarCard.addEventListener('dragover', event => {
@@ -2154,7 +2190,7 @@ calendarCard.addEventListener('dragover', event => {
     calendarCard.classList.add('enrollment-target');
     return;
   }
-  const cell = event.target.closest('td[data-weekday]');
+  const cell = cellAt(event);
   const previous = calendarCard.querySelector('.drop-target');
   if (previous !== cell) previous?.classList.remove('drop-target');
   if (!cell) return;
@@ -2168,7 +2204,7 @@ calendarCard.addEventListener('dragleave', event => {
 });
 
 calendarCard.addEventListener('drop', event => {
-  const cell = event.target.closest('td[data-weekday]');
+  const cell = cellAt(event);
   if (!state.dragInfo || (!cell && state.dragInfo.kind !== 'enroll')) return;
   event.preventDefault();
   const info = finishDrag();

@@ -136,9 +136,11 @@
         </label>
         <label class="full"><span class="bi"><span>重設密碼</span><small lang="en">Reset password</small></span><input id="editPassword" maxlength="100" autocomplete="off" placeholder="留空表示不修改 / Leave blank to keep the current password"></label>
       </div>
-      <p id="editSelfNote" class="muted" hidden>這是你自己的帳號：不能變更自己的身分、審核狀態，也不能停用自己。<span class="english">This is your own account: you cannot change your own role or review status, or disable yourself.</span></p>
+      <p id="editSelfNote" class="muted" hidden>這是你自己的帳號：不能變更自己的身分、審核狀態，也不能停用或刪除自己。<span class="english">This is your own account: you cannot change your own role or review status, or disable or delete yourself.</span></p>
+      <p id="editDeleteNote" class="muted" hidden></p>
       <p id="editError" class="message error" hidden></p>
       <div class="dialog-actions">
+        <button type="button" class="danger" id="editDelete"><span class="bi"><span>刪除帳號</span><small lang="en">Delete Account</small></span></button>
         <button type="button" class="secondary" id="editCancel"><span class="bi"><span>取消</span><small lang="en">Cancel</small></span></button>
         <button type="submit" id="editSave"><span class="bi"><span>儲存</span><small lang="en">Save</small></span></button>
       </div>
