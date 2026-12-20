@@ -1,6 +1,25 @@
 # 管院空間查詢
 
-以 FastAPI、PostgreSQL 建立的管理學院空間查詢系統。
+以 FastAPI、PostgreSQL 建立的暨南大學管理學院空間查詢系統，分成三個模組，共用同一套帳號與資料庫：
+
+| 模組 | 內容 | 網址 |
+| --- | --- | --- |
+| 1. 空間查詢 | 樓層平面圖、依樓層／類型／容量／關鍵字查詢空間、360° 全景、空間照片；管理員新增、修改、刪除空間資料 | `/`、`/admin` |
+| 2. 空間與物品預約借用 | 申請借用教室與物品（鑰匙必借）、草稿與送出、管理員審核、借出與歸還、教室借用週表 | `/reservations/` |
+| 3. 課程排課 | 老師申請開課、管理員審核與拖曳排課、衝堂檢查、學生選課、課表圖片下載 | `/courses` |
+
+另外有帳號註冊與審核（`/register`、`/admin/users`）、Google 第三方登入，以及 React 手機版（`/m/`）。
+
+- GitHub：https://github.com/joshua-coding-garden/Software_Engineering_Final_Project
+- 資料庫：本機 PostgreSQL，不需要另外提供 `.env`（照「啟動方式」第 4 步從 `.env.example` 複製）。建表與示範資料的 SQL 檔見「SQL 檔」，各角色的測試帳號見「示範帳號」。
+
+## 組員與分工
+
+| 學號 | 姓名 | GitHub | 負責 |
+| --- | --- | --- | --- |
+|  | 傅詰閔 | [joshua-coding-garden](https://github.com/joshua-coding-garden) | 模組 3 課程排課（`courses.py`、`static/courses.*`）；帳號註冊與審核（`accounts.py`、`auth.py`、`static/users.*`、登入與註冊頁）；資料庫遷移與示範資料整合（`migrations/`、`seeds/`、`sql/`）；React 手機版（`mobile/`）；README 整合 |
+|  | 郭佳瑜 | [alicekuo1016](https://github.com/alicekuo1016) | 模組 1 空間查詢：樓層平面圖、空間查詢、360° 全景、空間照片、空間管理頁（`main.py`、`static/index.html`、`static/admin.html`、`space_photos.py`） |
+|  | 張庭綸 | [ztinglun](https://github.com/ztinglun) | 模組 2 空間與物品預約借用（`modules/reservations/`）；Google 第三方登入（`google_login.py`） |
 
 全站中英雙語：介面文字是中文，下面附一行英文小字；錯誤與成功訊息也是中文一行、英文一行。課程、教室、物品、系所的名稱也有英文，填法見「英文名稱」。
 
@@ -63,6 +82,8 @@
    python scripts/seed_demo.py
    ```
 
+   也可以不用 Alembic，直接執行 SQL 檔：在 pgAdmin 的 `management_spaces` 上開 Query Tool，依序開啟並執行 `sql/schema.sql`（建立資料表）、`seeds/demo.sql`（示範資料），結果和上面兩行一樣（見「SQL 檔」）。
+
 7. 啟動伺服器，然後打開 `http://127.0.0.1:8001`：
 
    ```powershell
@@ -76,8 +97,18 @@
 | 帳號 | 密碼 | 身分 |
 | --- | --- | --- |
 | `admin` | `admin123` | 系辦管理員 |
-| `wang`、`lee`、`lin` | `teacher123` | 老師 |
-| `student1` | `student123` | 學生 |
+| `wang`、`lee`、`lin` | `teacher123` | 老師（王大明、李小華、林志明） |
+| `student1` | `student123` | 學生（陳同學，示範資料已選 7 門課） |
+
+測試審核與停用用的帳號（密碼都是 `student123`，都不能登入）：
+
+| 帳號 | 狀態 | 用途 |
+| --- | --- | --- |
+| `111213002` | 審核中 | 管理員在「帳號管理」的「等待審核的註冊」核准或退回 |
+| `111213003` | 未通過 | 舊版留下的退回帳號（現在退回會直接刪除帳號） |
+| `110213005` | 已停用 | 帳號存在但停用，登入時會被擋下 |
+
+老師註冊用的邀請碼：`DEMO2026`（還沒用過，可以拿來註冊；`LIN2026A` 已經用過、`OLD2025X` 已經過期，用來看錯誤訊息）。
 
 ### 註冊與審核
 
@@ -140,6 +171,30 @@
 要改資料表時，不修改已經 commit 的遷移檔，而是新增下一個編號：`alembic revision -m "說明" --rev-id 0009`，再把 SQL 寫進新檔案的 `UPGRADE` 和 `DOWNGRADE`。
 
 示範資料放在 `seeds/demo.sql`，和資料表結構分開；可以重複執行，已經有的資料不會重複新增。英文名稱只補還沒填的（欄位是空的才補），不會蓋掉自己改過的英文。
+
+## SQL 檔
+
+不用 Alembic 也可以只靠兩個 SQL 檔從零建庫。在空的資料庫（例如 `management_spaces`）依序執行：
+
+| 順序 | 檔案 | 內容 |
+| --- | --- | --- |
+| 1 | `sql/schema.sql` | 建立全部資料表、索引、限制（三個模組，共 12 張資料表），並在 `alembic_version` 記下目前版本 `0010` |
+| 2 | `seeds/demo.sql` | 示範資料：帳號、空間、系所中英對照、課程、選課、借用物品、借用申請、邀請碼 |
+
+```powershell
+psql -U postgres -d management_spaces -f sql/schema.sql
+psql -U postgres -d management_spaces -f seeds/demo.sql
+```
+
+用 pgAdmin 的話：在資料庫上開 Query Tool，開啟 `sql/schema.sql` 執行，再開啟 `seeds/demo.sql` 執行。
+
+- `sql/schema.sql` 是從 `migrations/versions/` 產生的，和 `alembic upgrade head` 建出來的資料表完全相同（用 `pg_dump --schema-only` 比對過）；建好後照樣可以用 `alembic upgrade head` 套用之後新增的遷移。
+- 新增遷移後要重新產生 `sql/schema.sql`（不會連資料庫），再把檔案最上面的中文說明補回去：
+
+  ```powershell
+  $env:PYTHONUTF8 = "1"
+  cmd /c "python -m alembic upgrade head --sql > sql\schema.sql"
+  ```
 
 ## 英文名稱
 
