@@ -17,9 +17,9 @@
 
 | 學號 | 姓名 | GitHub | 負責 |
 | --- | --- | --- | --- |
-|  | 傅詰閔 | [joshua-coding-garden](https://github.com/joshua-coding-garden) | 模組 3 課程排課（`courses.py`、`static/courses.*`）；帳號註冊與審核（`accounts.py`、`auth.py`、`static/users.*`、登入與註冊頁）；資料庫遷移與示範資料整合（`migrations/`、`seeds/`、`sql/`）；React 手機版（`mobile/`）；README 整合 |
-|  | 郭佳瑜 | [alicekuo1016](https://github.com/alicekuo1016) | 模組 1 空間查詢：樓層平面圖、空間查詢、360° 全景、空間照片、空間管理頁（`main.py`、`static/index.html`、`static/admin.html`、`space_photos.py`） |
-|  | 張庭綸 | [ztinglun](https://github.com/ztinglun) | 模組 2 空間與物品預約借用（`modules/reservations/`）；Google 第三方登入（`google_login.py`） |
+| 112321081 | 傅詰閔 | [joshua-coding-garden](https://github.com/joshua-coding-garden) | 模組 3 課程排課（`courses.py`、`static/courses.*`）；帳號註冊與審核（`accounts.py`、`auth.py`、`static/users.*`、登入與註冊頁）；資料庫遷移與示範資料整合（`migrations/`、`seeds/`、`sql/`）；React 手機版（`mobile/`）；README 整合 |
+| 113213004 | 郭佳瑜 | [alicekuo1016](https://github.com/alicekuo1016) | 模組 1 空間查詢：樓層平面圖、空間查詢、360° 全景、空間照片、空間管理頁（`main.py`、`static/index.html`、`static/admin.html`、`space_photos.py`） |
+| 113213061 | 張庭綸 | [ztinglun](https://github.com/ztinglun) | 模組 2 空間與物品預約借用（`modules/reservations/`）；Google 第三方登入（`google_login.py`） |
 
 全站中英雙語：介面文字是中文，下面附一行英文小字；錯誤與成功訊息也是中文一行、英文一行。課程、教室、物品、系所的名稱也有英文，填法見「英文名稱」。
 
